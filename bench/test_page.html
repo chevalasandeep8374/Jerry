@@ -137,10 +137,12 @@ async function poll() {
     }
     if (s.move && !moved) {
       moved = true;
-      placeMoving(330);            // jump away...
+      const to = s.move_px || 330; // CSS px (x1.25 on a 125% display)
+      placeMoving(to);             // jump away...
       $("discard").style.display = "block";  // ...and a different button takes its place
       if (s.move_mode === "lookalike") {     // ...and an orange lookalike appears nearby
         $("moving-area").style.height = "330px";
+        $("remove").style.left = to + "px";
         $("remove").style.display = "block";
       }
       report("moved", "moving");

@@ -81,12 +81,13 @@ class Detector:
                 return
 
 
-def start_browser(name: str, tone: bool = False) -> subprocess.Popen:
+def start_browser(name: str, tone: bool = False, extra: list[str] | None = None) -> subprocess.Popen:
     profile = tempfile.mkdtemp(prefix="agent_webrtc_")
     return subprocess.Popen([
         BROWSERS[name], f"--remote-debugging-port={DEBUG_PORT}", f"--user-data-dir={profile}",
         "--no-first-run", "--no-default-browser-check",
         "--auto-select-desktop-capture-source=Entire screen", "--use-fake-ui-for-media-stream",
+        *(extra or []),
         "--new-window", f"http://127.0.0.1:{PORT}/" + ("?noscreen&tone" if tone else "?nomic")])
 
 
@@ -116,7 +117,16 @@ async def connect_browser() -> str:
             await asyncio.sleep(0.2)
     else:
         raise RuntimeError("the browser page did not come up")
-    await asyncio.sleep(1.0)  # let the page script load
+    # The agent's server may not be up yet: reload until the page script is there.
+    for _ in range(40):
+        check = await cdp(page["webSocketDebuggerUrl"], "Runtime.evaluate",
+                          {"expression": "typeof start", "returnByValue": True})
+        if check.get("result", {}).get("result", {}).get("value") == "function":
+            break
+        await cdp(page["webSocketDebuggerUrl"], "Page.reload", {})
+        await asyncio.sleep(0.5)
+    else:
+        raise RuntimeError("the page script never loaded (is the agent's server running?)")
     result = await cdp(page["webSocketDebuggerUrl"], "Runtime.evaluate",
                        {"expression": "start()", "userGesture": True, "awaitPromise": True})
     if "exceptionDetails" in result.get("result", {}):

@@ -59,7 +59,7 @@ COMPARISONS = {
     "prefill": {"agents": ["concurrent", "concurrent_noprefill"], "tasks": ["click_save", "open_report"],
                 "title": "Frame prefill", "setting": "FRAME_PREFILL"},
     "retarget": {"agents": ["concurrent", "concurrent_noretarget"],
-                 "tasks": ["moving_button", "moving_lookalike"],
+                 "tasks": ["moving_near", "lookalike_near"],
                  "title": "Local re-target of a stale click", "setting": "RETARGET"},
     "verify": {"agents": ["concurrent_verify", "concurrent_noverify"],
                "tasks": ["multi_step_form", "scroll_bottom", "click_save"],
@@ -79,6 +79,7 @@ class Page:
         self.run_id: str | None = None
         self.move = False
         self.move_mode = "move"  # "move", or "lookalike": a similar orange button appears too
+        self.move_px = 330       # how far the button jumps, in CSS px
         self.events: list[tuple[float, dict]] = []  # (perf_counter, event)
         self.focus = {}  # tab id -> (has keyboard focus?, time.time() it told us)
 
@@ -138,7 +139,7 @@ def start_server(page: Page, port: int) -> ThreadingHTTPServer:
                 tab = query.get("tab", ["?"])[0]
                 page.focus[tab] = (query.get("focus", ["0"])[0] == "1", time.time())
                 body = json.dumps({"run_id": page.run_id, "move": page.move,
-                                   "move_mode": page.move_mode}).encode()
+                                   "move_mode": page.move_mode, "move_px": page.move_px}).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Cache-Control", "no-store")
@@ -279,6 +280,7 @@ def run_once(page: Page, task: dict, agent: str, rep: int, args, cfg: dict) -> d
         os.remove(log_path)
 
     page.move_mode = task.get("move_mode", "move")
+    page.move_px = task.get("move_px", 330)
     prepare_page(page, run_id, dry_run(args), cfg["url"])
     timeout = float(cfg.get("timeout_s", 25))
     cmd = [sys.executable, "-m", AGENTS[agent], "--text", task["text"],
@@ -546,6 +548,18 @@ def webrtc_md() -> str:
           "p50 / p95 (min–max))\n\n| Path | Local | WebRTC | Added by WebRTC |\n|---|---|---|---|\n")
     for label, s in rows:
         md += f"| {label} | {s.get('local', '0 (no transport step)')} | {s.get('webrtc', '-')} | {s['added_by_webrtc']} |\n"
+    path = os.path.join(BENCH, "remote_results.json")
+    if os.path.exists(path):  # bench/remote_compare.py: the whole agent in each mode
+        with open(path, encoding="utf-8") as f:
+            summary = json.load(f)["summary"]
+        md += ("\nWhole agent, instruction → first action on `click_save` (`remote_compare.py`, "
+               "DRY_RUN, N=" + str(summary["local"]["runs"]) + " each, alternated):\n\n"
+               "| Input | First action (ms) | Model: request sent → first command (ms) "
+               "| Frames sent / captured per run |\n|---|---|---|---|\n")
+        for mode, label in (("local", "local capture"), ("remote", "WebRTC (`--remote`)")):
+            m = summary[mode]
+            md += (f"| {label} | {m['first_action']} | {m['model']} "
+                   f"| {fmt(m['frames_sent_per_run'])} / {fmt(m['frames_captured_per_run'])} |\n")
     return md
 
 
@@ -560,7 +574,8 @@ def comparisons_md() -> str:
             saved = json.load(f)
         rows, meta = saved["rows"], saved["meta"]
         md += (f"\n**{spec['title']}** (`--compare {name}`: {meta['mode']}, tasks "
-               f"{', '.join(meta['task_ids'])}, N={meta['runs']} each, on and off alternated)\n\n"
+               f"{', '.join(meta['task_ids'])}, N={meta['runs']} each, on and off alternated, "
+               f"run {meta['date']})\n\n"
                f"| {spec['setting']} | Success | First action (ms) | Task time (ms) "
                "| Model: request sent → first command (ms) | Model calls / run | Re-targeted "
                "| Stale drops | Wrong actions |\n|---|---|---|---|---|---|---|---|---|\n")
@@ -750,6 +765,8 @@ def main() -> None:
     if args.tasks:
         wanted = args.tasks.split(",")
         tasks = [t for t in tasks if t["id"] in wanted]
+    else:  # the full run skips tasks that only exist for one --compare
+        tasks = [t for t in tasks if not t.get("compare_only")]
     agents = args.agents.split(",")
     dry = args.mock or os.getenv("DRY_RUN") == "1"
 
