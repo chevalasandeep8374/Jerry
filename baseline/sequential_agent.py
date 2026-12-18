@@ -9,9 +9,9 @@
 SAME MODEL as the concurrent agent: it calls the same ModelClient.stream()
 (LIVE_MODEL over the Live API, same prompt, same tools, same pre-connected
 session), but collects the WHOLE streamed turn before executing anything.
-(--decide-once uses a plain request/response call instead. The API accepts
-the Live model name there, but bills it as gemini-3.1-flash-lite, so it is
-probably not the same model: not used for the benchmark.)
+(--decide-once uses a plain request/response call instead. The Live model
+can't answer those, so model.py falls back to gemini-3.1-flash-lite: a
+different model, so the benchmark doesn't use it.)
 What differs from the concurrent agent is only the architecture: no acting
 on the first command, no change detection, no stale checks, no interrupts,
 nothing runs in parallel.

@@ -144,10 +144,9 @@ WebRTC would make sense if the agent controlled a remote desktop.
   answers as a stream, so the baseline **collects the whole turn** (until the
   model finishes the turn) before executing anything. Only the architecture
   differs.
-- Why not a plain request/response call? `decide_once()` with the Live model
-  name is accepted by the API, but the API bills it as
-  `gemini-3.1-flash-lite` (its free-tier quota error names that model), so it
-  is probably not the same model. It is still available as `--decide-once`,
+- Why not a plain request/response call? The Live model can't answer one: the
+  API rejects it, and `decide_once()` then quietly falls back to
+  `gemini-3.1-flash-lite`, a different model. `--decide-once` still exists,
   but the benchmark doesn't use it.
 - No streaming execution, change detection, stale checks or interrupts. It uses
   the same capture and click code and logs the same events. Both agents get
