@@ -57,10 +57,25 @@ def parse_args(argv=None) -> argparse.Namespace:
     return p.parse_args(argv)
 
 
+class OnlyEvents:
+    """Passes only some of the client's own log events through to our log.
+
+    This file logs the timing events itself, so the client must not log them a
+    second time. Token counts ("model_usage") only the client knows, so those go through.
+    """
+
+    def __init__(self, metrics: Metrics, events: set[str]) -> None:
+        self.metrics, self.events = metrics, events
+
+    def log(self, event: str, **fields) -> None:
+        if event in self.events:
+            self.metrics.log(event, **fields)
+
+
 def make_client(mock: bool):
     """Same client class and SAME MODEL as the concurrent agent.
 
-    metrics=None because this file logs its own events.
+    It logs only model_usage (see OnlyEvents): this file logs the timing events itself.
     """
     if mock:
         return make_mock_client(True)
@@ -156,6 +171,8 @@ async def change_instruction_later(args, metrics: Metrics, instruction: dict) ->
 async def main(args: argparse.Namespace) -> None:
     metrics = Metrics(args.run)
     client = make_client(args.mock)
+    if hasattr(client, "metrics"):
+        client.metrics = OnlyEvents(metrics, {"model_usage"})
     metrics.log("agent_started", mode="baseline", mock=args.mock,
                 call="decide_once" if args.decide_once else "stream_collected",
                 dry_run=execute.dry_run(), text=args.text)

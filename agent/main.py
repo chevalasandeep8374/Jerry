@@ -179,19 +179,21 @@ async def main(args: argparse.Namespace) -> None:
     else:
         reason = "timeout"
     state.metrics.log("agent_stopped", reason=reason)
-    state.metrics.close()
 
     for task in stoppers:
         task.cancel()
-    if reason == "crash":
-        agent.result()  # re-raise the error so it is visible
-    agent.cancel()
     try:
-        await agent  # let every loop finish cancelling
-    except asyncio.CancelledError:
-        pass
-    if remote is not None:
-        await remote.cleanup()
+        if reason == "crash":
+            agent.result()  # re-raise the error so it is visible
+        agent.cancel()
+        try:
+            await agent  # let every loop finish cancelling (observe logs its totals)
+        except asyncio.CancelledError:
+            pass
+        if remote is not None:
+            await remote.cleanup()
+    finally:
+        state.metrics.close()
 
 
 if __name__ == "__main__":

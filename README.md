@@ -297,13 +297,28 @@ Metrics, over N=5 runs per task per agent:
 - **model's first command**: the (final) instruction → first command parsed from the model
 - **task time**: the first instruction → the page saw the task completed (p50 / p95)
 - **model calls** per run, **stale drops**, **wrong actions** (e.g. clicked Delete or Discard)
+- **cost and back pressure** per run, for both agents: model calls, tokens in / out /
+  cached (from the client's `model_usage` events), and frames **sent to the model vs
+  captured** (the concurrent agent captures ~26 FPS and sends only changed frames; the
+  baseline sends every screenshot it takes)
+
+**On/off comparisons** of one setting at a time (on and off alternated, same session):
+
+```bash
+python -m bench.run_bench --compare prefill    # FRAME_PREFILL   on click_save, open_report
+python -m bench.run_bench --compare retarget   # RETARGET        on moving_button, moving_lookalike
+python -m bench.run_bench --compare verify     # VERIFY_DONE     on multi_step_form, scroll_bottom, click_save
+```
 
 The **voice** benchmark (`bench/voice_bench.py`) plays a Windows
 text-to-speech recording of "Click the green Save button." into the agent in
 real time, instead of the microphone. Everything after the microphone is
 real: transcription, end-of-speech detection, speculative start, model and
-click. It reports `speech_end → first action` and also *end of the audio →
-first action*, which adds the end-of-speech detection delay the user feels.
+click. Its **headline number is end of the audio → first action**, which is what
+the user feels. The true end of the audio is known from the recording
+(`audio_end_ref`). `speech_end → first action` is the secondary number, and
+*VAD lag* (`audio_end` from listen.py minus the true end) shows how late
+end-of-speech detection notices.
 
 ## Results
 
@@ -338,21 +353,51 @@ Time to first action (p50, all tasks): **781 ms** concurrent vs **1,671 ms** bas
 | baseline | 163 / 228 (131–423) | 924 / 1,767 (541–2,206) | 679 / 979 (413–1,486) |
 | concurrent | 2 / 7 (1–10) | 695 / 1,305 (471–1,686) | 62 / 90 (17–103) |
 
+**Cost and back pressure** (mean per run)
+
+| Task | Agent | Model calls | Tokens in | Tokens out | Cached tokens | Frames sent / captured |
+|---|---|---|---|---|---|---|
+| click_save | baseline | 1.0 | - | - | - | - / - |
+| click_save | concurrent | 1.0 | - | - | - | - / - |
+| multi_step_form | baseline | 1.0 | - | - | - | - / - |
+| multi_step_form | concurrent | 1.0 | - | - | - | - / - |
+| moving_button | baseline | 1.0 | - | - | - | - / - |
+| moving_button | concurrent | 2.0 | - | - | - | - / - |
+| change_mind | baseline | 1.0 | - | - | - | - / - |
+| change_mind | concurrent | 2.0 | - | - | - | - / - |
+| open_report | baseline | 1.0 | - | - | - | - / - |
+| open_report | concurrent | 1.0 | - | - | - | - / - |
+| scroll_bottom | baseline | 1.0 | - | - | - | - / - |
+| scroll_bottom | concurrent | 1.0 | - | - | - | - / - |
+| **all tasks** | baseline | 1.0 | - | - | - | - / - |
+| **all tasks** | concurrent | 1.3 | - | - | - | - / - |
+
+Tokens: `-` = the model client did not log `model_usage` in these runs.
+
 Concurrent agent over 1 s to first action (p95): `multi_step_form` (first action p50 803 ms, p95 1,519 ms), `moving_button` (first action p50 1,792 ms, p95 2,244 ms), `scroll_bottom` (first action p50 736 ms, p95 1,539 ms).
 
-**Frame prefill** (concurrent agent only, run separately: real model, tasks click_save, open_report, N=5 each, ON and OFF alternated)
+**Frame prefill** (`--compare prefill`: real model, tasks click_save, open_report, N=5 each, on and off alternated)
 
-| FRAME_PREFILL | Success | First action (ms) | Model: request sent → first command (ms) | Requests that reused a prefilled frame |
-|---|---|---|---|---|
-| 1 (on) | 9/10 | 736 / 1,505 (605–1,976) | 658 / 1,409 (540–1,916) | 10/10 |
-| 0 (off) | 7/10 | 916 / 1,275 (641–1,349) | 842 / 1,145 (586–1,184) | 0/10 |
+| FRAME_PREFILL | Success | First action (ms) | Task time (ms) | Model: request sent → first command (ms) | Model calls / run | Re-targeted | Stale drops | Wrong actions |
+|---|---|---|---|---|---|---|---|---|
+| 1 (on) | 9/10 | 736 / 1,505 (605–1,976) | 713 / 1,560 (601–1,967) | 658 / 1,409 (540–1,916) | 1.0 | 0 | 0 | 0 |
+| 0 (off) | 7/10 | 916 / 1,275 (641–1,349) | 903 / 1,216 (633–1,342) | 842 / 1,145 (586–1,184) | 1.0 | 0 | 0 | 0 |
 
 **Voice** (real speech-to-text; Windows TTS saying "Click the green Save button." fed in real time instead of a microphone, real clicks)
 
-| Speculative start | Runs | Success | speech_end → first action (ms) | End of audio → first action (ms) | Model calls / run |
-|---|---|---|---|---|---|
-| ON | 5 | 5/5 | 635 / 1,241 (571–1,341) | 1,380 / 1,954 (1,256–2,060) | 3.0 |
-| OFF | 5 | 5/5 | 731 / 932 (516–979) | 1,453 / 2,151 (1,186–2,265) | 1.0 |
+Headline: **end of the audio → first action**, what the user feels (it includes end-of-speech detection). Secondary: `speech_end` → first action.
+
+| Speculative start | Runs | Success | **End of audio → first action (ms)** | speech_end → first action (ms) | VAD lag: audio_end − true end (ms) | Model calls / run | Tokens in / out per run |
+|---|---|---|---|---|---|---|---|
+| ON | 5 | 5/5 | **1,380 / 1,954 (1,256–2,060)** | 635 / 1,241 (571–1,341) | - | 3.0 | - / - |
+| OFF | 5 | 5/5 | **1,453 / 2,151 (1,186–2,265)** | 731 / 932 (516–979) | - | 1.0 | - / - |
+
+**WebRTC input (`--remote`) vs local capture** (`webrtc_latency.py`, ms, p50 / p95 (min–max))
+
+| Path | Local | WebRTC | Added by WebRTC |
+|---|---|---|---|
+| screen | 48 / 82 (16–91) | 129 / 297 (77–434) | 80 / 252 (5–366) |
+| voice | 0 (no transport step) | - | 79 / 89 (71–93) |
 
 Details: [bench/results.md](bench/results.md)
 

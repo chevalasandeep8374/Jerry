@@ -11,6 +11,7 @@ The model always sees the newest screen and never works through a backlog.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import io
 import os
 import threading
@@ -148,32 +149,41 @@ async def run(state: SharedState) -> None:
     last_sent_thumb = None
     captured = sent = 0
     stats_t = now()
+    total_captured = total_sent = 0
 
     global _send_next
-    while True:
-        start = now()
-        shot, thumb = await loop.run_in_executor(_pool, _capture)
-        if shot is None:
-            await asyncio.sleep(period)
-            continue
-        captured += 1
-        ratio = changed_ratio(thumb, last_sent_thumb)
+    try:
+        while True:
+            start = now()
+            shot, thumb = await loop.run_in_executor(_pool, _capture)
+            if shot is None:
+                await asyncio.sleep(period)
+                continue
+            captured += 1
+            total_captured += 1
+            ratio = changed_ratio(thumb, last_sent_thumb)
 
-        if ratio > CHANGE_THRESHOLD or _send_next:
-            _send_next = False
-            frame_id = state.latest_frame.seq + 1  # so Frame.id == slot.seq
-            frame = await loop.run_in_executor(_pool, make_frame, shot, frame_id, start, ratio)
-            state.latest_frame.put(frame)  # replaces the old frame (dropped, not queued)
-            state.state_changed.set()
-            last_sent_thumb = thumb
-            sent += 1
-            state.metrics.log("frame_captured", frame_id=frame.id, changed_ratio=round(ratio, 4),
-                              bytes=len(frame.jpeg), capture_ms=round((now() - start) * 1000, 1))
+            if ratio > CHANGE_THRESHOLD or _send_next:
+                _send_next = False
+                frame_id = state.latest_frame.seq + 1  # so Frame.id == slot.seq
+                frame = await loop.run_in_executor(_pool, make_frame, shot, frame_id, start, ratio)
+                state.latest_frame.put(frame)  # replaces the old frame (dropped, not queued)
+                state.state_changed.set()
+                last_sent_thumb = thumb
+                sent += 1
+                total_sent += 1
+                state.metrics.log("frame_captured", frame_id=frame.id, changed_ratio=round(ratio, 4),
+                                  bytes=len(frame.jpeg), capture_ms=round((now() - start) * 1000, 1))
 
-        if now() - stats_t >= 5.0:  # every 5 s: how many captures were thrown away
+            if now() - stats_t >= 5.0:  # every 5 s: how many captures were thrown away
+                state.metrics.log("observe_stats", captured=captured, sent=sent,
+                                  dropped=captured - sent)
+                captured = sent = 0
+                stats_t = now()
+
+            await asyncio.sleep(max(0.0, period - (now() - start)))
+    finally:  # totals for the whole run: proof of back pressure (captured vs sent)
+        with contextlib.suppress(ValueError):  # the log may already be closed
             state.metrics.log("observe_stats", captured=captured, sent=sent,
-                              dropped=captured - sent)
-            captured = sent = 0
-            stats_t = now()
-
-        await asyncio.sleep(max(0.0, period - (now() - start)))
+                              dropped=captured - sent, final=True,
+                              total_captured=total_captured, total_sent=total_sent)

@@ -6,11 +6,15 @@ time, 100 ms per chunk, exactly like sounddevice would deliver it. Everything
 after the microphone is real: listen.py, Gemini live speech-to-text, voice
 activity detection, speculative start, the model, and the click.
 
-Because we know where the speech ends inside the WAV, we also log the true
-end of the audio ("audio_end"), so we can report two numbers:
-  speech_end -> first action : what the agent sees (after the speech-to-text's
-                               end-of-speech detection)
-  audio_end  -> first action : what the user feels (includes that detection)
+Because we know where the speech ends inside the WAV, we log the true end of
+the audio ourselves ("audio_end_ref"), so we can report:
+  audio_end  -> first action : HEADLINE, what the user feels (includes the
+                               end-of-speech detection). Uses audio_end_ref; if
+                               it is missing, the brain's own "audio_end".
+  speech_end -> first action : secondary, what the agent sees after the
+                               speech-to-text has decided the speech ended.
+  vad lag                    : brain's audio_end - audio_end_ref (how late its
+                               voice activity detection notices the end).
 
 Usage:
     python -m bench.voice_bench                # N=5 per mode, real clicks unless DRY_RUN=1
@@ -90,7 +94,7 @@ class FakeMicrophone:
             def play(self):
                 start = time.perf_counter()
                 end_t = start + mic.speech_end_sample / 16000
-                FakeMicrophone.log.append(("audio_end", end_t))
+                FakeMicrophone.log.append(("audio_end_ref", end_t))
                 k = 0
                 while not self.stop:
                     # A real mic delivers each 100 ms chunk when it has been recorded.
@@ -127,7 +131,9 @@ def child(wav_path: str, run: str, timeout: float) -> None:
 
 def summarize(events: list[dict], page: rb.Page, speculative: str, run_id: str) -> dict:
     t_speech = rb.first_t(events, "speech_end")
-    t_audio = rb.first_t(events, "audio_end")
+    t_ref = rb.first_t(events, "audio_end_ref")
+    t_vad = rb.first_t(events, "audio_end")  # logged by listen.py (brain), if it does
+    t_audio = t_ref if t_ref is not None else t_vad
     actions = [e for e in events if e["event"] == "command_executed" and e.get("kind") != "done"]
     first = actions[0]["t"] if actions else None
     since = lambda t0: None if first is None or t0 is None else round((first - t0) * 1000, 1)
@@ -137,6 +143,9 @@ def summarize(events: list[dict], page: rb.Page, speculative: str, run_id: str) 
         "audio_end_to_action_ms": since(t_audio),
         "speech_end_after_audio_ms": None if t_speech is None or t_audio is None
         else round((t_speech - t_audio) * 1000, 1),
+        "vad_lag_ms": None if t_ref is None or t_vad is None else round((t_vad - t_ref) * 1000, 1),
+        "tokens_in": sum(e.get("input_tokens", 0) for e in events if e["event"] == "model_usage"),
+        "tokens_out": sum(e.get("output_tokens", 0) for e in events if e["event"] == "model_usage"),
         "model_calls": sum(e["event"] == "model_request_sent" for e in events),
         "speculative_confirmed": sum(e["event"] == "speculative_confirmed" for e in events),
         "success": page.first(TASK["success"]) is not None,
@@ -186,9 +195,9 @@ def main() -> None:
                 rb.run_agent_process(page, cmd, env, dry, log_path, timeout)
                 row = summarize(rb.read_log(log_path), page, mode, run_id)
                 rows.append(row)
-                print(f"speculative {mode:>3} #{rep}: speech_end->action "
-                      f"{rb.fmt(row['speech_end_to_action_ms'])} ms, audio_end->action "
-                      f"{rb.fmt(row['audio_end_to_action_ms'])} ms, calls {row['model_calls']}, "
+                print(f"speculative {mode:>3} #{rep}: audio_end->action "
+                      f"{rb.fmt(row['audio_end_to_action_ms'])} ms, speech_end->action "
+                      f"{rb.fmt(row['speech_end_to_action_ms'])} ms, calls {row['model_calls']}, "
                       f"{'OK' if row['success'] else 'FAIL'}  heard: {row['transcript']!r}")
     except RuntimeError as exc:
         print(f"\nSTOPPED: {exc}")

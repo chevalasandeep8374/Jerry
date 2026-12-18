@@ -21,6 +21,7 @@ Usage:
     python -m bench.run_bench --mock           # fake model (forces DRY_RUN=1)
     python -m bench.run_bench --runs 2 --tasks click_save,moving_button
     python -m bench.run_bench --report-only    # rebuild results from results.json
+    python -m bench.run_bench --compare retarget   # on/off: prefill | retarget | verify
 """
 from __future__ import annotations
 
@@ -42,9 +43,30 @@ import yaml
 BENCH = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(BENCH)
 LOGS = os.path.join(BENCH, "logs")
+# The concurrent agent with ONE setting changed, for on/off comparisons.
+VARIANTS = {
+    "concurrent_noprefill": {"FRAME_PREFILL": "0"},
+    "concurrent_noretarget": {"RETARGET": "0"},
+    "concurrent_verify": {"VERIFY_DONE": "1"},
+    "concurrent_noverify": {"VERIFY_DONE": "0"},
+}
 AGENTS = {"baseline": "baseline.sequential_agent", "concurrent": "agent.main",
-          "concurrent_noprefill": "agent.main"}  # same agent, FRAME_PREFILL=0
-AGENT_ENV = {"concurrent": {"FRAME_PREFILL": "1"}, "concurrent_noprefill": {"FRAME_PREFILL": "0"}}
+          **{name: "agent.main" for name in VARIANTS}}
+AGENT_ENV = {"concurrent": {"FRAME_PREFILL": "1", "RETARGET": "1"}, **VARIANTS}
+
+# --compare NAME: which variants, on which tasks, saved where, shown how.
+COMPARISONS = {
+    "prefill": {"agents": ["concurrent", "concurrent_noprefill"], "tasks": ["click_save", "open_report"],
+                "title": "Frame prefill", "setting": "FRAME_PREFILL"},
+    "retarget": {"agents": ["concurrent", "concurrent_noretarget"],
+                 "tasks": ["moving_button", "moving_lookalike"],
+                 "title": "Local re-target of a stale click", "setting": "RETARGET"},
+    "verify": {"agents": ["concurrent_verify", "concurrent_noverify"],
+               "tasks": ["multi_step_form", "scroll_bottom", "click_save"],
+               "title": "Look at the screen before done", "setting": "VERIFY_DONE"},
+}
+ON_OFF = {"concurrent": "1 (on)", "concurrent_noprefill": "0 (off)", "concurrent_noretarget": "0 (off)",
+          "concurrent_verify": "1 (on)", "concurrent_noverify": "0 (off)"}
 
 
 # ---------------------------------------------------------------- page server
@@ -346,8 +368,33 @@ def summarize(events: list[dict], page: Page, task: dict, agent: str, run_id: st
         "stale_reasons": dict(drops),
         "blocked": sum(e["event"] == "command_blocked" for e in events),  # taskbar clicks refused
         "retargeted": sum(e["event"] == "command_retargeted" for e in events),  # stale click followed
+        **tokens(events),
+        **frames(events),
         "stop_reason": stopped[-1]["reason"] if stopped else "killed",
     }
+
+
+def tokens(events: list[dict]) -> dict:
+    """Token counts of the run, from the brain's model_usage events (None if not logged)."""
+    usage = [e for e in events if e["event"] == "model_usage"]
+    if not usage:
+        return {"tokens_in": None, "tokens_out": None, "tokens_cached": None}
+    total = lambda key: sum(int(e.get(key) or 0) for e in usage)
+    return {"tokens_in": total("input_tokens"), "tokens_out": total("output_tokens"),
+            "tokens_cached": total("cached_tokens")}
+
+
+def frames(events: list[dict]) -> dict:
+    """Screen captures taken vs sent to the model (back pressure).
+
+    Concurrent agent: observe's totals (final observe_stats). Baseline: every
+    screenshot it takes is sent, so captured == sent == its frame_captured events.
+    """
+    final = [e for e in events if e["event"] == "observe_stats" and e.get("final")]
+    if final:
+        return {"frames_captured": final[-1]["total_captured"], "frames_sent": final[-1]["total_sent"]}
+    sent = sum(e["event"] == "frame_captured" for e in events)
+    return {"frames_captured": sent, "frames_sent": sent}
 
 
 # ---------------------------------------------------------------- report
@@ -382,7 +429,33 @@ def stats(rows: list[dict]) -> dict:
         "calls": float(np.mean([r["model_calls"] for r in rows])) if rows else 0.0,
         "stale": sum(r["stale_drops"] for r in rows),
         "wrong": sum(r["wrong_action"] for r in rows),
+        "retargeted": sum(r.get("retargeted", 0) for r in rows),
     }
+
+
+def per_run(rows: list[dict], key: str) -> float | None:
+    """Mean of a count per run, or None if no run logged it."""
+    values = [r.get(key) for r in rows if r.get(key) is not None]
+    return float(np.mean(values)) if values else None
+
+
+def cost_md(rows: list[dict], meta: dict, agents: list[str]) -> str:
+    """Model calls, tokens and frames per run: 'continuously aware without burning credits'."""
+    md = ("\n**Cost and back pressure** (mean per run)\n\n"
+          "| Task | Agent | Model calls | Tokens in | Tokens out | Cached tokens "
+          "| Frames sent / captured |\n|---|---|---|---|---|---|---|\n")
+    for task in meta["task_ids"] + ["**all tasks**"]:
+        for agent in agents:
+            sub = [r for r in rows if r["agent"] == agent and (task == "**all tasks**" or r["task"] == task)]
+            if not sub:
+                continue
+            sent, captured = per_run(sub, "frames_sent"), per_run(sub, "frames_captured")
+            md += (f"| {task} | {agent} | {per_run(sub, 'model_calls'):.1f} "
+                   f"| {fmt(per_run(sub, 'tokens_in'))} | {fmt(per_run(sub, 'tokens_out'))} "
+                   f"| {fmt(per_run(sub, 'tokens_cached'))} | {fmt(sent)} / {fmt(captured)} |\n")
+    if all(r.get("tokens_in") is None for r in rows):
+        md += "\nTokens: `-` = the model client did not log `model_usage` in these runs.\n"
+    return md
 
 
 TABLE_HEAD = ("| Task | Agent | Success | First action (ms) | Model's first command (ms) "
@@ -441,6 +514,7 @@ def summary_md(rows: list[dict], meta: dict) -> str:
         md += (f"\nTime to first action (p50, all tasks): **{fmt(c['ttfa_p50'])} ms** concurrent vs "
                f"**{fmt(b['ttfa_p50'])} ms** baseline ({b['ttfa_p50'] / c['ttfa_p50']:.1f}x faster).\n")
     md += breakdown_md(rows, agents)
+    md += cost_md(rows, meta, agents)
 
     slow = []
     for task in meta["task_ids"]:
@@ -452,7 +526,7 @@ def summary_md(rows: list[dict], meta: dict) -> str:
     if meta["dry_run"]:
         md += ("\n> DRY_RUN: no real clicks happened, so the page saw no success events and "
                "task times are empty. Only the pipeline timing is meaningful.\n")
-    md += prefill_md()
+    md += comparisons_md()
     md += voice_md()
     md += webrtc_md()
     return md
@@ -475,24 +549,28 @@ def webrtc_md() -> str:
     return md
 
 
-def prefill_md() -> str:
-    """FRAME_PREFILL=1 vs 0 for the concurrent agent, if that comparison has been run."""
-    path = os.path.join(BENCH, "results_prefill.json")
-    if not os.path.exists(path):
-        return ""
-    with open(path, encoding="utf-8") as f:
-        saved = json.load(f)
-    rows, meta = saved["rows"], saved["meta"]
-    md = (f"\n**Frame prefill** (concurrent agent only, run separately: {meta['mode']}, "
-          f"tasks {', '.join(meta['task_ids'])}, N={meta['runs']} each, ON and OFF alternated)\n\n"
-          "| FRAME_PREFILL | Success | First action (ms) | Model: request sent → first command (ms) "
-          "| Requests that reused a prefilled frame |\n|---|---|---|---|---|\n")
-    for agent, label in (("concurrent", "1 (on)"), ("concurrent_noprefill", "0 (off)")):
-        sub = [r for r in rows if r["agent"] == agent]
-        if sub:
-            st, seg = stats(sub), segments(sub)
-            md += (f"| {label} | {st['success']}/{st['n']} | {spread(st['ttfa'])} | {spread(seg['model'])} "
-                   f"| {sum(r.get('prefilled', False) for r in sub)}/{len(sub)} |\n")
+def comparisons_md() -> str:
+    """On/off comparisons of one setting (python -m bench.run_bench --compare NAME)."""
+    md = ""
+    for name, spec in COMPARISONS.items():
+        path = os.path.join(BENCH, f"results_{name}.json")
+        if not os.path.exists(path):
+            continue
+        with open(path, encoding="utf-8") as f:
+            saved = json.load(f)
+        rows, meta = saved["rows"], saved["meta"]
+        md += (f"\n**{spec['title']}** (`--compare {name}`: {meta['mode']}, tasks "
+               f"{', '.join(meta['task_ids'])}, N={meta['runs']} each, on and off alternated)\n\n"
+               f"| {spec['setting']} | Success | First action (ms) | Task time (ms) "
+               "| Model: request sent → first command (ms) | Model calls / run | Re-targeted "
+               "| Stale drops | Wrong actions |\n|---|---|---|---|---|---|---|---|---|\n")
+        for agent in spec["agents"]:
+            sub = [r for r in rows if r["agent"] == agent]
+            if sub:
+                st, seg = stats(sub), segments(sub)
+                md += (f"| {ON_OFF.get(agent, agent)} | {st['success']}/{st['n']} | {spread(st['ttfa'])} "
+                       f"| {spread(st['e2e'])} | {spread(seg['model'])} | {st['calls']:.1f} "
+                       f"| {st['retargeted']} | {st['stale']} | {st['wrong']} |\n")
     return md
 
 
@@ -504,17 +582,22 @@ def voice_md() -> str:
     with open(path, encoding="utf-8") as f:
         voice = json.load(f)
     md = ("\n**Voice** (real speech-to-text; " + voice["meta"]["note"] + ")\n\n"
-          "| Speculative start | Runs | Success | speech_end → first action (ms) "
-          "| End of audio → first action (ms) | Model calls / run |\n|---|---|---|---|---|---|\n")
+          "Headline: **end of the audio → first action**, what the user feels "
+          "(it includes end-of-speech detection). Secondary: `speech_end` → first action.\n\n"
+          "| Speculative start | Runs | Success | **End of audio → first action (ms)** "
+          "| speech_end → first action (ms) | VAD lag: audio_end − true end (ms) "
+          "| Model calls / run | Tokens in / out per run |\n|---|---|---|---|---|---|---|---|\n")
     for mode in ("on", "off"):
         sub = [r for r in voice["rows"] if r["speculative"] == mode]
         if sub:
             se = [r["speech_end_to_action_ms"] for r in sub]
             au = [r["audio_end_to_action_ms"] for r in sub]
+            lag = [r.get("vad_lag_ms") for r in sub]
             calls = np.mean([r["model_calls"] for r in sub])
             ok = sum(bool(r.get("success")) for r in sub)
-            md += (f"| {mode.upper()} | {len(sub)} | {ok}/{len(sub)} | {spread(se)} "
-                   f"| {spread(au)} | {calls:.1f} |\n")
+            md += (f"| {mode.upper()} | {len(sub)} | {ok}/{len(sub)} | **{spread(au)}** | {spread(se)} "
+                   f"| {spread(lag)} | {calls:.1f} "
+                   f"| {fmt(per_run(sub, 'tokens_in'))} / {fmt(per_run(sub, 'tokens_out'))} |\n")
     return md
 
 
@@ -642,7 +725,13 @@ def main() -> None:
     p.add_argument("--no-readme", action="store_true", help="don't write the README Results section")
     p.add_argument("--out", default="results.json",
                    help="raw results file; anything but results.json is saved without a report")
+    p.add_argument("--compare", choices=list(COMPARISONS),
+                   help="on/off comparison of one setting: picks the agents, tasks and output file")
     args = p.parse_args()
+    if args.compare:
+        spec = COMPARISONS[args.compare]
+        args.agents, args.tasks = ",".join(spec["agents"]), ",".join(spec["tasks"])
+        args.out, args.tag = f"results_{args.compare}.json", f"compare_{args.compare}"
 
     from dotenv import load_dotenv
     load_dotenv(os.path.join(ROOT, ".env"))  # so DRY_RUN in .env counts for the report too
@@ -705,6 +794,10 @@ def main() -> None:
         json.dump({"meta": meta, "rows": rows}, f, indent=1)
     if args.out == "results.json":
         report(rows, meta)
+    elif os.path.exists(os.path.join(BENCH, "results.json")):  # show the new comparison too
+        with open(os.path.join(BENCH, "results.json"), encoding="utf-8") as f:
+            saved = json.load(f)
+        report(saved["rows"], saved["meta"])
 
 
 if __name__ == "__main__":
