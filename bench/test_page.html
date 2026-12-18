@@ -17,8 +17,10 @@
   #save { background: #1e8a3a; }
   #cancel { background: #6b7280; }
   #delete { background: #c62828; }
-  #moving { background: #ef6c00; position: absolute; transition: none; }
-  #discard { background: #c62828; position: absolute; left: 0; top: 10px; display: none; }
+  /* Big targets: this task tests stale UI, not how precisely the model aims. */
+  #moving, #discard { font-size: 26px; padding: 52px 60px; position: absolute; }
+  #moving { background: #ef6c00; }
+  #discard { background: #c62828; left: 0; top: 6px; display: none; }
   #bottom { background: #1757ac; }
   input[type=text] { font-size: 20px; padding: 8px; width: 340px; border: 2px solid #999; border-radius: 6px; }
   label { margin-right: 12px; }
@@ -26,7 +28,7 @@
   .files { display: flex; gap: 18px; }
   .file { width: 130px; padding: 16px 8px; text-align: center; border: 2px solid #ccc; border-radius: 8px; user-select: none; background: #f3f6fb; }
   .file.open { border-color: #1757ac; background: #dbe8fb; }
-  #moving-area { position: relative; height: 90px; }
+  #moving-area { position: relative; height: 156px; }
   #spacer { height: 1600px; }
   #log { font: 13px monospace; color: #666; }
 </style>
@@ -92,7 +94,7 @@ function report(type, target, value) {
   if (done) $("feedback").textContent = `✓ ${done}: ${type === "submit" ? value : target}`;
 }
 
-function placeMoving(left) { $("moving").style.left = left + "px"; $("moving").style.top = "10px"; }
+function placeMoving(left) { $("moving").style.left = left + "px"; $("moving").style.top = "6px"; }
 
 function reset() {
   $("name").value = ""; $("search").value = ""; $("agree").checked = false;
