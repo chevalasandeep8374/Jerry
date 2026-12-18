@@ -235,7 +235,7 @@ def check_and_perform(cmd: Command, state: SharedState) -> tuple[str | None, dic
         screen_w, screen_h = (entry[0].screen_w, entry[0].screen_h) if entry \
             else observe.screen_size()
         if outside_work_area(cmd, screen_w, screen_h):
-            return "outside_work_area", details
+            return "outside_work_area", details, cmd
         perform(cmd, screen_w, screen_h)
     return reason, details, cmd
 
@@ -257,6 +257,11 @@ async def run(state: SharedState) -> None:
         if reason == "outside_work_area":  # safety block, not a stale command
             state.metrics.log("command_blocked", reason=reason, kind=cmd.kind, args=cmd.args,
                               frame_id=cmd.frame_id, intent_version=cmd.intent_version)
+            # The rest of the plan (often "done") assumed this click happened: drop it
+            # and let the model look again, like a stale click (at most 6 calls per intent).
+            state.cancel_all("click blocked")
+            observe.request_frame()
+            state.state_changed.set()
             continue
         if reason is not None:
             state.metrics.log("command_dropped_stale", reason=reason, kind=cmd.kind,
