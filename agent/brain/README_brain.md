@@ -36,12 +36,16 @@ To avoid burning API calls on noisy intermediate updates or idle screens:
 - **Empty / missing gate:** Skips inference when there is no frame or the intent text is empty.
 - **Done gate & stale-UI replan:** Once `done()` is emitted for an `intent.version`, unchanged intents do not re-trigger the model — *unless* `state.generation != last_call_generation` (e.g., `execute.py` dropped a stale click via `state.cancel_all()`), in which case `infer.py` bypasses both the `done()` gate and `MIN_FRAME_CHANGE` so it retries on the fresh screen even for small moves (~1.04%).
 - **Tiny-change filter + cooldown:** When the intent is unchanged, frames with `changed_ratio < MIN_FRAME_CHANGE` (`0.02`, 2%) or identical `frame.id` are skipped, and consecutive same-intent calls respect a short cooldown (`0.25 s`) and step cap (`MAX_STEPS_PER_INTENT=6`).
-- **Partial-transcript debounce (`INFER_DEBOUNCE_MS=150`):** Coalesces rapid bursts of partial (`final=False`) transcripts into a single call; `final=True` intents fire with `0 ms` debounce.
+- **Partial-transcript debounce (`INFER_DEBOUNCE_MS=200`):** Speculative partials must stay unchanged for `~200 ms` since arrival before firing (and bursts abort cleanly back to prefill if a newer partial looks incomplete); `final=True` intents fire with `0 ms` debounce.
 - **Call counting:** Every model invocation logs `infer_call` with `call_count`, and shutdown logs `infer_summary` with `total_model_calls`.
 
 ## 6. Speculative Start (`infer.py`, `SPECULATIVE_START=1`)
-Waiting until `speech_end` to call the model wastes the entire ~300–450 ms model round-trip after the user stops talking.
-- When `SPECULATIVE_START=1` (default; disable via `SPECULATIVE_START=0`), partial (`final=False`) transcripts that already pass `looks_complete_instruction()` (≥ 2 words, not ending in dangling articles/prepositions like `"the"`, `"to"`, `"and"`, or known single-word commands) trigger `client.stream()` **while the user is still finishing speaking**.
+Waiting until `speech_end` to call the model wastes round-trip time when server STT finalization lags or a partial already pauses cleanly.
+- When `SPECULATIVE_START=1` (default; disable via `SPECULATIVE_START=0`), partial (`final=False`) transcripts only start speculatively if they stay unchanged for **`~200 ms`** AND pass `looks_complete_instruction()` (rejects dangling articles/prepositions plus trailing modifiers/verbs such as `"green"`, `"red"`, `"bottom"`, `"click"`, `"open"`).
 - Speculatively streamed commands are held in an in-memory buffer rather than executed prematurely.
 - **Confirm on final:** When `final=True` arrives with the same normalized instruction text, the buffered commands are re-tagged with `final.version` and flushed into `state.actions` in **< 1 ms** (zero extra API call).
 - **Cancel on change:** If the final transcript diverges (e.g., `"Click Delete... no wait Cancel"`), the speculative buffer is discarded and replaced cleanly with zero wrong clicks.
+- **Measured Cost & Latency Effect (Item #2, N=5 `click_save`):**
+  - Before (`b52a759`, `150 ms` debounce, server VAD): **`3.00`** calls/cmd, `audio_end → act` p50 `1,380 ms`.
+  - After Item #1 (`150 ms` debounce, local VAD): **`2.00`** calls/cmd (`"Click the green"` speculatively triggered then cancelled), `audio_end → act` p50 `747 ms`.
+  - After Item #2 (`200 ms` stability + modifier filter): **`1.00`** calls/cmd (target `<= 1.3`), `audio_end (local_vad) → act` p50 **`894 ms`** / p95 `1,125 ms` (`speech_end → act` p50 `637 ms`), `5/5` hit.

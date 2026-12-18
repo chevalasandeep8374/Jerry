@@ -3,7 +3,7 @@
 Reads only the NEWEST Frame and Intent from SharedState (never a backlog):
   1. Waits for state.state_changed, then clears it.
   2. Interrupts any in-flight stream immediately when Intent changes.
-  3. Debounces bursts of partial transcripts (~150 ms) and skips wasted calls
+  3. Debounces bursts of partial transcripts (~200 ms) and skips wasted calls
      (empty intent, done() already emitted, or tiny screen change on same intent).
   4. Optionally starts inference speculatively on complete-looking partial
      transcripts (SPECULATIVE_START=1) and confirms or cancels on final.
@@ -20,7 +20,7 @@ from typing import Any, Optional
 
 from agent.contracts import Command, Frame, Intent, SharedState, now
 
-DEFAULT_DEBOUNCE_MS = float(os.getenv("INFER_DEBOUNCE_MS", "150"))
+DEFAULT_DEBOUNCE_MS = float(os.getenv("INFER_DEBOUNCE_MS", "200"))
 MIN_FRAME_CHANGE = float(os.getenv("MIN_FRAME_CHANGE", "0.02"))
 MAX_STEPS_PER_INTENT = int(os.getenv("MAX_STEPS_PER_INTENT", "6"))
 SAME_INTENT_COOLDOWN_S = float(os.getenv("SAME_INTENT_COOLDOWN_S", "0.25"))
@@ -31,7 +31,13 @@ FRAME_PREFILL = os.getenv("FRAME_PREFILL", "1") == "1"
 _INCOMPLETE_ENDINGS = {
     "a", "an", "the", "to", "on", "in", "at", "for", "of", "with", "and",
     "or", "by", "from", "into", "onto", "that", "this", "my", "your",
+    "some", "any", "all", "both", "more", "other", "another",
     "please", "no", "wait", "actually", "instead",
+    # Trailing modifiers / verbs that almost always precede the UI target noun.
+    "green", "red", "blue", "orange", "yellow", "gray", "grey", "black", "white",
+    "primary", "secondary", "top", "bottom", "left", "right", "upper", "lower",
+    "first", "second", "third", "last", "next", "new",
+    "click", "press", "type", "enter", "open", "close", "select", "double", "move",
 }
 _STANDALONE_COMMANDS = {
     "scroll", "stop", "done", "cancel", "enter", "escape", "back", "refresh",
@@ -327,10 +333,12 @@ async def run(
                         await client.prefill_frame(frame)
                     continue
 
-            # Debounce partial transcripts (~150 ms) so bursts coalesce into 1 call.
+            # Debounce partial transcripts (~200 ms) so partial bursts coalesce into 1 call.
             # Only new intent versions extend the deadline; frame updates do not.
             if not intent.final and debounce_s > 0:
-                deadline = now() + debounce_s
+                base_ts = intent.ts if intent.ts > 0 else now()
+                deadline = base_ts + debounce_s
+                aborted_incomplete = False
                 while True:
                     remaining = deadline - now()
                     if remaining <= 0:
@@ -345,8 +353,12 @@ async def run(
                         intent = newer_intent
                         if intent.final:
                             break
-                        deadline = now() + debounce_s
-                if not intent.text.strip():
+                        if not looks_complete_instruction(intent.text):
+                            aborted_incomplete = True
+                            break
+                        base_ts = intent.ts if intent.ts > 0 else now()
+                        deadline = base_ts + debounce_s
+                if aborted_incomplete or not intent.text.strip():
                     continue
                 if not intent.final and not looks_complete_instruction(intent.text):
                     continue
