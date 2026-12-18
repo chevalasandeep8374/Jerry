@@ -433,7 +433,7 @@ class ModelClient:
         ]
 
         response = None
-        for _ in range(2):
+        for _ in range(3):
             kwargs: dict[str, Any] = {
                 "system_instruction": SYSTEM_INSTRUCTION,
                 "tools": self._tools,
@@ -457,7 +457,18 @@ class ModelClient:
                 )
                 break
             except Exception as exc:
-                if self._baseline_use_thinking and ("Thinking" in str(exc) or "thinking" in str(exc)):
+                msg = str(exc)
+                if self.baseline_model != DEFAULT_BASELINE_MODEL and (
+                    "bidiGenerateContent" in msg or "404" in msg or "NOT_FOUND" in msg
+                ):
+                    self._log(
+                        "baseline_model_fallback",
+                        from_model=self.baseline_model,
+                        to_model=DEFAULT_BASELINE_MODEL,
+                    )
+                    self.baseline_model = DEFAULT_BASELINE_MODEL
+                    continue
+                if self._baseline_use_thinking and ("Thinking" in msg or "thinking" in msg):
                     self._baseline_use_thinking = False
                     continue
                 raise
