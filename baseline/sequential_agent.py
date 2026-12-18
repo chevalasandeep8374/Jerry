@@ -71,6 +71,10 @@ class OnlyEvents:
         if event in self.events:
             self.metrics.log(event, **fields)
 
+    def log_at(self, t: float, event: str, **fields) -> None:
+        if event in self.events:
+            self.metrics.log_at(t, event, **fields)
+
 
 def make_client(mock: bool):
     """Same client class and SAME MODEL as the concurrent agent.

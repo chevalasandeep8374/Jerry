@@ -20,6 +20,7 @@ Benchmark against a sequential baseline (screenshot → model → action → rep
   actions: asyncio.Queue[Command], state_changed: asyncio.Event,
   generation: int (increase it to cancel all in-flight work), metrics: Metrics
 - Metrics.log(event:str, **fields) → appends JSON lines to bench/logs/<run>.jsonl with time.perf_counter()
+- Metrics.log_at(t:float, event:str, **fields) → same, stamped at an earlier perf_counter time t (use it for audio_end; never touch Metrics._file/_lock)
 
 ## Required event names for latency logging
 speech_end, frame_captured, model_request_sent, model_first_token, command_parsed,

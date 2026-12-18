@@ -128,7 +128,11 @@ class Metrics:
         self._lock = threading.Lock()
 
     def log(self, event: str, **fields) -> None:
-        line = {"t": now(), "event": event, **fields}
+        self.log_at(now(), event, **fields)
+
+    def log_at(self, t: float, event: str, **fields) -> None:
+        """Log an event that happened earlier, at perf_counter time t (e.g. audio_end)."""
+        line = {"t": t, "event": event, **fields}
         text = json.dumps(line, default=str)
         with self._lock:
             self._file.write(text + "\n")
