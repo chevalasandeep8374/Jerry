@@ -1,0 +1,141 @@
+"""Observe loop: watch the screen and forward only frames that CHANGED.
+
+Back pressure, in three steps:
+  1. Capture up to 30 FPS (cheap: a raw grab plus a 64x36 grayscale thumbnail).
+  2. Compare the thumbnail with the last frame we SENT. If less than 1% of it
+     changed, throw the capture away. No JPEG encoding, nothing sent.
+  3. If it changed, encode a small JPEG and put it in state.latest_frame, a
+     size-1 slot. The old frame is overwritten, never queued.
+The model always sees the newest screen and never works through a backlog.
+"""
+from __future__ import annotations
+
+import asyncio
+import io
+import os
+import threading
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
+
+import mss
+import numpy as np
+from PIL import Image
+
+from agent.contracts import Frame, SharedState, now
+
+FPS = float(os.getenv("OBSERVE_FPS", "30"))
+CHANGE_THRESHOLD = float(os.getenv("CHANGE_THRESHOLD", "0.01"))  # fraction of thumbnail
+MAX_SIDE = 768        # downscale so the long side is at most this many pixels
+JPEG_QUALITY = 60
+THUMB_SIZE = (64, 36)  # tiny grayscale image used only for change detection
+PIXEL_DIFF = 16        # a thumbnail pixel "changed" if its gray value moved more than this
+KEEP_FRAMES = 30       # how many sent frames to remember (for the executor's stale check)
+
+# id -> (Frame, grayscale numpy image at JPEG size). Read by execute.py.
+recent_frames: "OrderedDict[int, tuple[Frame, np.ndarray]]" = OrderedDict()
+
+# mss handles are per thread, so every thread gets its own.
+_local = threading.local()
+_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="capture")
+_MSS = getattr(mss, "MSS", None) or mss.mss  # mss >= 10.2 renamed the class
+
+
+def _sct():
+    if not hasattr(_local, "sct"):
+        _local.sct = _MSS()
+    return _local.sct
+
+
+def screen_size() -> tuple[int, int]:
+    mon = _sct().monitors[1]  # primary monitor
+    return mon["width"], mon["height"]
+
+
+def to_image(shot) -> Image.Image:
+    return Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
+
+
+def grab(region: dict | None = None) -> Image.Image:
+    """Screenshot of the primary monitor (or of a region) as RGB. Blocking."""
+    return to_image(_sct().grab(region or _sct().monitors[1]))
+
+
+def thumbnail(shot) -> np.ndarray:
+    """64x36 grayscale thumbnail made straight from the raw BGRA pixels (fast).
+
+    Uses the green channel as brightness, every 3rd pixel, averaged in blocks.
+    """
+    pixels = np.frombuffer(shot.bgra, np.uint8).reshape(shot.height, shot.width, 4)
+    gray = pixels[::3, ::3, 1]
+    w, h = THUMB_SIZE
+    bh, bw = gray.shape[0] // h, gray.shape[1] // w
+    blocks = gray[: h * bh, : w * bw].reshape(h, bh, w, bw)
+    return blocks.mean(axis=(1, 3)).astype(np.int16)
+
+
+def changed_ratio(thumb: np.ndarray, last_thumb: np.ndarray | None) -> float:
+    """Fraction of thumbnail pixels that changed (1.0 if there is no previous frame)."""
+    if last_thumb is None:
+        return 1.0
+    return float(np.mean(np.abs(thumb - last_thumb) > PIXEL_DIFF))
+
+
+def make_frame(img: Image.Image, frame_id: int, ts: float, ratio: float) -> Frame:
+    """Downscale + JPEG-encode a capture and remember it for the stale check. Blocking."""
+    if not isinstance(img, Image.Image):  # raw mss shot
+        img = to_image(img)
+    scale = min(1.0, MAX_SIDE / max(img.size))
+    small = img.resize((round(img.width * scale), round(img.height * scale)), Image.BILINEAR)
+    buf = io.BytesIO()
+    small.save(buf, "JPEG", quality=JPEG_QUALITY)
+    frame = Frame(id=frame_id, ts=ts, jpeg=buf.getvalue(), width=small.width,
+                  height=small.height, screen_w=img.width, screen_h=img.height,
+                  changed_ratio=ratio)
+    recent_frames[frame_id] = (frame, np.asarray(small.convert("L"), dtype=np.int16))
+    while len(recent_frames) > KEEP_FRAMES:
+        recent_frames.popitem(last=False)
+    return frame
+
+
+def capture_frame(frame_id: int) -> Frame:
+    """One full capture, no change detection. Used by the sequential baseline."""
+    ts = now()
+    return make_frame(grab(), frame_id, ts, 1.0)
+
+
+def _capture():
+    """Raw grab + thumbnail. The full image is only decoded if we decide to send it."""
+    shot = _sct().grab(_sct().monitors[1])
+    return shot, thumbnail(shot)
+
+
+async def run(state: SharedState) -> None:
+    loop = asyncio.get_running_loop()
+    period = 1.0 / FPS
+    last_sent_thumb = None
+    captured = sent = 0
+    stats_t = now()
+
+    while True:
+        start = now()
+        shot, thumb = await loop.run_in_executor(_pool, _capture)
+        captured += 1
+        ratio = changed_ratio(thumb, last_sent_thumb)
+
+        if ratio > CHANGE_THRESHOLD:
+            frame_id = state.latest_frame.seq + 1  # so Frame.id == slot.seq
+            frame = await loop.run_in_executor(_pool, make_frame, shot, frame_id, start, ratio)
+            state.latest_frame.put(frame)  # replaces the old frame (dropped, not queued)
+            state.state_changed.set()
+            last_sent_thumb = thumb
+            sent += 1
+            state.metrics.log("frame_captured", frame_id=frame.id, changed_ratio=round(ratio, 4),
+                              bytes=len(frame.jpeg), capture_ms=round((now() - start) * 1000, 1))
+
+        if now() - stats_t >= 5.0:  # every 5 s: how many captures were thrown away
+            state.metrics.log("observe_stats", captured=captured, sent=sent,
+                              dropped=captured - sent)
+            captured = sent = 0
+            stats_t = now()
+
+        await asyncio.sleep(max(0.0, period - (now() - start)))
