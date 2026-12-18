@@ -1,7 +1,7 @@
-"""Gemini model client: persistent Live streaming session + baseline generate_content.
+"""Gemini model client: persistent dual-session Live streaming + baseline generate_content.
 
 Exposes the two methods required by CONTRACT.md:
-  - decide_once(frame, intent_text) -> list[Command]   (non-streaming baseline)
+  - decide_once(frame, intent_text) -> list[Command]   (non-streaming, generateContent only)
   - stream(frame, intent) -> AsyncIterator[Command]     (persistent Live WebSocket)
 """
 from __future__ import annotations
@@ -27,7 +27,10 @@ SYSTEM_INSTRUCTION = (
     "y (0=top, 1000=bottom). "
     "Reply ONLY with function tool calls — never output text or speech. "
     "After emitting the final visible action for the instruction, also call done() "
-    "(only omit done() if you need to see an updated screenshot first, e.g. after scrolling)."
+    "(only omit done() if you need to see an updated screenshot first, e.g. after scrolling). "
+    "Call the tools in the exact order they must run. To type into a field, click "
+    "that field first, then call type_text. After scroll() do NOT call done(): "
+    "stop and wait for the next screenshot."
 )
 
 
@@ -197,7 +200,7 @@ def _function_call_to_command(
 
 
 class ModelClient:
-    """Gemini client supporting persistent Live streaming and baseline single-shot."""
+    """Gemini client supporting persistent dual-session Live streaming and decide_once."""
 
     def __init__(
         self,
@@ -218,12 +221,23 @@ class ModelClient:
         self._client = genai.Client(api_key=key, http_options={"api_version": "v1beta"})
         self._tools = _build_tools()
 
-        # Persistent Live session state (protected by _session_lock across turns)
+        # Primary + warm standby Live sessions so interrupts/stale prefills swap in 0 ms.
         self._session_lock = asyncio.Lock()
         self._session_cm: Any = None
         self._session: Any = None
+        self._standby_lock = asyncio.Lock()
+        self._standby_cm: Any = None
+        self._standby_session: Any = None
+        self._standby_task: Optional[asyncio.Task] = None
+        self._bg_tasks: set[asyncio.Task] = set()
+        self._closing = False
+
         self._should_reconnect = False
-        self._live_use_thinking = True
+        self._prefilled_frame_id: Optional[int] = None
+
+        # Thinking mode preference: "budget_0" is fastest on gemini-3.1-flash-live-preview
+        # (avoids ThinkingLevel.MINIMAL scheduler spikes); falls back cleanly per model.
+        self._live_thinking_mode = "budget_0"
         self._live_modalities = ["AUDIO"]
         self._baseline_use_thinking = True
 
@@ -231,6 +245,12 @@ class ModelClient:
         if self.metrics is not None:
             with contextlib.suppress(ValueError):
                 self.metrics.log(event, **fields)
+
+    def _spawn_bg(self, coro) -> asyncio.Task:
+        task = asyncio.create_task(coro)
+        self._bg_tasks.add(task)
+        task.add_done_callback(self._bg_tasks.discard)
+        return task
 
     def _build_live_config(self) -> types.LiveConnectConfig:
         kwargs: dict[str, Any] = {
@@ -240,63 +260,181 @@ class ModelClient:
             "media_resolution": types.MediaResolution.MEDIA_RESOLUTION_LOW,
             "temperature": 0.0,
         }
-        if self._live_use_thinking:
+        if self._live_thinking_mode == "budget_0":
+            kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
+        elif self._live_thinking_mode == "minimal":
             kwargs["thinking_config"] = types.ThinkingConfig(
                 thinking_level=types.ThinkingLevel.MINIMAL
             )
         return types.LiveConnectConfig(**kwargs)
 
-    async def _close_live_session(self) -> None:
-        cm, self._session_cm, self._session = self._session_cm, None, None
-        self._should_reconnect = False
-        if cm is not None:
-            with contextlib.suppress(Exception):
-                await cm.__aexit__(None, None, None)
-
-    async def _ensure_connected(self) -> None:
-        """Open (or reuse) the persistent Gemini Live WebSocket session. Caller holds _session_lock."""
-        if self._session is not None and not self._should_reconnect:
-            return
-        await self._close_live_session()
-
-        # Try fastest config first; adapt automatically if a model rejects thinking/modality.
-        for attempt in range(4):
+    async def _open_session(self) -> tuple[Any, Any]:
+        """Open one Live WebSocket session, adapting thinking/modality if a model rejects it."""
+        for attempt in range(5):
             config = self._build_live_config()
             cm = self._client.aio.live.connect(model=self.live_model, config=config)
             try:
                 session = await cm.__aenter__()
-                self._session_cm = cm
-                self._session = session
-                self._should_reconnect = False
-                self._log("live_connected", model=self.live_model, modalities=self._live_modalities)
-                return
+                return cm, session
             except Exception as exc:
                 with contextlib.suppress(Exception):
                     await cm.__aexit__(type(exc), exc, exc.__traceback__)
                 msg = str(exc)
-                if self._live_use_thinking and ("Thinking" in msg or "thinking" in msg or "1007" in msg):
-                    self._live_use_thinking = False
+                if self._live_thinking_mode == "budget_0" and (
+                    "budget" in msg.lower() or "thinking" in msg.lower() or "1007" in msg
+                ):
+                    self._live_thinking_mode = "minimal"
+                    continue
+                if self._live_thinking_mode == "minimal" and (
+                    "thinking" in msg.lower() or "1007" in msg
+                ):
+                    self._live_thinking_mode = "none"
                     continue
                 if self._live_modalities == ["AUDIO"] and ("modalities" in msg or "1007" in msg):
                     self._live_modalities = ["TEXT"]
                     continue
-                if attempt == 3:
+                if attempt == 4:
                     raise
                 await asyncio.sleep(0.2)
+        raise RuntimeError("Failed to open Gemini Live session")
+
+    @staticmethod
+    async def _close_cm(cm: Any) -> None:
+        if cm is not None:
+            with contextlib.suppress(Exception):
+                await cm.__aexit__(None, None, None)
+
+    def _retire_primary_in_bg(self) -> None:
+        cm = self._session_cm
+        self._session_cm = None
+        self._session = None
+        self._prefilled_frame_id = None
+        self._should_reconnect = False
+        if cm is not None:
+            self._spawn_bg(self._close_cm(cm))
+
+    async def _warm_standby(self) -> None:
+        """Keep one clean backup Live session open for 0 ms interrupt/stale swaps."""
+        if self._closing:
+            return
+        async with self._standby_lock:
+            if self._closing or self._standby_session is not None:
+                return
+            try:
+                cm, session = await self._open_session()
+                if self._closing:
+                    await self._close_cm(cm)
+                    return
+                self._standby_cm = cm
+                self._standby_session = session
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                self._log("standby_warm_error", model=self.live_model, error=str(exc)[:160])
+
+    def _ensure_standby_warming(self) -> None:
+        if self._closing or self._standby_session is not None:
+            return
+        if self._standby_task is None or self._standby_task.done():
+            self._standby_task = self._spawn_bg(self._warm_standby())
+
+    async def _swap_to_standby_or_open(self) -> None:
+        """Replace primary session with the warm standby (0 ms) or open a fresh one."""
+        self._retire_primary_in_bg()
+
+        # If standby is already open, promote it immediately; if mid-handshake, finish awaiting it.
+        if self._standby_session is None and self._standby_task is not None and not self._standby_task.done():
+            with contextlib.suppress(Exception):
+                await self._standby_task
+
+        async with self._standby_lock:
+            if self._standby_session is not None:
+                self._session_cm = self._standby_cm
+                self._session = self._standby_session
+                self._standby_cm = None
+                self._standby_session = None
+                self._should_reconnect = False
+                self._prefilled_frame_id = None
+                self._log("live_swapped_standby", model=self.live_model)
+                self._ensure_standby_warming()
+                return
+
+        cm, session = await self._open_session()
+        self._session_cm = cm
+        self._session = session
+        self._should_reconnect = False
+        self._prefilled_frame_id = None
+        self._log("live_connected", model=self.live_model, modalities=self._live_modalities)
+        self._ensure_standby_warming()
+
+    async def _ensure_connected(self) -> None:
+        """Open, swap, or reuse the persistent Gemini Live WebSocket. Caller holds _session_lock."""
+        if self._session is not None and not self._should_reconnect:
+            self._ensure_standby_warming()
+            return
+        await self._swap_to_standby_or_open()
 
     async def connect(self) -> None:
-        """Open (or reuse) the persistent Gemini Live WebSocket session safely."""
+        """Open (or reuse) the persistent Live session and start warming the standby."""
         async with self._session_lock:
             await self._ensure_connected()
 
-    async def reset_session(self) -> None:
-        """Drop the current Live session so the next turn opens a clean one."""
+    async def prefill_frame(self, frame: Frame) -> None:
+        """Send a changed frame ahead of the instruction (turn_complete=False) to hide upload+ingest latency."""
+        if self._closing or self._session_lock.locked():
+            return
         async with self._session_lock:
-            await self._close_live_session()
+            if self._closing:
+                return
+            if self._session is None or self._should_reconnect:
+                await self._ensure_connected()
+            if self._prefilled_frame_id == frame.id:
+                return
+            if self._prefilled_frame_id is not None:
+                # Never stack two different screenshots into one incomplete user turn:
+                # only swap early if a warm standby is already open; else stream() handles it.
+                if self._standby_session is None:
+                    return
+                await self._swap_to_standby_or_open()
+
+            try:
+                await self._session.send_client_content(
+                    turns=types.Content(
+                        role="user",
+                        parts=[types.Part.from_bytes(data=frame.jpeg, mime_type="image/jpeg")],
+                    ),
+                    turn_complete=False,
+                )
+                self._prefilled_frame_id = frame.id
+                self._log("frame_prefilled", frame_id=frame.id, bytes=len(frame.jpeg))
+            except Exception as exc:
+                self._log("frame_prefill_error", frame_id=frame.id, error=str(exc)[:160])
+                self._should_reconnect = True
+
+    async def reset_session(self) -> None:
+        """Drop the current Live session so the next turn uses the standby or a clean one."""
+        async with self._session_lock:
+            self._retire_primary_in_bg()
 
     async def close(self) -> None:
-        """Close the persistent Live session cleanly."""
-        await self.reset_session()
+        """Close both primary and standby Live sessions cleanly."""
+        self._closing = True
+        if self._standby_task is not None and not self._standby_task.done():
+            self._standby_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._standby_task
+        async with self._session_lock:
+            cm_primary, self._session_cm, self._session = self._session_cm, None, None
+            self._prefilled_frame_id = None
+        async with self._standby_lock:
+            cm_standby, self._standby_cm, self._standby_session = self._standby_cm, None, None
+        await asyncio.gather(
+            self._close_cm(cm_primary),
+            self._close_cm(cm_standby),
+            return_exceptions=True,
+        )
+        if self._bg_tasks:
+            await asyncio.gather(*list(self._bg_tasks), return_exceptions=True)
 
     async def stream(
         self,
@@ -309,8 +447,16 @@ class ModelClient:
 
         async with self._session_lock:
             for attempt in range(2):
+                # If a different frame was prefilled earlier, swap to a clean session so
+                # stale screenshots never pollute coordinates.
+                if self._prefilled_frame_id is not None and self._prefilled_frame_id != frame.id:
+                    self._should_reconnect = True
+
                 await self._ensure_connected()
                 session = self._session
+                using_prefilled = self._prefilled_frame_id == frame.id
+                self._prefilled_frame_id = None
+
                 first_token_logged = False
                 turn_finished = False
                 yielded_any = False
@@ -323,15 +469,18 @@ class ModelClient:
                         frame_id=frame.id,
                         intent_version=intent_version,
                         intent_text=intent_text,
+                        prefilled=using_prefilled,
+                    )
+                    parts = (
+                        [types.Part.from_text(text=f"Instruction: {intent_text}")]
+                        if using_prefilled
+                        else [
+                            types.Part.from_bytes(data=frame.jpeg, mime_type="image/jpeg"),
+                            types.Part.from_text(text=f"Instruction: {intent_text}"),
+                        ]
                     )
                     await session.send_client_content(
-                        turns=types.Content(
-                            role="user",
-                            parts=[
-                                types.Part.from_bytes(data=frame.jpeg, mime_type="image/jpeg"),
-                                types.Part.from_text(text=f"Instruction: {intent_text}"),
-                            ],
-                        ),
+                        turns=types.Content(role="user", parts=parts),
                         turn_complete=True,
                     )
 
@@ -392,7 +541,7 @@ class ModelClient:
                     return
 
                 except asyncio.CancelledError:
-                    # Mid-turn cancel leaves server output unconsumed; reconnect next turn.
+                    # Mid-turn cancel leaves server responses unconsumed; swap to standby next turn.
                     if not turn_finished:
                         self._should_reconnect = True
                     raise
@@ -403,11 +552,11 @@ class ModelClient:
                         attempt=attempt,
                         error=str(exc)[:200],
                     )
-                    await self._close_live_session()
+                    self._retire_primary_in_bg()
                     if yielded_any or attempt == 1:
                         raise
                 finally:
-                    # If caller exited the async generator early (e.g. break), reset dirty session.
+                    self._prefilled_frame_id = None
                     if not turn_finished:
                         self._should_reconnect = True
 
@@ -417,7 +566,7 @@ class ModelClient:
         intent_text: str,
         intent_version: int = 0,
     ) -> list[Command]:
-        """Non-streaming single-shot call used ONLY by the sequential baseline."""
+        """Non-streaming single-shot call (only valid for generateContent models)."""
         self._log(
             "model_request_sent",
             mode="baseline_once",
@@ -433,7 +582,7 @@ class ModelClient:
         ]
 
         response = None
-        for _ in range(3):
+        for _ in range(2):
             kwargs: dict[str, Any] = {
                 "system_instruction": SYSTEM_INSTRUCTION,
                 "tools": self._tools,
@@ -458,16 +607,12 @@ class ModelClient:
                 break
             except Exception as exc:
                 msg = str(exc)
-                if self.baseline_model != DEFAULT_BASELINE_MODEL and (
-                    "bidiGenerateContent" in msg or "404" in msg or "NOT_FOUND" in msg
-                ):
-                    self._log(
-                        "baseline_model_fallback",
-                        from_model=self.baseline_model,
-                        to_model=DEFAULT_BASELINE_MODEL,
-                    )
-                    self.baseline_model = DEFAULT_BASELINE_MODEL
-                    continue
+                if "bidiGenerateContent" in msg or "bidirectional streaming" in msg:
+                    raise RuntimeError(
+                        f"Model {self.baseline_model!r} only supports Live streaming "
+                        "(bidiGenerateContent), not non-streaming decide_once()/generateContent. "
+                        "Use stream() or set BASELINE_MODEL to a generateContent model."
+                    ) from exc
                 if self._baseline_use_thinking and ("Thinking" in msg or "thinking" in msg):
                     self._baseline_use_thinking = False
                     continue
@@ -498,7 +643,7 @@ class ModelClient:
 
 
 async def _selftest() -> None:
-    """Standalone smoke test for ModelClient (stream + decide_once)."""
+    """Standalone smoke test for ModelClient (stream + decide_once error check)."""
     import io
     import tempfile
     from PIL import Image, ImageDraw
@@ -524,6 +669,7 @@ async def _selftest() -> None:
             screen_h=1080,
             changed_ratio=1.0,
         )
+        await client.prefill_frame(frame)
         intent = Intent(text="Click the search bar and type cats", version=1, final=True, ts=now())
 
         t0 = now()
@@ -545,9 +691,11 @@ async def _selftest() -> None:
         streamed2 = [cmd async for cmd in client.stream(frame2, intent2)]
         print(f"stream() turn 2 reused ({(now()-t1)*1000:.0f}ms):", streamed2)
 
-        t2 = now()
-        batch = await client.decide_once(frame, "Click the search bar", intent_version=1)
-        print(f"decide_once() ({(now()-t2)*1000:.0f}ms):", batch)
+        try:
+            batch = await client.decide_once(frame, "Click the search bar", intent_version=1)
+            print("decide_once():", batch)
+        except RuntimeError as exc:
+            print("decide_once() raised expected error:", exc)
     finally:
         await client.close()
         metrics.close()

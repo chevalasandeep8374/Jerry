@@ -4,13 +4,13 @@ This module implements the speech listening, Gemini inference, and latency-contr
 
 ---
 
-## 1. Persistent Gemini Live Session (`model.py`)
+## 1. Persistent Dual-Session Live Client & Frame Prefill (`model.py`)
 Opening a fresh TLS + WebSocket Live session on every turn adds ~500–1300 ms of connection handshake overhead.
-- **`ModelClient.connect()`** pre-warms a single `client.aio.live.connect(..., http_options={"api_version": "v1beta"})` session in the background at startup and **reuses** it across turns.
-- **Atomic frame + instruction pairing:** Each turn sends the downscaled JPEG frame (`Part.from_bytes`) and instruction text (`Part.from_text`) together inside one `session.send_client_content(..., turn_complete=True)` call rather than decoupled `send_realtime_input(video=...)`, guaranteeing the model always grounds coordinates on the exact latest `frame.id`.
-- **Auto-reconnect:** If the WebSocket drops, hits a server `go_away`, or is cancelled mid-turn, `ModelClient` marks the session dirty and transparently reconnects on the next turn without crashing the agent loop.
-- **Fixed cacheable prefix + low-overhead config:** A short, fixed `SYSTEM_INSTRUCTION` (explicitly specifying normalized `0–1000` coordinates and tool-only output), `ThinkingLevel.MINIMAL`, `MEDIA_RESOLUTION_LOW`, and `temperature=0.0` keep per-turn token and reasoning latency minimal.
-- **Baseline isolation:** `decide_once()` uses a standard non-streaming `models.generate_content()` call (`FunctionCallingConfigMode.ANY`) exclusively for the sequential baseline comparison.
+- **`ModelClient.connect()`** pre-warms a primary Live session (`client.aio.live.connect(..., http_options={"api_version": "v1beta"})`) and concurrently warms a clean standby second session (`_standby_session`) in the background.
+- **0 ms interrupt / stale-prefill swap:** When a stream is interrupted mid-turn (or a prefilled frame became stale before the instruction arrived), `ModelClient` retires the dirty primary session asynchronously and promotes `_standby_session` in **< 1 ms**, then warms a new standby in the background.
+- **Frame prefill (`FRAME_PREFILL=1`):** When a changed frame arrives while idle, `prefill_frame()` uploads the JPEG ahead of the instruction (`turn_complete=False`) so ingestion overlaps with the user speaking; when the matching `frame.id` reaches `stream()`, only the short text turn (`turn_complete=True`) is sent. If a newer frame arrives before the instruction, `ModelClient` swaps to a clean session and sends `[frame, instruction]` inline (`Part.from_bytes` + `Part.from_text`) rather than stacking multiple images in one turn.
+- **Low-overhead config:** A short, fixed `SYSTEM_INSTRUCTION` (normalized `0–1000` coordinates, tool-only output, click-before-type ordering, and omitting `done()` after `scroll()`), `ThinkingConfig(thinking_budget=0)` (avoids `ThinkingLevel.MINIMAL` latency spikes on `gemini-3.1-flash-live-preview`), `MEDIA_RESOLUTION_LOW`, and `temperature=0.0`.
+- **Baseline isolation:** `decide_once()` uses non-streaming `models.generate_content()` (`FunctionCallingConfigMode.ANY`) and raises a clear `RuntimeError` if given a Live-only (`bidiGenerateContent`) model rather than silently switching models.
 
 ## 2. Streaming Tool Calls (`model.py`)
 Instead of waiting for the model's full response turn (`turn_complete`) to finish before acting:
@@ -31,7 +31,7 @@ Instead of waiting for the model's full response turn (`turn_complete`) to finis
 ## 5. Debounce & Cost Control (`infer.py`)
 To avoid burning API calls on noisy intermediate updates or idle screens:
 - **Empty / missing gate:** Skips inference when there is no frame or the intent text is empty.
-- **Done gate:** Once `done()` is emitted for an `intent.version`, unchanged intents do not re-trigger the model even if the screen changes afterward.
+- **Done gate & stale-UI replan:** Once `done()` is emitted for an `intent.version`, unchanged intents do not re-trigger the model — *unless* `state.generation != last_call_generation` (e.g., `execute.py` dropped a stale click via `state.cancel_all()`), in which case `infer.py` bypasses both the `done()` gate and `MIN_FRAME_CHANGE` so it retries on the fresh screen even for small moves (~1.04%).
 - **Tiny-change filter + cooldown:** When the intent is unchanged, frames with `changed_ratio < MIN_FRAME_CHANGE` (`0.02`, 2%) or identical `frame.id` are skipped, and consecutive same-intent calls respect a short cooldown (`0.25 s`) and step cap (`MAX_STEPS_PER_INTENT=6`).
 - **Partial-transcript debounce (`INFER_DEBOUNCE_MS=150`):** Coalesces rapid bursts of partial (`final=False`) transcripts into a single call; `final=True` intents fire with `0 ms` debounce.
 - **Call counting:** Every model invocation logs `infer_call` with `call_count`, and shutdown logs `infer_summary` with `total_model_calls`.

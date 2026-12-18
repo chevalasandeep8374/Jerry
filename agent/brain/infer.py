@@ -25,6 +25,7 @@ MIN_FRAME_CHANGE = float(os.getenv("MIN_FRAME_CHANGE", "0.02"))
 MAX_STEPS_PER_INTENT = int(os.getenv("MAX_STEPS_PER_INTENT", "6"))
 SAME_INTENT_COOLDOWN_S = float(os.getenv("SAME_INTENT_COOLDOWN_S", "0.25"))
 SPECULATIVE_START = os.getenv("SPECULATIVE_START", "1") == "1"
+FRAME_PREFILL = os.getenv("FRAME_PREFILL", "1") == "1"
 
 # Words that usually signal the user hasn't finished saying the target yet.
 _INCOMPLETE_ENDINGS = {
@@ -172,6 +173,7 @@ async def run(
     *,
     speculative_start: Optional[bool] = None,
     debounce_ms: Optional[float] = None,
+    frame_prefill: Optional[bool] = None,
 ) -> None:
     """Entry point required by CONTRACT.md: low-latency infer loop."""
     if client is None:
@@ -180,12 +182,20 @@ async def run(
         client.metrics = state.metrics
 
     use_speculative = SPECULATIVE_START if speculative_start is None else speculative_start
+    use_prefill = FRAME_PREFILL if frame_prefill is None else frame_prefill
     debounce_s = (DEFAULT_DEBOUNCE_MS if debounce_ms is None else debounce_ms) / 1000.0
 
-    # Pre-warm persistent Gemini Live session in background so startup isn't blocked.
+    # Pre-warm persistent Gemini Live session in background and prefill the initial frame.
+    async def _prewarm_and_prefill() -> None:
+        await client.connect()
+        if use_prefill and hasattr(client, "prefill_frame") and state.intent.get() is None:
+            f = state.latest_frame.get()
+            if f is not None:
+                await client.prefill_frame(f)
+
     prewarm_task: Optional[asyncio.Task] = None
     if hasattr(client, "connect"):
-        prewarm_task = asyncio.create_task(client.connect())
+        prewarm_task = asyncio.create_task(_prewarm_and_prefill())
 
     intent_watcher = asyncio.create_task(_watch_intent_slot(state))
 
@@ -195,6 +205,7 @@ async def run(
     last_intent_text = ""
     last_frame_id = 0
     done_intent_version: Optional[int] = None
+    last_call_generation = state.generation  # generation when we last called the model
     steps_for_intent = 0
     last_call_ts = 0.0
     spec_confirmed_version: Optional[int] = None
@@ -277,6 +288,14 @@ async def run(
                         active = None
                         spec_confirmed_version = None
 
+            # If the executor cancelled a stale-UI plan mid-stream, cancel the old stream immediately.
+            if active_is_running() and state.generation != active.generation:
+                active.task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await active.task
+                active.buffer.clear()
+                active = None
+
             harvest_finished_active()
 
             # If a stream is still running for the current intent, keep streaming it.
@@ -295,11 +314,17 @@ async def run(
                 continue
 
             # 2. Cost control gates.
-            if intent is None or not intent.text.strip() or frame is None:
+            if intent is None or not intent.text.strip():
+                if use_prefill and frame is not None and hasattr(client, "prefill_frame"):
+                    await client.prefill_frame(frame)
+                continue
+            if frame is None:
                 continue
 
             if not intent.final:
                 if not use_speculative or not looks_complete_instruction(intent.text):
+                    if use_prefill and hasattr(client, "prefill_frame"):
+                        await client.prefill_frame(frame)
                     continue
 
             # Debounce partial transcripts (~150 ms) so bursts coalesce into 1 call.
@@ -351,11 +376,15 @@ async def run(
             else:
                 # Same intent version: only re-run if screen changed meaningfully
                 # and we haven't already finished or hit the step cap.
-                if done_intent_version == intent.version:
+                # If someone cancelled our last plan (e.g. executor dropped a stale
+                # click via state.cancel_all()), replan on the fresh frame even if
+                # changed_ratio < MIN_FRAME_CHANGE (moving button is ~1.04%).
+                replan = state.generation != last_call_generation
+                if done_intent_version == intent.version and not replan:
                     continue
                 if frame.id == last_frame_id:
                     continue
-                if frame.changed_ratio < MIN_FRAME_CHANGE:
+                if frame.changed_ratio < MIN_FRAME_CHANGE and not replan:
                     continue
                 if steps_for_intent >= MAX_STEPS_PER_INTENT:
                     continue
@@ -372,10 +401,11 @@ async def run(
                     if intent.version != last_intent_version:
                         state.state_changed.set()
                         continue
+                    replan = state.generation != last_call_generation
                     if (
-                        done_intent_version == intent.version
+                        (done_intent_version == intent.version and not replan)
                         or frame.id == last_frame_id
-                        or frame.changed_ratio < MIN_FRAME_CHANGE
+                        or (frame.changed_ratio < MIN_FRAME_CHANGE and not replan)
                     ):
                         continue
 
@@ -391,6 +421,7 @@ async def run(
             last_intent_text = intent.text
             last_frame_id = frame.id
             last_call_ts = now()
+            last_call_generation = state.generation
 
             is_speculative = not intent.final
             state.metrics.log(
