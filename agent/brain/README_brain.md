@@ -18,11 +18,14 @@ Instead of waiting for the model's full response turn (`turn_complete`) to finis
 - In `ModelClient.stream(frame, intent)`, every incoming `msg.tool_call.function_calls` item is converted into a `contracts.Command` (tagged with `frame.id`, `intent.version`, and `contracts.now()`) and **yielded immediately** before acknowledging with `send_tool_response({"status": "dispatched"})`.
 - `infer.py` forwards each yielded `Command` straight into `state.actions`, so `execute.py` can execute the first click while later tool calls in the same turn are still streaming.
 
-## 3. Streaming Speech-to-Text (`listen.py`)
-- Captures `16 kHz`, 16-bit mono PCM audio via `sounddevice.InputStream` in small `100 ms` chunks (`1600` frames) and forwards them through a bounded `asyncio.Queue` via `loop.call_soon_threadsafe`.
-- Streams directly to a dedicated streaming STT Live model (`gemini-transcribe-live-1` by default, with automatic fallback) using `AutomaticActivityDetection` tuned for fast end-of-speech (`START_SENSITIVITY_HIGH`, `END_SENSITIVITY_HIGH`, `silence_duration_ms=300`).
-- Emits both `interim_input_transcription` (`final=False`, while the user is still speaking) and `input_transcription` (`final=True`) into `state.intent` with incrementing `version`, sets `state.state_changed`, and logs `speech_end` when voice activity stops.
-- Supports `--text` mode reading lines from `stdin` for deterministic benchmarks.
+## 3. Streaming Speech-to-Text & Local VAD (`listen.py`)
+- Captures `16 kHz`, 16-bit mono PCM audio via `sounddevice.InputStream` in small `100 ms` chunks (`1600` frames) and forwards them through a bounded `asyncio.Queue` with capture timestamps via `loop.call_soon_threadsafe`.
+- **Local VAD (`webrtcvad` aggressiveness 3, RMS fallback):** Inspects every `20 ms` subframe to record `"audio_end"` at the exact timestamp of the last voiced subframe (`last_voiced_ts`), and logs `"speech_end"` (`source="local_vad"`) after a short `220 ms` hangover (`LOCAL_VAD_HANGOVER_MS`) instead of waiting `~700 ms` for server-side end-of-speech.
+- **Immediate early finalization + meaning-change guard:** Once local VAD ends and the latest partial transcript is actionable and stable (`120 ms` since change, capped at `180 ms`), `listen.py` publishes `Intent(..., final=True)` right away. Benign trailing nouns from the later server final (`"button"`, `"btn"`, etc.) are accepted silently; only true meaning divergence logs `stt_final_revised` and emits a revised `final=True` intent so `infer.py` cancels and redoes.
+- Streams to `gemini-transcribe-live-1` (opening the mic stream right after first connection so handshake time never queues stale audio) and falls back cleanly on unsupported models. Supports `--text` mode reading lines from `stdin`.
+- **Measured Voice Effect (Item #1, N=5 `click_save`):**
+  - Before (`SPECULATIVE_START=0`): `audio_end → command_executed` p50 `1,453 ms` / p95 `2,151 ms` (`speech_end → act` p50 `731 ms`).
+  - After local VAD (`SPECULATIVE_START=0`): `audio_end (local_vad) → command_executed` p50 **`780 ms`** / p95 **`889 ms`** (p50 **`886 ms`** / p95 `994 ms` from raw `energy>500`; `speech_end → act` p50 `561 ms`), `1.00` calls/cmd, `5/5` hit. With `SPECULATIVE_START=1` (before Item #2 tuning): p50 **`747 ms`** / p95 **`933 ms`**, `2.00` calls/cmd, `5/5` hit.
 
 ## 4. Interrupts (`infer.py`)
 - `infer.py` runs `client.stream()` in a background `asyncio.Task` while continuously watching `state.state_changed` (and `state.intent`) so new transcripts are never blocked behind an in-flight API turn.
