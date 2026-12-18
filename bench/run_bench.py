@@ -42,7 +42,9 @@ import yaml
 BENCH = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(BENCH)
 LOGS = os.path.join(BENCH, "logs")
-AGENTS = {"baseline": "baseline.sequential_agent", "concurrent": "agent.main"}
+AGENTS = {"baseline": "baseline.sequential_agent", "concurrent": "agent.main",
+          "concurrent_noprefill": "agent.main"}  # same agent, FRAME_PREFILL=0
+AGENT_ENV = {"concurrent": {"FRAME_PREFILL": "1"}, "concurrent_noprefill": {"FRAME_PREFILL": "0"}}
 
 
 # ---------------------------------------------------------------- page server
@@ -254,11 +256,12 @@ def run_once(page: Page, task: dict, agent: str, rep: int, args, cfg: dict) -> d
            "--run", run_id, "--timeout", str(timeout)]
     if task.get("change_to"):
         cmd += ["--change-to", task["change_to"], "--change-after", str(task.get("change_after", 0.4))]
-    if agent == "concurrent":
+    if agent.startswith("concurrent"):
         cmd.append("--exit-on-done")
     if args.mock:
         cmd.append("--mock")
-    run_agent_process(page, cmd, child_env(args), dry_run(args), log_path, timeout,
+    env = dict(child_env(args), **AGENT_ENV.get(agent, {}))
+    run_agent_process(page, cmd, env, dry_run(args), log_path, timeout,
                       task.get("move_after_ms"))
     return summarize(read_log(log_path), page, task, agent, run_id)
 
@@ -316,6 +319,7 @@ def summarize(events: list[dict], page: Page, task: dict, agent: str, run_id: st
     after = lambda name: [e for e in events if e["event"] == name and t_last and e["t"] >= t_last]
     actions = [e for e in after("command_executed") if e.get("kind") != "done"]
     parsed = after("command_parsed")
+    requests = after("model_request_sent")
     success_t = page.first(task["success"])
     stopped = [e for e in events if e["event"] == "agent_stopped"]
     drops = Counter(e.get("reason") for e in events if e["event"] == "command_dropped_stale")
@@ -324,12 +328,16 @@ def summarize(events: list[dict], page: Page, task: dict, agent: str, run_id: st
         "run_id": run_id, "agent": agent, "task": task["id"],
         "ttfa_ms": since(actions[0]["t"], t_last) if actions else None,
         "model_cmd_ms": since(parsed[0]["t"], t_last) if parsed else None,
+        "request_ms": since(requests[0]["t"], t_last) if requests else None,
+        "exec_ms": actions[0].get("latency_ms") if actions else None,  # command made -> done
+        "prefilled": bool(requests and requests[0].get("prefilled")),
         "e2e_ms": since(success_t, t_first),
         "success": success_t is not None,
         "wrong_action": page.first(task.get("wrong")) is not None,
         "model_calls": sum(e["event"] == "model_request_sent" for e in events),
         "stale_drops": sum(drops.values()),
         "stale_reasons": dict(drops),
+        "blocked": sum(e["event"] == "command_blocked" for e in events),  # taskbar clicks refused
         "stop_reason": stopped[-1]["reason"] if stopped else "killed",
     }
 
@@ -345,12 +353,21 @@ def fmt(v) -> str:
     return "-" if v is None else f"{v:,.0f}"
 
 
+def spread(values) -> str:
+    """'p50 / p95 (min–max)' for one column: the server latency varies a lot run to run."""
+    values = [v for v in values if v is not None]
+    if not values:
+        return "-"
+    return f"{fmt(pct(values, 50))} / {fmt(pct(values, 95))} ({fmt(min(values))}–{fmt(max(values))})"
+
+
 def stats(rows: list[dict]) -> dict:
     ttfa = [r["ttfa_ms"] for r in rows]
     e2e = [r["e2e_ms"] for r in rows]
     return {
         "n": len(rows),
         "success": sum(r["success"] for r in rows),
+        "ttfa": ttfa, "e2e": e2e, "model": [r.get("model_cmd_ms") for r in rows],
         "ttfa_p50": pct(ttfa, 50), "ttfa_p95": pct(ttfa, 95),
         "model_p50": pct([r.get("model_cmd_ms") for r in rows], 50),
         "e2e_p50": pct(e2e, 50), "e2e_p95": pct(e2e, 95),
@@ -360,22 +377,47 @@ def stats(rows: list[dict]) -> dict:
     }
 
 
-TABLE_HEAD = ("| Task | Agent | Success | First action p50 / p95 (ms) | Model's first command p50 (ms) "
-              "| Task time p50 / p95 (ms) | Model calls / run | Stale drops | Wrong actions |\n"
+TABLE_HEAD = ("| Task | Agent | Success | First action (ms) | Model's first command (ms) "
+              "| Task time (ms) | Model calls / run | Stale drops | Wrong actions |\n"
               "|---|---|---|---|---|---|---|---|---|\n")
 
 
 def table_row(task: str, agent: str, s: dict) -> str:
-    return (f"| {task} | {agent} | {s['success']}/{s['n']} | {fmt(s['ttfa_p50'])} / {fmt(s['ttfa_p95'])} "
-            f"| {fmt(s['model_p50'])} | {fmt(s['e2e_p50'])} / {fmt(s['e2e_p95'])} | {s['calls']:.1f} "
+    return (f"| {task} | {agent} | {s['success']}/{s['n']} | {spread(s['ttfa'])} "
+            f"| {spread(s['model'])} | {spread(s['e2e'])} | {s['calls']:.1f} "
             f"| {s['stale']} | {s['wrong']} |\n")
+
+
+def segments(rows: list[dict]) -> dict:
+    """Split time-to-first-action into: before the model / the model / after it."""
+    before, model, after = [], [], []
+    for r in rows:
+        req, cmd = r.get("request_ms"), r.get("model_cmd_ms")
+        if req is not None and cmd is not None:
+            before.append(req)
+            model.append(cmd - req)
+        if r.get("exec_ms") is not None:
+            after.append(r["exec_ms"])
+    return {"before": before, "model": model, "after": after}
+
+
+def breakdown_md(rows: list[dict], agents: list[str]) -> str:
+    md = ("\n**Where the time to first action goes** (all tasks, p50 / p95 (min–max), ms)\n\n"
+          "| Agent | Instruction → request sent | Model: request sent → first command "
+          "| Command parsed → executed |\n|---|---|---|---|\n")
+    for a in agents:
+        seg = segments([r for r in rows if r["agent"] == a])
+        md += f"| {a} | {spread(seg['before'])} | {spread(seg['model'])} | {spread(seg['after'])} |\n"
+    return md
 
 
 def summary_md(rows: list[dict], meta: dict) -> str:
     """The tables that go into both results.md and the README."""
     agents = [a for a in AGENTS if any(r["agent"] == a for r in rows)]
     md = (f"Mode: **{meta['mode']}**, N={meta['runs']} runs per task per agent, "
-          f"run on {meta['date']}. Both agents use the same model ({meta.get('model', '?')}).\n\n"
+          f"run on {meta['date']}. Both agents use the same model ({meta.get('model', '?')}) "
+          "with the same Live settings (thinking_budget=0, low media resolution, temperature 0).\n\n"
+          "Every timing is **p50 / p95 (min–max)** in ms.\n\n"
           + TABLE_HEAD)
     for task in meta["task_ids"]:
         for agent in agents:
@@ -390,6 +432,7 @@ def summary_md(rows: list[dict], meta: dict) -> str:
     if b and c and b["ttfa_p50"] and c["ttfa_p50"]:
         md += (f"\nTime to first action (p50, all tasks): **{fmt(c['ttfa_p50'])} ms** concurrent vs "
                f"**{fmt(b['ttfa_p50'])} ms** baseline ({b['ttfa_p50'] / c['ttfa_p50']:.1f}x faster).\n")
+    md += breakdown_md(rows, agents)
 
     slow = []
     for task in meta["task_ids"]:
@@ -401,7 +444,29 @@ def summary_md(rows: list[dict], meta: dict) -> str:
     if meta["dry_run"]:
         md += ("\n> DRY_RUN: no real clicks happened, so the page saw no success events and "
                "task times are empty. Only the pipeline timing is meaningful.\n")
+    md += prefill_md()
     md += voice_md()
+    return md
+
+
+def prefill_md() -> str:
+    """FRAME_PREFILL=1 vs 0 for the concurrent agent, if that comparison has been run."""
+    path = os.path.join(BENCH, "results_prefill.json")
+    if not os.path.exists(path):
+        return ""
+    with open(path, encoding="utf-8") as f:
+        saved = json.load(f)
+    rows, meta = saved["rows"], saved["meta"]
+    md = (f"\n**Frame prefill** (concurrent agent only, run separately: {meta['mode']}, "
+          f"tasks {', '.join(meta['task_ids'])}, N={meta['runs']} each, ON and OFF alternated)\n\n"
+          "| FRAME_PREFILL | Success | First action (ms) | Model: request sent → first command (ms) "
+          "| Requests that reused a prefilled frame |\n|---|---|---|---|---|\n")
+    for agent, label in (("concurrent", "1 (on)"), ("concurrent_noprefill", "0 (off)")):
+        sub = [r for r in rows if r["agent"] == agent]
+        if sub:
+            st, seg = stats(sub), segments(sub)
+            md += (f"| {label} | {st['success']}/{st['n']} | {spread(st['ttfa'])} | {spread(seg['model'])} "
+                   f"| {sum(r.get('prefilled', False) for r in sub)}/{len(sub)} |\n")
     return md
 
 
@@ -413,16 +478,17 @@ def voice_md() -> str:
     with open(path, encoding="utf-8") as f:
         voice = json.load(f)
     md = ("\n**Voice** (real speech-to-text; " + voice["meta"]["note"] + ")\n\n"
-          "| Speculative start | Runs | speech_end → first action p50 / p95 (ms) "
-          "| End of audio → first action p50 / p95 (ms) | Model calls / run |\n|---|---|---|---|---|\n")
+          "| Speculative start | Runs | Success | speech_end → first action (ms) "
+          "| End of audio → first action (ms) | Model calls / run |\n|---|---|---|---|---|---|\n")
     for mode in ("on", "off"):
         sub = [r for r in voice["rows"] if r["speculative"] == mode]
         if sub:
             se = [r["speech_end_to_action_ms"] for r in sub]
             au = [r["audio_end_to_action_ms"] for r in sub]
             calls = np.mean([r["model_calls"] for r in sub])
-            md += (f"| {mode.upper()} | {len(sub)} | {fmt(pct(se, 50))} / {fmt(pct(se, 95))} "
-                   f"| {fmt(pct(au, 50))} / {fmt(pct(au, 95))} | {calls:.1f} |\n")
+            ok = sum(bool(r.get("success")) for r in sub)
+            md += (f"| {mode.upper()} | {len(sub)} | {ok}/{len(sub)} | {spread(se)} "
+                   f"| {spread(au)} | {calls:.1f} |\n")
     return md
 
 
@@ -438,8 +504,13 @@ def write_report(rows: list[dict], meta: dict) -> str:
           "- *Stale drops*: commands the concurrent agent refused to run (intent changed, too old, "
           "or the UI under the click changed).\n"
           "- *Wrong actions*: the page saw the action the task says to avoid.\n"
-          "- With N=5, p95 is close to the slowest run.\n\n"
-          "Raw per-run numbers: `results.json`. Event logs: `logs/`.\n")
+          "- Each timing cell is p50 / p95 (min–max). With N=5, p95 is close to the slowest run.\n"
+          "- *Where the time goes*: *ours* is our pipeline (capture, checks, sending, clicking); "
+          "*model* is the server, from the request leaving us to the first tool call arriving.\n\n"
+          "Raw per-run numbers: `results.json` (prefill run: `results_prefill.json`, "
+          "voice: `voice_results.json`). Event logs: `logs/`.\n\n"
+          "What is still over 1 s and why (model time vs our pipeline): see "
+          "*Reading the results honestly* in the README.\n")
     with open(os.path.join(BENCH, "results.md"), "w", encoding="utf-8") as f:
         f.write(md)
     return summary
@@ -453,24 +524,32 @@ def plot(rows: list[dict], task_ids: list[str]) -> None:
     colors = {"concurrent": "#257de0", "baseline": "#f47230"}  # validated slots 1 and 2
     text, muted, grid = "#191919", "#666666", "#e6e6e6"
     labels = task_ids + ["all tasks"]
-    panels = [("ttfa_ms", "Time to first action, p50 (ms)"),
-              ("e2e_ms", "Task time (until the page saw success), p50 (ms)")]
+    panels = [("ttfa_ms", "Time to first action (ms): bar = p50, line = min to max"),
+              ("e2e_ms", "Task time until the page saw success (ms), successful runs")]
 
     fig, axes = plt.subplots(1, 2, figsize=(13, 0.55 * len(labels) + 1.6), dpi=150, sharey=True)
     bar_h = 0.3
     for ax, (key, title) in zip(axes, panels):
         top = 1.0
         for i, agent in enumerate(["concurrent", "baseline"]):
-            values = []
+            values, lows, highs = [], [], []
             for label in labels:
                 sub = [r for r in rows if r["agent"] == agent and (label == "all tasks" or r["task"] == label)]
-                values.append(pct([r[key] for r in sub], 50))
+                got = [r[key] for r in sub if r[key] is not None]
+                values.append(pct(got, 50))
+                lows.append(min(got) if got else None)
+                highs.append(max(got) if got else None)
             ys = np.arange(len(labels)) + (i - 0.5) * (bar_h + 0.04)  # small gap between the pair
             ax.barh(ys, [v or 0 for v in values], height=bar_h, color=colors[agent], label=agent)
-            for y, v in zip(ys, values):
-                top = max(top, v or 0)
-                if v is not None:
-                    ax.text(v, y, f" {fmt(v)}", va="center", ha="left", fontsize=8, color=text)
+            for y, v, lo, hi in zip(ys, values, lows, highs):
+                if v is None:
+                    continue
+                top = max(top, hi)
+                if hi > lo:  # min-max range of the runs: the server latency varies a lot
+                    ax.plot([lo, hi], [y, y], color=text, linewidth=1, solid_capstyle="butt")
+                    ax.plot([lo, lo], [y - 0.07, y + 0.07], color=text, linewidth=1)
+                    ax.plot([hi, hi], [y - 0.07, y + 0.07], color=text, linewidth=1)
+                ax.text(hi, y, f"  {fmt(v)}", va="center", ha="left", fontsize=8, color=text)
         ax.set_xlim(0, top * 1.18)
         ax.set_title(title, loc="left", fontsize=11, color=text)
         ax.set_yticks(np.arange(len(labels)), labels, fontsize=9, color=text)
@@ -513,6 +592,7 @@ def update_readme(summary: str) -> None:
 def report(rows: list[dict], meta: dict) -> None:
     summary = write_report(rows, meta)
     plot(rows, meta["task_ids"])
+    sys.stdout.reconfigure(errors="replace")  # the Windows console can't print every symbol
     print("\n" + summary)
     if meta["dry_run"] or meta.get("no_readme"):  # only real, final runs go into the README
         print("wrote bench/results.md, bench/latency.png (README untouched: DRY_RUN/mock)")
@@ -534,6 +614,8 @@ def main() -> None:
     p.add_argument("--countdown", type=int, default=5, help="seconds to bring the browser to front")
     p.add_argument("--report-only", action="store_true", help="rebuild the report from results.json")
     p.add_argument("--no-readme", action="store_true", help="don't write the README Results section")
+    p.add_argument("--out", default="results.json",
+                   help="raw results file; anything but results.json is saved without a report")
     args = p.parse_args()
 
     from dotenv import load_dotenv
@@ -541,7 +623,7 @@ def main() -> None:
 
     with open(os.path.join(BENCH, "tasks.yaml"), encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
-    results_path = os.path.join(BENCH, "results.json")
+    results_path = os.path.join(BENCH, args.out)
 
     if args.report_only:
         with open(results_path, encoding="utf-8") as f:
@@ -595,7 +677,8 @@ def main() -> None:
             "no_readme": args.no_readme}
     with open(results_path, "w", encoding="utf-8") as f:
         json.dump({"meta": meta, "rows": rows}, f, indent=1)
-    report(rows, meta)
+    if args.out == "results.json":
+        report(rows, meta)
 
 
 if __name__ == "__main__":

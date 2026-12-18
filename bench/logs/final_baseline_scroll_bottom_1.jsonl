@@ -1,0 +1,13 @@
+{"t": 541501.3497977, "event": "agent_started", "mode": "baseline", "mock": false, "call": "stream_collected", "dry_run": false, "text": "Scroll down to the bottom of the page and click the 'Back to top' button."}
+{"t": 541502.0099007, "event": "speech_end", "source": "text", "text": "Scroll down to the bottom of the page and click the 'Back to top' button.", "intent_version": 1}
+{"t": 541502.2182644, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 22927, "capture_ms": 196.7}
+{"t": 541502.2185234, "event": "model_request_sent", "frame_id": 1, "intent_version": 1}
+{"t": 541503.4586733, "event": "model_first_token", "intent_version": 1}
+{"t": 541503.461195, "event": "command_parsed", "kind": "scroll", "args": {"x": 500, "y": 500, "amount": -1000}}
+{"t": 541503.4650259, "event": "command_parsed", "kind": "click", "args": {"x": 100, "y": 900}}
+{"t": 541503.4651589, "event": "command_parsed", "kind": "done", "args": {}}
+{"t": 541504.3002426, "event": "model_turn_complete", "intent_version": 1, "commands": 3}
+{"t": 541504.3119209, "event": "command_executed", "kind": "scroll", "args": {"x": 500, "y": 500, "amount": -1000}, "frame_id": 1, "intent_version": 1, "latency_ms": 853.3, "dry_run": false}
+{"t": 541504.3321996, "event": "command_executed", "kind": "click", "args": {"x": 100, "y": 900}, "frame_id": 1, "intent_version": 1, "latency_ms": 867.2, "dry_run": false}
+{"t": 541504.332403, "event": "command_executed", "kind": "done", "args": {}, "frame_id": 1, "intent_version": 1, "latency_ms": 867.2, "dry_run": false}
+{"t": 541504.4294281, "event": "agent_stopped", "reason": "done"}

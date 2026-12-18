@@ -1,0 +1,19 @@
+{"t": 541252.5968902, "event": "agent_started", "mode": "concurrent", "mock": false, "dry_run": false, "text": "Click the red Delete button."}
+{"t": 541256.8783192, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 22901, "capture_ms": 258.9}
+{"t": 541257.0599078, "event": "live_connected", "model": "gemini-3.1-flash-live-preview", "modalities": ["AUDIO"]}
+{"t": 541257.0643718, "event": "frame_prefilled", "frame_id": 1, "bytes": 22901}
+{"t": 541259.6299659, "event": "speech_end", "source": "text", "text": "Click the red Delete button.", "intent_version": 1}
+{"t": 541259.6305811, "event": "infer_call", "call_count": 1, "frame_id": 1, "intent_version": 1, "speculative": false, "changed_ratio": 1.0}
+{"t": 541259.6328674, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 1, "intent_version": 1, "intent_text": "Click the red Delete button.", "prefilled": true}
+{"t": 541260.0284924, "event": "speech_end", "source": "text", "text": "No wait, click the Cancel button instead.", "intent_version": 2}
+{"t": 541260.0288166, "event": "intent_changed", "text": "No wait, click the Cancel button instead.", "version": 2, "previous_version": 1, "speculative_cancelled": false}
+{"t": 541260.0288748, "event": "cancelled", "generation": 1, "reason": "intent_changed"}
+{"t": 541260.0290245, "event": "infer_call", "call_count": 2, "frame_id": 1, "intent_version": 2, "speculative": false, "changed_ratio": 1.0}
+{"t": 541260.0293313, "event": "live_swapped_standby", "model": "gemini-3.1-flash-live-preview"}
+{"t": 541260.0294728, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 1, "intent_version": 2, "intent_text": "No wait, click the Cancel button instead.", "prefilled": false}
+{"t": 541260.5904696, "event": "model_first_token", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 1, "intent_version": 2}
+{"t": 541260.5907392, "event": "command_parsed", "mode": "live_stream", "kind": "click", "args": {"x": 179, "y": 365}, "frame_id": 1, "intent_version": 2}
+{"t": 541260.5962683, "event": "command_parsed", "mode": "live_stream", "kind": "done", "args": {}, "frame_id": 1, "intent_version": 2}
+{"t": 541260.6468888, "event": "command_executed", "kind": "click", "args": {"x": 179, "y": 365}, "frame_id": 1, "intent_version": 2, "latency_ms": 56.2, "dry_run": false, "region_change": 0.085}
+{"t": 541260.6477746, "event": "command_executed", "kind": "done", "args": {}, "frame_id": 1, "intent_version": 2, "latency_ms": 51.5, "dry_run": false}
+{"t": 541260.6480141, "event": "agent_stopped", "reason": "done"}

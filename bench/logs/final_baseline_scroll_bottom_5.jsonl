@@ -1,0 +1,5 @@
+{"t": 541588.5953583, "event": "agent_started", "mode": "baseline", "mock": false, "call": "stream_collected", "dry_run": false, "text": "Scroll down to the bottom of the page and click the 'Back to top' button."}
+{"t": 541589.1617802, "event": "speech_end", "source": "text", "text": "Scroll down to the bottom of the page and click the 'Back to top' button.", "intent_version": 1}
+{"t": 541589.3500724, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 22898, "capture_ms": 178.3}
+{"t": 541589.3503329, "event": "model_request_sent", "frame_id": 1, "intent_version": 1}
+{"t": 541614.2466296, "event": "agent_stopped", "reason": "timeout"}

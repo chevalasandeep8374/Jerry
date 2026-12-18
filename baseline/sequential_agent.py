@@ -129,6 +129,10 @@ async def agent_loop(args, metrics: Metrics, client, instruction: dict) -> str:
 
         # 3. Execute everything it said, in order.
         for cmd in commands:
+            if execute.outside_work_area(cmd, frame.screen_w, frame.screen_h):  # same safety rule
+                metrics.log("command_blocked", reason="outside_work_area", kind=cmd.kind,
+                            args=cmd.args, frame_id=frame.id, intent_version=cmd.intent_version)
+                continue
             execute.perform(cmd, frame.screen_w, frame.screen_h)
             metrics.log("command_executed", kind=cmd.kind, args=cmd.args, frame_id=frame.id,
                         intent_version=cmd.intent_version,

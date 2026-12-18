@@ -1,0 +1,11 @@
+{"t": 541355.841998, "event": "agent_started", "mode": "baseline", "mock": false, "call": "stream_collected", "dry_run": false, "text": "Open the file report.pdf by double-clicking it."}
+{"t": 541356.4412284, "event": "speech_end", "source": "text", "text": "Open the file report.pdf by double-clicking it.", "intent_version": 1}
+{"t": 541356.6194619, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 22905, "capture_ms": 169.0}
+{"t": 541356.6198813, "event": "model_request_sent", "frame_id": 1, "intent_version": 1}
+{"t": 541357.5365716, "event": "model_first_token", "intent_version": 1}
+{"t": 541357.5368187, "event": "command_parsed", "kind": "double_click", "args": {"x": 213, "y": 594}}
+{"t": 541357.5454796, "event": "command_parsed", "kind": "done", "args": {}}
+{"t": 541358.1916509, "event": "model_turn_complete", "intent_version": 1, "commands": 2}
+{"t": 541358.2104732, "event": "command_executed", "kind": "double_click", "args": {"x": 213, "y": 594}, "frame_id": 1, "intent_version": 1, "latency_ms": 673.9, "dry_run": false}
+{"t": 541358.2105976, "event": "command_executed", "kind": "done", "args": {}, "frame_id": 1, "intent_version": 1, "latency_ms": 665.1, "dry_run": false}
+{"t": 541358.3030111, "event": "agent_stopped", "reason": "done"}

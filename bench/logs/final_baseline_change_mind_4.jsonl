@@ -1,0 +1,13 @@
+{"t": 541246.1060959, "event": "agent_started", "mode": "baseline", "mock": false, "call": "stream_collected", "dry_run": false, "text": "Click the red Delete button."}
+{"t": 541248.0059822, "event": "speech_end", "source": "text", "text": "Click the red Delete button.", "intent_version": 1}
+{"t": 541248.2510412, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 22891, "capture_ms": 222.9}
+{"t": 541248.2512894, "event": "model_request_sent", "frame_id": 1, "intent_version": 1}
+{"t": 541248.6689915, "event": "intent_changed", "text": "No wait, click the Cancel button instead.", "version": 2}
+{"t": 541248.6692824, "event": "speech_end", "source": "text", "text": "No wait, click the Cancel button instead.", "intent_version": 2}
+{"t": 541248.9353437, "event": "model_first_token", "intent_version": 1}
+{"t": 541248.9355226, "event": "command_parsed", "kind": "click", "args": {"x": 246, "y": 346}}
+{"t": 541248.9491011, "event": "command_parsed", "kind": "done", "args": {}}
+{"t": 541249.587132, "event": "model_turn_complete", "intent_version": 1, "commands": 2}
+{"t": 541249.6085336, "event": "command_executed", "kind": "click", "args": {"x": 246, "y": 346}, "frame_id": 1, "intent_version": 1, "latency_ms": 673.2, "dry_run": false}
+{"t": 541249.6087823, "event": "command_executed", "kind": "done", "args": {}, "frame_id": 1, "intent_version": 1, "latency_ms": 659.7, "dry_run": false}
+{"t": 541249.6871055, "event": "agent_stopped", "reason": "done"}

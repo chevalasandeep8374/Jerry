@@ -1,0 +1,118 @@
+{
+ "meta": {
+  "note": "Windows TTS saying \"Click the green Save button.\" fed in real time instead of a microphone, real clicks",
+  "date": "2026-12-18 23:11"
+ },
+ "rows": [
+  {
+   "run_id": "voice_specon_1",
+   "speculative": "on",
+   "speech_end_to_action_ms": 570.7,
+   "audio_end_to_action_ms": 1255.6,
+   "speech_end_after_audio_ms": 684.9,
+   "model_calls": 3,
+   "speculative_confirmed": 0,
+   "success": true,
+   "transcript": "Click the green save button."
+  },
+  {
+   "run_id": "voice_specoff_1",
+   "speculative": "off",
+   "speech_end_to_action_ms": 978.7,
+   "audio_end_to_action_ms": 1693.7,
+   "speech_end_after_audio_ms": 715.0,
+   "model_calls": 1,
+   "speculative_confirmed": 0,
+   "success": true,
+   "transcript": "Click the green save button."
+  },
+  {
+   "run_id": "voice_specon_2",
+   "speculative": "on",
+   "speech_end_to_action_ms": 840.9,
+   "audio_end_to_action_ms": 1529.3,
+   "speech_end_after_audio_ms": 688.3,
+   "model_calls": 3,
+   "speculative_confirmed": 0,
+   "success": true,
+   "transcript": "Click the green save button."
+  },
+  {
+   "run_id": "voice_specoff_2",
+   "speculative": "off",
+   "speech_end_to_action_ms": 515.5,
+   "audio_end_to_action_ms": 1185.7,
+   "speech_end_after_audio_ms": 670.1,
+   "model_calls": 1,
+   "speculative_confirmed": 0,
+   "success": true,
+   "transcript": "Click the green save button."
+  },
+  {
+   "run_id": "voice_specon_3",
+   "speculative": "on",
+   "speech_end_to_action_ms": 620.0,
+   "audio_end_to_action_ms": 1380.0,
+   "speech_end_after_audio_ms": 760.1,
+   "model_calls": 3,
+   "speculative_confirmed": 1,
+   "success": true,
+   "transcript": "Click the green save button."
+  },
+  {
+   "run_id": "voice_specoff_3",
+   "speculative": "off",
+   "speech_end_to_action_ms": 731.1,
+   "audio_end_to_action_ms": 2264.8,
+   "speech_end_after_audio_ms": 1533.6,
+   "model_calls": 1,
+   "speculative_confirmed": 0,
+   "success": true,
+   "transcript": "Click the green save button."
+  },
+  {
+   "run_id": "voice_specon_4",
+   "speculative": "on",
+   "speech_end_to_action_ms": 635.4,
+   "audio_end_to_action_ms": 1336.7,
+   "speech_end_after_audio_ms": 701.2,
+   "model_calls": 3,
+   "speculative_confirmed": 0,
+   "success": true,
+   "transcript": "Click the green save button."
+  },
+  {
+   "run_id": "voice_specoff_4",
+   "speculative": "off",
+   "speech_end_to_action_ms": 609.8,
+   "audio_end_to_action_ms": 1417.1,
+   "speech_end_after_audio_ms": 807.3,
+   "model_calls": 1,
+   "speculative_confirmed": 0,
+   "success": true,
+   "transcript": "Click the green save button."
+  },
+  {
+   "run_id": "voice_specon_5",
+   "speculative": "on",
+   "speech_end_to_action_ms": 1340.7,
+   "audio_end_to_action_ms": 2059.8,
+   "speech_end_after_audio_ms": 719.0,
+   "model_calls": 3,
+   "speculative_confirmed": 0,
+   "success": true,
+   "transcript": "Click the green save button."
+  },
+  {
+   "run_id": "voice_specoff_5",
+   "speculative": "off",
+   "speech_end_to_action_ms": 746.2,
+   "audio_end_to_action_ms": 1452.7,
+   "speech_end_after_audio_ms": 706.5,
+   "model_calls": 1,
+   "speculative_confirmed": 0,
+   "success": true,
+   "transcript": "Click the green save button."
+  }
+ ]
+}

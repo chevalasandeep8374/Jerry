@@ -1,0 +1,17 @@
+{"t": 540974.719614, "event": "agent_started", "mode": "baseline", "mock": false, "call": "stream_collected", "dry_run": false, "text": "Type Ada Lovelace into the Name field, tick the 'I agree to the terms' checkbox, then click the green Save button."}
+{"t": 540975.1506727, "event": "speech_end", "source": "text", "text": "Type Ada Lovelace into the Name field, tick the 'I agree to the terms' checkbox, then click the green Save button.", "intent_version": 1}
+{"t": 540975.2969091, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 22927, "capture_ms": 135.4}
+{"t": 540975.2982166, "event": "model_request_sent", "frame_id": 1, "intent_version": 1}
+{"t": 540976.4828431, "event": "model_first_token", "intent_version": 1}
+{"t": 540976.4830091, "event": "command_parsed", "kind": "click", "args": {"x": 597, "y": 352}}
+{"t": 540976.4928529, "event": "command_parsed", "kind": "type", "args": {"text": "Ada Lovelace"}}
+{"t": 540976.4931053, "event": "command_parsed", "kind": "click", "args": {"x": 497, "y": 462}}
+{"t": 540976.493266, "event": "command_parsed", "kind": "click", "args": {"x": 91, "y": 368}}
+{"t": 540976.4934098, "event": "command_parsed", "kind": "done", "args": {}}
+{"t": 540976.9301617, "event": "model_turn_complete", "intent_version": 1, "commands": 5}
+{"t": 540976.9572555, "event": "command_executed", "kind": "click", "args": {"x": 597, "y": 352}, "frame_id": 1, "intent_version": 1, "latency_ms": 474.4, "dry_run": false}
+{"t": 540977.0561223, "event": "command_executed", "kind": "type", "args": {"text": "Ada Lovelace"}, "frame_id": 1, "intent_version": 1, "latency_ms": 563.3, "dry_run": false}
+{"t": 540977.0711181, "event": "command_executed", "kind": "click", "args": {"x": 497, "y": 462}, "frame_id": 1, "intent_version": 1, "latency_ms": 578.0, "dry_run": false}
+{"t": 540977.0923297, "event": "command_executed", "kind": "click", "args": {"x": 91, "y": 368}, "frame_id": 1, "intent_version": 1, "latency_ms": 599.0, "dry_run": false}
+{"t": 540977.0925439, "event": "command_executed", "kind": "done", "args": {}, "frame_id": 1, "intent_version": 1, "latency_ms": 599.1, "dry_run": false}
+{"t": 540977.148346, "event": "agent_stopped", "reason": "done"}

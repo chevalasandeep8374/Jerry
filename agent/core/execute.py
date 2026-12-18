@@ -11,11 +11,14 @@ Before each command we run three checks. Each one drops the command
                   fresh frame, so the model can plan again on the new screen.
 Coordinates arrive normalized 0-1000 and are converted to screen pixels here.
 DRY_RUN=1 logs every command and never touches the mouse or keyboard.
+Safety (not a stale check): a click outside the Windows work area, i.e. on the
+taskbar, is never performed ("command_blocked"): it would open another app.
 """
 from __future__ import annotations
 
 import asyncio
 import os
+import sys
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -95,6 +98,27 @@ def drop_reason(cmd: Command, state: SharedState) -> tuple[str | None, dict]:
     return None, {}
 
 
+def work_area(screen_w: int, screen_h: int) -> tuple[int, int, int, int]:
+    """The screen without the Windows taskbar, as (left, top, right, bottom) pixels."""
+    if sys.platform == "win32":
+        import ctypes
+        import ctypes.wintypes
+        rect = ctypes.wintypes.RECT()
+        if ctypes.windll.user32.SystemParametersInfoW(0x30, 0, ctypes.byref(rect), 0):  # SPI_GETWORKAREA
+            if rect.right - rect.left > screen_w // 2 and rect.bottom - rect.top > screen_h // 2:
+                return rect.left, rect.top, rect.right, rect.bottom
+    return 0, 0, screen_w, screen_h
+
+
+def outside_work_area(cmd: Command, screen_w: int, screen_h: int) -> bool:
+    """Safety: never click the taskbar. A guessed click there opens another app."""
+    if cmd.kind not in ("click", "double_click"):
+        return False
+    px, py = to_pixels(cmd.args["x"], cmd.args["y"], screen_w, screen_h)
+    left, top, right, bottom = work_area(screen_w, screen_h)
+    return not (left <= px < right and top <= py < bottom)
+
+
 def perform(cmd: Command, screen_w: int, screen_h: int) -> None:
     """Do the action with pyautogui (or nothing in DRY_RUN). Blocking."""
     if dry_run() or cmd.kind == "done":
@@ -129,6 +153,8 @@ def check_and_perform(cmd: Command, state: SharedState) -> tuple[str | None, dic
         entry = observe.recent_frames.get(cmd.frame_id)
         screen_w, screen_h = (entry[0].screen_w, entry[0].screen_h) if entry \
             else observe.screen_size()
+        if outside_work_area(cmd, screen_w, screen_h):
+            return "outside_work_area", details
         perform(cmd, screen_w, screen_h)
     return reason, details
 
@@ -143,6 +169,10 @@ async def run(state: SharedState) -> None:
     while True:
         cmd = await state.actions.get()
         reason, details = await loop.run_in_executor(_pool, check_and_perform, cmd, state)
+        if reason == "outside_work_area":  # safety block, not a stale command
+            state.metrics.log("command_blocked", reason=reason, kind=cmd.kind, args=cmd.args,
+                              frame_id=cmd.frame_id, intent_version=cmd.intent_version)
+            continue
         if reason is not None:
             state.metrics.log("command_dropped_stale", reason=reason, kind=cmd.kind,
                               args=cmd.args, frame_id=cmd.frame_id,

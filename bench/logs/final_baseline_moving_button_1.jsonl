@@ -1,0 +1,11 @@
+{"t": 541067.2541194, "event": "agent_started", "mode": "baseline", "mock": false, "call": "stream_collected", "dry_run": false, "text": "Click the orange Moving button."}
+{"t": 541067.8245068, "event": "speech_end", "source": "text", "text": "Click the orange Moving button.", "intent_version": 1}
+{"t": 541068.0389701, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 22880, "capture_ms": 197.6}
+{"t": 541068.0392736, "event": "model_request_sent", "frame_id": 1, "intent_version": 1}
+{"t": 541068.6364053, "event": "model_first_token", "intent_version": 1}
+{"t": 541068.636656, "event": "command_parsed", "kind": "click", "args": {"x": 496, "y": 656}}
+{"t": 541068.6439747, "event": "command_parsed", "kind": "done", "args": {}}
+{"t": 541069.0290698, "event": "model_turn_complete", "intent_version": 1, "commands": 2}
+{"t": 541069.0494623, "event": "command_executed", "kind": "click", "args": {"x": 496, "y": 656}, "frame_id": 1, "intent_version": 1, "latency_ms": 413.1, "dry_run": false}
+{"t": 541069.0496933, "event": "command_executed", "kind": "done", "args": {}, "frame_id": 1, "intent_version": 1, "latency_ms": 405.7, "dry_run": false}
+{"t": 541069.1404493, "event": "agent_stopped", "reason": "done"}

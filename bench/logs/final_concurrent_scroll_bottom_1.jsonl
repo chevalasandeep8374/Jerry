@@ -1,0 +1,15 @@
+{"t": 541506.8306122, "event": "agent_started", "mode": "concurrent", "mock": false, "dry_run": false, "text": "Scroll down to the bottom of the page and click the 'Back to top' button."}
+{"t": 541511.2246153, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 22909, "capture_ms": 310.8}
+{"t": 541511.4164593, "event": "live_connected", "model": "gemini-3.1-flash-live-preview", "modalities": ["AUDIO"]}
+{"t": 541511.4373701, "event": "frame_prefilled", "frame_id": 1, "bytes": 22909}
+{"t": 541513.9232847, "event": "speech_end", "source": "text", "text": "Scroll down to the bottom of the page and click the 'Back to top' button.", "intent_version": 1}
+{"t": 541513.9262853, "event": "infer_call", "call_count": 1, "frame_id": 1, "intent_version": 1, "speculative": false, "changed_ratio": 1.0}
+{"t": 541513.9266128, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 1, "intent_version": 1, "intent_text": "Scroll down to the bottom of the page and click the 'Back to top' button.", "prefilled": true}
+{"t": 541515.6127838, "event": "model_first_token", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 1, "intent_version": 1}
+{"t": 541515.6130344, "event": "command_parsed", "mode": "live_stream", "kind": "scroll", "args": {"x": 500, "y": 500, "amount": -1000}, "frame_id": 1, "intent_version": 1}
+{"t": 541515.6303771, "event": "command_parsed", "mode": "live_stream", "kind": "click", "args": {"x": 100, "y": 960}, "frame_id": 1, "intent_version": 1}
+{"t": 541515.6306838, "event": "command_parsed", "mode": "live_stream", "kind": "done", "args": {}, "frame_id": 1, "intent_version": 1}
+{"t": 541515.6501508, "event": "command_executed", "kind": "scroll", "args": {"x": 500, "y": 500, "amount": -1000}, "frame_id": 1, "intent_version": 1, "latency_ms": 37.1, "dry_run": false}
+{"t": 541515.6975001, "event": "command_blocked", "reason": "outside_work_area", "kind": "click", "args": {"x": 100, "y": 960}, "frame_id": 1, "intent_version": 1}
+{"t": 541515.6990323, "event": "command_executed", "kind": "done", "args": {}, "frame_id": 1, "intent_version": 1, "latency_ms": 68.3, "dry_run": false}
+{"t": 541515.6994345, "event": "agent_stopped", "reason": "done"}
