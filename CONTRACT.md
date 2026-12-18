@@ -1,0 +1,39 @@
+# CONTRACT — both agents MUST follow this. Do not edit without telling the user.
+
+## Goal
+Voice + screen computer-use agent. Under 1s from "user finishes speaking" to "first action executed".
+Benchmark against a sequential baseline (screenshot → model → action → repeat).
+
+## Folder ownership (never edit files you don't own)
+- Claude Code owns: agent/contracts.py, agent/core/*, agent/main.py, baseline/*, bench/*, README.md, requirements.txt
+- Antigravity owns: agent/brain/*
+- Shared read-only: CONTRACT.md, .env
+
+## Shared types — agent/contracts.py (Claude Code writes it in the first 20 minutes, then it is frozen)
+- Frame: id:int, ts:float, jpeg:bytes, width:int, height:int, screen_w:int, screen_h:int, changed_ratio:float
+- Intent: text:str, version:int, final:bool, ts:float
+- Command: kind in {"click","double_click","type","key","scroll","done"}, args:dict,
+  frame_id:int, intent_version:int, created_ts:float
+  COORDINATES ARE NORMALIZED 0–1000 on both x and y (model-independent). Executor converts to screen pixels.
+- LatestSlot: size-1 async holder. put() replaces the old value. get_newer(than_id) waits for a newer value.
+- SharedState: latest_frame: LatestSlot[Frame], intent: LatestSlot[Intent],
+  actions: asyncio.Queue[Command], state_changed: asyncio.Event,
+  generation: int (increase it to cancel all in-flight work), metrics: Metrics
+- Metrics.log(event:str, **fields) → appends JSON lines to bench/logs/<run>.jsonl with time.perf_counter()
+
+## Required event names for latency logging
+speech_end, frame_captured, model_request_sent, model_first_token, command_parsed,
+command_executed, command_dropped_stale, intent_changed, cancelled
+
+## Module entry points
+- agent/core/observe.py     → async def run(state)   (Claude Code)
+- agent/core/execute.py     → async def run(state)   (Claude Code)
+- agent/brain/listen.py     → async def run(state)   (Antigravity)
+- agent/brain/infer.py      → async def run(state)   (Antigravity)
+- agent/brain/model.py      → class ModelClient:
+      async def decide_once(frame, intent_text) -> list[Command]   # non-streaming, used by BASELINE
+      async def stream(frame, intent) -> AsyncIterator[Command]     # streaming, used by infer.py
+- agent/brain/mock_model.py → MockModelClient with the same methods (returns fake commands, no API) for testing
+
+## Safety
+DRY_RUN=1 means log actions, never click. pyautogui.FAILSAFE stays True. Esc key = stop everything.
