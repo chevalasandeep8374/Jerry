@@ -6,9 +6,13 @@ Before each command we run three checks. Each one drops the command
   b) too_old    : created more than 1500 ms ago
   c) ui_changed : (clicks only) the ~60x60 px screen area around the target
                   looks different now than in the frame the model looked at
-                  (the button moved, a popup opened, ...). The rest of that plan
-                  is cancelled too (state.cancel_all) and observe is asked for a
-                  fresh frame, so the model can plan again on the new screen.
+                  (the button moved, a popup opened, ...).
+                  Before dropping, we try a LOCAL RE-TARGET (no model call): look
+                  for the old patch on the screen now (OpenCV template matching).
+                  One confident, unique match nearby -> click there instead
+                  ("command_retargeted"). Otherwise the click is dropped, the rest
+                  of that plan is cancelled (state.cancel_all) and observe is asked
+                  for a fresh frame, so the model can plan again on the new screen.
 Coordinates arrive normalized 0-1000 and are converted to screen pixels here.
 DRY_RUN=1 logs every command and never touches the mouse or keyboard.
 Safety (not a stale check): a click outside the Windows work area, i.e. on the
@@ -21,6 +25,7 @@ import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
+import cv2
 import numpy as np
 import pyautogui
 from PIL import Image
@@ -32,6 +37,12 @@ MAX_AGE_MS = float(os.getenv("MAX_COMMAND_AGE_MS", "1500"))
 STALE_REGION_PX = 60   # size of the square we compare around a click target
 STALE_PIXEL_DIFF = 40  # a pixel "changed" if its gray value moved more than this
 STALE_THRESHOLD = float(os.getenv("STALE_THRESHOLD", "0.25"))  # fraction of changed pixels
+
+# Local re-target of a stale click (see retarget()).
+RETARGET = os.getenv("RETARGET", "1") == "1"
+RETARGET_MIN_CONF = float(os.getenv("RETARGET_MIN_CONF", "0.9"))  # match score needed (0..1)
+RETARGET_MARGIN = float(os.getenv("RETARGET_MARGIN", "0.1"))      # best must beat 2nd best by this
+RETARGET_MAX_PX = int(os.getenv("RETARGET_MAX_PX", "400"))         # never move a click further
 
 pyautogui.FAILSAFE = True  # mouse into a screen corner = emergency stop
 pyautogui.PAUSE = 0.01     # default is 0.1 s after every call: too slow for us
@@ -119,6 +130,67 @@ def outside_work_area(cmd: Command, screen_w: int, screen_h: int) -> bool:
     return not (left <= px < right and top <= py < bottom)
 
 
+def retarget(cmd: Command) -> tuple[Command | None, dict]:
+    """Find where the click target went, without asking the model. Blocking.
+
+    Take the patch around the target from the frame the model saw, search for it
+    on the screen now (within RETARGET_MAX_PX), and accept the best match only if
+    it is confident (>= RETARGET_MIN_CONF) and unique (beats every other spot by
+    RETARGET_MARGIN): a lookalike button makes it ambiguous, and then we drop.
+    Returns (moved command or None, details for the log).
+    """
+    entry = observe.recent_frames.get(cmd.frame_id)
+    if entry is None:
+        return None, {}
+    frame, frame_gray = entry
+    w, h = frame.screen_w, frame.screen_h
+    sx, sy = frame.width / w, frame.height / h  # screen pixels -> frame pixels
+    px, py = to_pixels(cmd.args["x"], cmd.args["y"], w, h)
+
+    # 1. The patch the model saw, in frame pixels.
+    half = STALE_REGION_PX // 2
+    l0, t0 = max(int((px - half) * sx), 0), max(int((py - half) * sy), 0)
+    r0 = min(int((px + half) * sx), frame.width)
+    b0 = min(int((py + half) * sy), frame.height)
+    patch = frame_gray[t0:b0, l0:r0].astype(np.uint8)
+    if patch.shape[0] < 8 or patch.shape[1] < 8 or patch.std() < 3:
+        return None, {"retarget": "flat_patch"}  # nothing recognisable to look for
+
+    # 2. The screen now, around the old target, inside the usable area, at frame scale.
+    left, top, right, bottom = work_area(w, h)
+    reach = RETARGET_MAX_PX + half
+    sl, st = max(px - reach, left), max(py - reach, top)
+    sr, sb = min(px + reach, right), min(py + reach, bottom)
+    shot = observe.grab({"left": sl, "top": st, "width": sr - sl, "height": sb - st}).convert("L")
+    shot = shot.resize((max(1, round((sr - sl) * sx)), max(1, round((sb - st) * sy))),
+                       Image.BILINEAR)
+    hay = np.asarray(shot, dtype=np.uint8)
+    if hay.shape[0] < patch.shape[0] or hay.shape[1] < patch.shape[1]:
+        return None, {}
+
+    # 3. Best match, and the best match somewhere else (uniqueness).
+    scores = cv2.matchTemplate(hay, patch, cv2.TM_CCOEFF_NORMED)
+    _, best, _, (bx, by) = cv2.minMaxLoc(scores)
+    ph, pw = patch.shape
+    others = scores.copy()
+    others[max(by - ph, 0):by + ph + 1, max(bx - pw, 0):bx + pw + 1] = -1.0
+    second = float(others.max())
+    details = {"confidence": round(float(best), 3), "second_best": round(second, 3)}
+    if best < RETARGET_MIN_CONF or best - second < RETARGET_MARGIN:
+        return None, details  # not sure: let the model look again
+
+    # 4. The new click point: same offset inside the patch as before.
+    nx = round(sl + bx / sx + (px - l0 / sx))
+    ny = round(st + by / sy + (py - t0 / sy))
+    moved = ((nx - px) ** 2 + (ny - py) ** 2) ** 0.5
+    if moved > RETARGET_MAX_PX or not (left <= nx < right and top <= ny < bottom):
+        return None, details
+    new_args = dict(cmd.args, x=round(nx * 1000 / (w - 1), 1), y=round(ny * 1000 / (h - 1), 1))
+    details.update(distance_px=round(moved), from_px=[px, py], to_px=[nx, ny])
+    return Command(kind=cmd.kind, args=new_args, frame_id=cmd.frame_id,
+                   intent_version=cmd.intent_version, created_ts=cmd.created_ts), details
+
+
 def perform(cmd: Command, screen_w: int, screen_h: int) -> None:
     """Do the action with pyautogui (or nothing in DRY_RUN). Blocking."""
     if dry_run() or cmd.kind == "done":
@@ -146,9 +218,18 @@ def perform(cmd: Command, screen_w: int, screen_h: int) -> None:
         raise ValueError(f"unknown command kind: {cmd.kind}")
 
 
-def check_and_perform(cmd: Command, state: SharedState) -> tuple[str | None, dict]:
-    """Checks + action in ONE worker call, so nothing can change in between. Blocking."""
+def check_and_perform(cmd: Command, state: SharedState) -> tuple[str | None, dict, Command]:
+    """Checks + action in ONE worker call, so nothing can change in between. Blocking.
+
+    Returns (drop reason or None, details, the command that ran: maybe re-targeted).
+    """
     reason, details = drop_reason(cmd, state)
+    if reason == "ui_changed" and RETARGET:
+        moved, found = retarget(cmd)
+        details.update(found)
+        if moved is not None:
+            cmd, reason = moved, None
+            details["retargeted"] = True
     if reason is None:
         entry = observe.recent_frames.get(cmd.frame_id)
         screen_w, screen_h = (entry[0].screen_w, entry[0].screen_h) if entry \
@@ -156,7 +237,7 @@ def check_and_perform(cmd: Command, state: SharedState) -> tuple[str | None, dic
         if outside_work_area(cmd, screen_w, screen_h):
             return "outside_work_area", details
         perform(cmd, screen_w, screen_h)
-    return reason, details
+    return reason, details, cmd
 
 
 # Set when a "done" command is executed (main.py can exit on it).
@@ -167,8 +248,12 @@ async def run(state: SharedState) -> None:
     loop = asyncio.get_running_loop()
     await loop.run_in_executor(_pool, observe.screen_size)  # warm up: open the grab handle now
     while True:
-        cmd = await state.actions.get()
-        reason, details = await loop.run_in_executor(_pool, check_and_perform, cmd, state)
+        planned = await state.actions.get()
+        reason, details, cmd = await loop.run_in_executor(_pool, check_and_perform, planned, state)
+        if details.get("retargeted"):
+            state.metrics.log("command_retargeted", kind=cmd.kind, from_args=planned.args,
+                              args=cmd.args, frame_id=cmd.frame_id,
+                              intent_version=cmd.intent_version, **details)
         if reason == "outside_work_area":  # safety block, not a stale command
             state.metrics.log("command_blocked", reason=reason, kind=cmd.kind, args=cmd.args,
                               frame_id=cmd.frame_id, intent_version=cmd.intent_version)

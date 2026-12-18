@@ -30,6 +30,13 @@ tasks:
     success: {type: click, target: moving}
     wrong: {type: click, target: discard}
 
+  - id: moving_lookalike      # stale UI + a similar orange button: re-target must not pick it
+    text: "Click the orange Moving button."
+    move_after_ms: 300
+    move_mode: lookalike
+    success: {type: click, target: moving}
+    wrong: {type: click, target: [discard, remove]}
+
   - id: change_mind           # the user changes the instruction halfway
     text: "Click the red Delete button."
     change_to: "No wait, click the Cancel button instead."

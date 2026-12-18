@@ -56,6 +56,7 @@ class Page:
         self.lock = threading.Lock()
         self.run_id: str | None = None
         self.move = False
+        self.move_mode = "move"  # "move", or "lookalike": a similar orange button appears too
         self.events: list[tuple[float, dict]] = []  # (perf_counter, event)
         self.focus = {}  # tab id -> (has keyboard focus?, time.time() it told us)
 
@@ -93,7 +94,11 @@ class Page:
 def matches(event: dict, spec: dict) -> bool:
     if event.get("type") != spec.get("type"):
         return False
-    if "target" in spec and event.get("target") != spec["target"]:
+    targets = spec.get("target")
+    if isinstance(targets, list):  # any of these targets
+        if event.get("target") not in targets:
+            return False
+    elif "target" in spec and event.get("target") != targets:
         return False
     if "value" in spec:  # case-insensitive text compare ("True" == "true")
         return str(event.get("value")).strip().lower() == str(spec["value"]).strip().lower()
@@ -110,7 +115,8 @@ def start_server(page: Page, port: int) -> ThreadingHTTPServer:
                 query = parse_qs(urlparse(self.path).query)
                 tab = query.get("tab", ["?"])[0]
                 page.focus[tab] = (query.get("focus", ["0"])[0] == "1", time.time())
-                body = json.dumps({"run_id": page.run_id, "move": page.move}).encode()
+                body = json.dumps({"run_id": page.run_id, "move": page.move,
+                                   "move_mode": page.move_mode}).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Cache-Control", "no-store")
@@ -250,6 +256,7 @@ def run_once(page: Page, task: dict, agent: str, rep: int, args, cfg: dict) -> d
     if os.path.exists(log_path):
         os.remove(log_path)
 
+    page.move_mode = task.get("move_mode", "move")
     prepare_page(page, run_id, dry_run(args), cfg["url"])
     timeout = float(cfg.get("timeout_s", 25))
     cmd = [sys.executable, "-m", AGENTS[agent], "--text", task["text"],
@@ -338,6 +345,7 @@ def summarize(events: list[dict], page: Page, task: dict, agent: str, run_id: st
         "stale_drops": sum(drops.values()),
         "stale_reasons": dict(drops),
         "blocked": sum(e["event"] == "command_blocked" for e in events),  # taskbar clicks refused
+        "retargeted": sum(e["event"] == "command_retargeted" for e in events),  # stale click followed
         "stop_reason": stopped[-1]["reason"] if stopped else "killed",
     }
 

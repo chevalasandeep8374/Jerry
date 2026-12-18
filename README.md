@@ -97,6 +97,21 @@ Before each command the executor (`execute.py`) runs three checks:
   the last 30 sent frames by id). If more than 25% of the pixels changed, the
   button moved or something covered it → drop.
 
+**Local re-target before dropping** (`RETARGET=1`, default). When a click is
+about to be dropped as UI-changed, the executor first looks for the target
+itself, with no model call. It takes the ~60×60 px patch around the target
+from the frame the model saw and searches the screen now for it with OpenCV
+template matching, within 400 px and inside the usable screen area (never
+the taskbar). It follows the button only if the best match is confident
+(score ≥ 0.9, `RETARGET_MIN_CONF`) and unique (it beats every other spot by
+≥ 0.1, `RETARGET_MARGIN`). Then the click moves there and runs
+(`command_retargeted`, with the confidence and the distance moved). A
+lookalike button with the same colour and size but another label scores far
+lower, and an identical twin makes the match not unique: in both cases the click is
+dropped. This takes ~14 ms instead of a second model call (~1 s). Tested
+offline in `bench/test_retarget.py` (moved / lookalike / twin / gone / too
+far) and on the page in the `moving_lookalike` task.
+
 Each drop is logged as `command_dropped_stale` with a `reason`. The check and
 the click run in one worker-thread call, so nothing can slip in between them.
 After a UI-changed drop the rest of that plan is cancelled too
@@ -223,13 +238,14 @@ A latency is the difference of two `t` values, for example
 
 ## Benchmark
 
-`bench/tasks.yaml` has 6 tasks on a local test page (`bench/test_page.html`):
+`bench/tasks.yaml` has 7 tasks on a local test page (`bench/test_page.html`):
 
 | Task | What it tests |
 |---|---|
 | `click_save` | one simple click |
 | `multi_step_form` | 4 actions: click the Name field, type, tick a checkbox, click Save |
 | `moving_button` | stale UI: the button jumps 300 ms after the instruction and a red *Discard* button appears in its old place |
+| `moving_lookalike` | same, plus an orange *Remove* button of the same size appears near the new spot: the re-target must not pick it |
 | `change_mind` | "Click Delete" then, 0.4 s later, "No wait, click Cancel" |
 | `open_report` | double-click a file |
 | `scroll_bottom` | scroll down, then click a button that was off-screen |

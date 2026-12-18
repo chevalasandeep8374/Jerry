@@ -4,6 +4,7 @@ mss>=9.0
 numpy>=1.26
 pillow>=10.0
 pyautogui>=0.9.54
+opencv-python-headless>=4.8   # local re-target of a stale click (template matching)
 pynput>=1.7
 python-dotenv>=1.0
 
