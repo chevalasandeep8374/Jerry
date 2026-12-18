@@ -1,0 +1,15 @@
+# Python 3.11+
+# core: screen capture, change detection, actions, kill switch
+mss>=9.0
+numpy>=1.26
+pillow>=10.0
+pyautogui>=0.9.54
+pynput>=1.7
+python-dotenv>=1.0
+
+# benchmark
+PyYAML>=6.0
+matplotlib>=3.8
+
+# agent/brain (model + voice) — owned by the brain module; keep this in sync with it
+google-genai
