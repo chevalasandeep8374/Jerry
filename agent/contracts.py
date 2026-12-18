@@ -18,6 +18,16 @@ T = TypeVar("T")
 
 COMMAND_KINDS = {"click", "double_click", "type", "key", "scroll", "done"}
 
+# Event names logged with Metrics.log() (see CONTRACT.md). Latencies are differences of "t".
+EVENTS = (
+    "speech_end", "frame_captured", "model_request_sent", "model_first_token",
+    "command_parsed", "command_executed", "command_dropped_stale", "intent_changed",
+    "cancelled",
+    "audio_end",    # the last VOICED audio chunk was captured (what the user feels as "I stopped")
+    "model_usage",  # once per model turn: input_tokens, output_tokens, cached_tokens (ints)
+)
+MODEL_USAGE_FIELDS = ("input_tokens", "output_tokens", "cached_tokens")
+
 
 def now() -> float:
     """The one clock used everywhere (seconds, monotonic)."""

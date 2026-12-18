@@ -23,7 +23,12 @@ Benchmark against a sequential baseline (screenshot → model → action → rep
 
 ## Required event names for latency logging
 speech_end, frame_captured, model_request_sent, model_first_token, command_parsed,
-command_executed, command_dropped_stale, intent_changed, cancelled
+command_executed, command_dropped_stale, intent_changed, cancelled,
+audio_end, model_usage
+- audio_end: logged when the last VOICED audio chunk is captured (end of the user's speech
+  as the user feels it; speech_end comes later, after end-of-speech detection).
+- model_usage: logged once per model turn, fields input_tokens:int, output_tokens:int,
+  cached_tokens:int (0 when the API reports none). Same names in agent/contracts.py EVENTS.
 
 ## Module entry points
 - agent/core/observe.py     → async def run(state)   (Claude Code)
