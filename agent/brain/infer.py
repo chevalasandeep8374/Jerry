@@ -192,6 +192,9 @@ async def run(
     debounce_s = (DEFAULT_DEBOUNCE_MS if debounce_ms is None else debounce_ms) / 1000.0
 
     # Pre-warm persistent Gemini Live session in background and prefill the initial frame.
+    if hasattr(client, "set_frame_getter"):
+        client.set_frame_getter(state.latest_frame.get)
+
     async def _prewarm_and_prefill() -> None:
         await client.connect()
         if use_prefill and hasattr(client, "prefill_frame") and state.intent.get() is None:
@@ -206,6 +209,8 @@ async def run(
     intent_watcher = asyncio.create_task(_watch_intent_slot(state))
 
     active: Optional[_ActiveRun] = None
+    bg_prefill_task: Optional[asyncio.Task] = None
+    last_prefilled_id = 0
     model_calls = 0
     last_intent_version = 0
     last_intent_text = ""
@@ -218,6 +223,17 @@ async def run(
 
     def active_is_running() -> bool:
         return active is not None and active.task is not None and not active.task.done()
+
+    def schedule_bg_prefill(f: Optional[Frame]) -> None:
+        nonlocal bg_prefill_task, last_prefilled_id
+        if not use_prefill or f is None or not hasattr(client, "prefill_frame"):
+            return
+        if f.id == last_prefilled_id:
+            return
+        if bg_prefill_task is not None and not bg_prefill_task.done():
+            return
+        last_prefilled_id = f.id
+        bg_prefill_task = asyncio.create_task(client.prefill_frame(f))
 
     def harvest_finished_active() -> None:
         nonlocal active, done_intent_version
@@ -304,8 +320,11 @@ async def run(
 
             harvest_finished_active()
 
-            # If a stream is still running for the current intent, keep streaming it.
+            # If a stream is still running for the current intent, keep streaming it,
+            # while prefilling any new changed frame onto the warm standby session.
             if active_is_running():
+                if frame is not None and frame.id != active.frame.id:
+                    schedule_bg_prefill(frame)
                 continue
 
             # If a finished speculative run already matches this still-partial intent,
@@ -455,11 +474,13 @@ async def run(
             active = run_ctx
 
     finally:
-        if prewarm_task is not None and not prewarm_task.done():
-            prewarm_task.cancel()
-        if prewarm_task is not None:
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await prewarm_task
+        for t in (prewarm_task, bg_prefill_task):
+            if t is not None and not t.done():
+                t.cancel()
+        for t in (prewarm_task, bg_prefill_task):
+            if t is not None:
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await t
         intent_watcher.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await intent_watcher

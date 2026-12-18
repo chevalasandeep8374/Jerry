@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
-from typing import Any, AsyncIterator, Optional, Union
+from typing import Any, AsyncIterator, Callable, Optional, Union
 
 from dotenv import load_dotenv
 from google import genai
@@ -234,6 +234,10 @@ class ModelClient:
 
         self._should_reconnect = False
         self._prefilled_frame_id: Optional[int] = None
+        self._standby_prefilled_frame_id: Optional[int] = None
+        self._primary_frame_id: Optional[int] = None
+        self._swap_count: int = 0
+        self._frame_getter: Optional[Callable[[], Optional[Frame]]] = None
 
         # Thinking mode preference: "budget_0" is fastest on gemini-3.1-flash-live-preview
         # (avoids ThinkingLevel.MINIMAL scheduler spikes); falls back cleanly per model.
@@ -304,6 +308,10 @@ class ModelClient:
             with contextlib.suppress(Exception):
                 await cm.__aexit__(None, None, None)
 
+    def set_frame_getter(self, getter: Optional[Callable[[], Optional[Frame]]]) -> None:
+        """Register a callback returning the latest screen Frame for standby prefill."""
+        self._frame_getter = getter
+
     def _retire_primary_in_bg(self) -> None:
         cm = self._session_cm
         self._session_cm = None
@@ -313,8 +321,31 @@ class ModelClient:
         if cm is not None:
             self._spawn_bg(self._close_cm(cm))
 
+    def _retire_standby_in_bg(self) -> None:
+        cm = self._standby_cm
+        self._standby_cm = None
+        self._standby_session = None
+        self._standby_prefilled_frame_id = None
+        if cm is not None:
+            self._spawn_bg(self._close_cm(cm))
+
+    async def _send_frame_prefill(self, session: Any, frame: Frame, *, standby: bool) -> bool:
+        try:
+            await session.send_client_content(
+                turns=types.Content(
+                    role="user",
+                    parts=[types.Part.from_bytes(data=frame.jpeg, mime_type="image/jpeg")],
+                ),
+                turn_complete=False,
+            )
+            self._log("frame_prefilled", frame_id=frame.id, bytes=len(frame.jpeg), standby=standby)
+            return True
+        except Exception as exc:
+            self._log("frame_prefill_error", frame_id=frame.id, standby=standby, error=str(exc)[:160])
+            return False
+
     async def _warm_standby(self) -> None:
-        """Keep one clean backup Live session open for 0 ms interrupt/stale swaps."""
+        """Keep one backup Live session open, prefilling the latest frame after swaps."""
         if self._closing:
             return
         async with self._standby_lock:
@@ -327,6 +358,22 @@ class ModelClient:
                     return
                 self._standby_cm = cm
                 self._standby_session = session
+                self._standby_prefilled_frame_id = None
+
+                # After swapping to standby, immediately prefill the latest screenshot on
+                # the new standby. Before the first swap, only prefill if latest is
+                # already newer than the frame primary is currently streaming on.
+                if self._frame_getter is not None:
+                    latest = self._frame_getter()
+                    if latest is not None and (
+                        self._swap_count > 0
+                        or (self._session_lock.locked() and latest.id != self._primary_frame_id)
+                    ):
+                        ok = await self._send_frame_prefill(session, latest, standby=True)
+                        if ok:
+                            self._standby_prefilled_frame_id = latest.id
+                        else:
+                            self._retire_standby_in_bg()
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
@@ -338,7 +385,7 @@ class ModelClient:
         if self._standby_task is None or self._standby_task.done():
             self._standby_task = self._spawn_bg(self._warm_standby())
 
-    async def _swap_to_standby_or_open(self) -> None:
+    async def _swap_to_standby_or_open(self, target_frame_id: Optional[int] = None) -> None:
         """Replace primary session with the warm standby (0 ms) or open a fresh one."""
         self._retire_primary_in_bg()
 
@@ -349,67 +396,104 @@ class ModelClient:
 
         async with self._standby_lock:
             if self._standby_session is not None:
-                self._session_cm = self._standby_cm
-                self._session = self._standby_session
-                self._standby_cm = None
-                self._standby_session = None
-                self._should_reconnect = False
-                self._prefilled_frame_id = None
-                self._log("live_swapped_standby", model=self.live_model)
-                self._ensure_standby_warming()
-                return
+                # Only promote a prefilled standby if it holds the target frame (or none).
+                if (
+                    self._standby_prefilled_frame_id is not None
+                    and target_frame_id is not None
+                    and self._standby_prefilled_frame_id != target_frame_id
+                ):
+                    self._retire_standby_in_bg()
+                else:
+                    self._session_cm = self._standby_cm
+                    self._session = self._standby_session
+                    promoted_prefill_id = self._standby_prefilled_frame_id
+                    self._standby_cm = None
+                    self._standby_session = None
+                    self._standby_prefilled_frame_id = None
+                    self._should_reconnect = False
+                    self._prefilled_frame_id = promoted_prefill_id
+                    self._swap_count += 1
+                    self._log(
+                        "live_swapped_standby",
+                        model=self.live_model,
+                        prefilled_frame_id=promoted_prefill_id,
+                    )
+                    self._ensure_standby_warming()
+                    return
 
         cm, session = await self._open_session()
         self._session_cm = cm
         self._session = session
         self._should_reconnect = False
         self._prefilled_frame_id = None
+        self._swap_count += 1
         self._log("live_connected", model=self.live_model, modalities=self._live_modalities)
         self._ensure_standby_warming()
 
-    async def _ensure_connected(self) -> None:
+    async def _ensure_connected(self, target_frame_id: Optional[int] = None) -> None:
         """Open, swap, or reuse the persistent Gemini Live WebSocket. Caller holds _session_lock."""
         if self._session is not None and not self._should_reconnect:
             self._ensure_standby_warming()
             return
-        await self._swap_to_standby_or_open()
+        await self._swap_to_standby_or_open(target_frame_id=target_frame_id)
 
-    async def connect(self) -> None:
+    async def connect(self, frame_getter: Optional[Callable[[], Optional[Frame]]] = None) -> None:
         """Open (or reuse) the persistent Live session and start warming the standby."""
+        if frame_getter is not None:
+            self._frame_getter = frame_getter
         async with self._session_lock:
             await self._ensure_connected()
 
+    async def _prefill_standby(self, frame: Frame) -> None:
+        """Prefill a clean standby session (or rewarm it if a stale frame was on standby)."""
+        if self._closing:
+            return
+        async with self._standby_lock:
+            if self._closing or self._standby_session is None:
+                return
+            if self._standby_prefilled_frame_id == frame.id:
+                return
+            if self._standby_prefilled_frame_id is not None:
+                self._retire_standby_in_bg()
+                self._ensure_standby_warming()
+                return
+            ok = await self._send_frame_prefill(self._standby_session, frame, standby=True)
+            if ok:
+                self._standby_prefilled_frame_id = frame.id
+            else:
+                self._retire_standby_in_bg()
+                self._ensure_standby_warming()
+
     async def prefill_frame(self, frame: Frame) -> None:
         """Send a changed frame ahead of the instruction (turn_complete=False) to hide upload+ingest latency."""
-        if self._closing or self._session_lock.locked():
+        if self._closing:
             return
+        # While primary is busy streaming a turn, prefill the standby session so a
+        # stale-UI replan or interrupt swaps straight into an already-prefilled session.
+        if self._session_lock.locked():
+            await self._prefill_standby(frame)
+            return
+
         async with self._session_lock:
             if self._closing:
                 return
             if self._session is None or self._should_reconnect:
-                await self._ensure_connected()
+                await self._ensure_connected(target_frame_id=frame.id)
             if self._prefilled_frame_id == frame.id:
                 return
             if self._prefilled_frame_id is not None:
                 # Never stack two different screenshots into one incomplete user turn:
-                # only swap early if a warm standby is already open; else stream() handles it.
+                # swap cleanly to standby (which may already have frame prefilled) else defer.
                 if self._standby_session is None:
                     return
-                await self._swap_to_standby_or_open()
+                await self._swap_to_standby_or_open(target_frame_id=frame.id)
 
-            try:
-                await self._session.send_client_content(
-                    turns=types.Content(
-                        role="user",
-                        parts=[types.Part.from_bytes(data=frame.jpeg, mime_type="image/jpeg")],
-                    ),
-                    turn_complete=False,
-                )
-                self._prefilled_frame_id = frame.id
-                self._log("frame_prefilled", frame_id=frame.id, bytes=len(frame.jpeg))
-            except Exception as exc:
-                self._log("frame_prefill_error", frame_id=frame.id, error=str(exc)[:160])
-                self._should_reconnect = True
+            if self._prefilled_frame_id != frame.id:
+                ok = await self._send_frame_prefill(self._session, frame, standby=False)
+                if ok:
+                    self._prefilled_frame_id = frame.id
+                else:
+                    self._should_reconnect = True
 
     async def reset_session(self) -> None:
         """Drop the current Live session so the next turn uses the standby or a clean one."""
@@ -452,10 +536,11 @@ class ModelClient:
                 if self._prefilled_frame_id is not None and self._prefilled_frame_id != frame.id:
                     self._should_reconnect = True
 
-                await self._ensure_connected()
+                await self._ensure_connected(target_frame_id=frame.id)
                 session = self._session
                 using_prefilled = self._prefilled_frame_id == frame.id
                 self._prefilled_frame_id = None
+                self._primary_frame_id = frame.id
 
                 first_token_logged = False
                 turn_finished = False
@@ -557,6 +642,7 @@ class ModelClient:
                         raise
                 finally:
                     self._prefilled_frame_id = None
+                    self._primary_frame_id = None
                     if not turn_finished:
                         self._should_reconnect = True
 
