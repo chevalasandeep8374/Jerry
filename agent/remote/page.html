@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agent remote input (WebRTC)</title>
+<style>
+  body { font: 16px system-ui, sans-serif; margin: 40px; color: #222; }
+  button { font-size: 18px; padding: 10px 22px; }
+  #status { margin-top: 16px; color: #555; }
+</style>
+</head>
+<body>
+<h1>Share your screen and microphone with the agent</h1>
+<p>Click Start, pick <b>Entire screen</b> (the agent clicks on this machine's screen),
+and allow the microphone. Add <code>?nomic</code> to the URL to share only the screen,
+<code>?noscreen</code> to share only the microphone.</p>
+<button id="start">Start</button>
+<div id="status">not connected</div>
+<script>
+const status = (text) => { document.getElementById("status").textContent = text; };
+const query = new URLSearchParams(location.search);
+const useTone = query.has("tone");          // latency test: a generated tone instead of the mic
+const useMic = !query.has("nomic") && !useTone;
+const useScreen = !query.has("noscreen");
+let audioCtx = null, toneGain = null;
+
+async function start() {
+  const streams = [];
+  if (useScreen) {
+    streams.push(await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: 30, width: { ideal: screen.width * devicePixelRatio },
+               height: { ideal: screen.height * devicePixelRatio } },
+      audio: false,
+    }));
+  }
+  if (useMic) {
+    // Raw voice: the agent does its own voice activity detection.
+    streams.push(await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false,
+               autoGainControl: false },
+    }));
+  }
+  if (useTone) {
+    audioCtx = new AudioContext();
+    const osc = audioCtx.createOscillator();
+    osc.frequency.value = 1000;
+    toneGain = audioCtx.createGain();
+    toneGain.gain.value = 0;
+    const out = audioCtx.createMediaStreamDestination();
+    osc.connect(toneGain).connect(out);
+    osc.start();
+    streams.push(out.stream);
+  }
+  const pc = new RTCPeerConnection();
+  const senders = streams.map((s) => pc.addTrack(s.getTracks()[0], s));
+
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  await new Promise((done) => {  // send one complete offer (no trickle ICE, it's localhost)
+    if (pc.iceGatheringState === "complete") return done();
+    pc.addEventListener("icegatheringstatechange",
+      () => pc.iceGatheringState === "complete" && done());
+  });
+  const answer = await fetch("/offer", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(pc.localDescription),
+  });
+  await pc.setRemoteDescription(await answer.json());
+
+  if (useScreen) {  // low latency for the screen: keep full resolution, allow a high bitrate
+    const params = senders[0].getParameters();
+    params.degradationPreference = "maintain-resolution";
+    if (params.encodings && params.encodings.length) {
+      params.encodings[0].maxBitrate = 8000000;
+      params.encodings[0].maxFramerate = 30;
+    }
+    await senders[0].setParameters(params).catch(() => {});
+  }
+
+  pc.addEventListener("connectionstatechange", () => status("WebRTC: " + pc.connectionState));
+  status("WebRTC: " + pc.connectionState + " (" +
+         [useScreen && "screen", useMic && "mic"].filter(Boolean).join(" + ") + ")");
+  return pc.connectionState;
+}
+// Latency test: play a 150 ms tone now, return when it started (ms since 1970, same
+// system clock as Python's time.time()).
+async function beep() {
+  const t = performance.timeOrigin + performance.now();
+  toneGain.gain.setValueAtTime(1, audioCtx.currentTime);
+  toneGain.gain.setValueAtTime(0, audioCtx.currentTime + 0.15);
+  return t;
+}
+window.start = start;  // the latency benchmark calls these through the browser's debug port
+window.beep = beep;
+document.getElementById("start").onclick = () => start().catch((e) => status("error: " + e));
+</script>
+</body>
+</html>

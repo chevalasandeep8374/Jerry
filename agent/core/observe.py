@@ -56,6 +56,18 @@ def _sct():
     return _local.sct
 
 
+# Optional remote screen (agent/remote, --remote): an object with .latest() that
+# returns the newest WebRTC frame as an mss-like shot (.bgra, .size, .width,
+# .height), or None before the first frame. None = capture locally with mss.
+_remote = None
+
+
+def use_remote(source) -> None:
+    """Take frames from a WebRTC source instead of mss (same pipeline after that)."""
+    global _remote
+    _remote = source
+
+
 def screen_size() -> tuple[int, int]:
     mon = _sct().monitors[1]  # primary monitor
     return mon["width"], mon["height"]
@@ -67,6 +79,12 @@ def to_image(shot) -> Image.Image:
 
 def grab(region: dict | None = None) -> Image.Image:
     """Screenshot of the primary monitor (or of a region) as RGB. Blocking."""
+    if _remote is not None and _remote.latest() is not None:  # "the screen now" = newest WebRTC frame
+        img = to_image(_remote.latest())
+        if region:
+            img = img.crop((region["left"], region["top"], region["left"] + region["width"],
+                            region["top"] + region["height"]))
+        return img
     return to_image(_sct().grab(region or _sct().monitors[1]))
 
 
@@ -115,7 +133,12 @@ def capture_frame(frame_id: int) -> Frame:
 
 def _capture():
     """Raw grab + thumbnail. The full image is only decoded if we decide to send it."""
-    shot = _sct().grab(_sct().monitors[1])
+    if _remote is not None:
+        shot = _remote.latest()
+        if shot is None:  # the browser has not sent a frame yet
+            return None, None
+    else:
+        shot = _sct().grab(_sct().monitors[1])
     return shot, thumbnail(shot)
 
 
@@ -130,6 +153,9 @@ async def run(state: SharedState) -> None:
     while True:
         start = now()
         shot, thumb = await loop.run_in_executor(_pool, _capture)
+        if shot is None:
+            await asyncio.sleep(period)
+            continue
         captured += 1
         ratio = changed_ratio(thumb, last_sent_thumb)
 

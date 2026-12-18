@@ -40,6 +40,9 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--run", help="log name: bench/logs/<run>.jsonl")
     p.add_argument("--exit-on-done", action="store_true", help="stop after a 'done' command")
     p.add_argument("--timeout", type=float, default=None, help="stop after this many seconds")
+    p.add_argument("--remote", action="store_true",
+                   help="take the screen and the mic from a browser over WebRTC (agent/remote)")
+    p.add_argument("--remote-port", type=int, default=8770, help="port of the --remote page")
     return p.parse_args(argv)
 
 
@@ -133,11 +136,28 @@ def start_kill_switch(loop: asyncio.AbstractEventLoop) -> asyncio.Event:
     return esc_pressed
 
 
+async def start_remote(state: SharedState, args: argparse.Namespace):
+    """--remote: screen and mic arrive over WebRTC; the rest of the pipeline is unchanged."""
+    from agent.remote import server as remote
+
+    screen = remote.RemoteScreen(*observe.screen_size())  # clicks still happen on this screen
+    observe.use_remote(screen)
+    mic = None
+    if not args.text:  # voice: listen.py imports sounddevice lazily, give it the WebRTC mic
+        mic = remote.RemoteMicrophone()
+        sys.modules["sounddevice"] = mic.module()
+    runner = await remote.start(screen, mic, state.metrics, port=args.remote_port)
+    print(f"--remote: open http://127.0.0.1:{args.remote_port}/ in Chrome/Edge, click Start "
+          "and share the ENTIRE screen", file=sys.stderr)
+    return runner
+
+
 async def main(args: argparse.Namespace) -> None:
     state = SharedState(metrics=Metrics(args.run))
     state.metrics.log("agent_started", mode="concurrent", mock=args.mock,
                       dry_run=execute.dry_run(), text=args.text)
     print(f"logging to {state.metrics.path}  (Esc = stop)", file=sys.stderr)
+    remote = await start_remote(state, args) if args.remote else None
 
     agent = asyncio.gather(*build_loops(state, args))
     esc_pressed = start_kill_switch(asyncio.get_running_loop())
@@ -170,6 +190,8 @@ async def main(args: argparse.Namespace) -> None:
         await agent  # let every loop finish cancelling
     except asyncio.CancelledError:
         pass
+    if remote is not None:
+        await remote.cleanup()
 
 
 if __name__ == "__main__":

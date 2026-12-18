@@ -454,6 +454,24 @@ def summary_md(rows: list[dict], meta: dict) -> str:
                "task times are empty. Only the pipeline timing is meaningful.\n")
     md += prefill_md()
     md += voice_md()
+    md += webrtc_md()
+    return md
+
+
+def webrtc_md() -> str:
+    """WebRTC vs local capture, if bench/webrtc_latency.py has been run."""
+    rows = []
+    for name, label in (("webrtc_results.json", "screen"), ("webrtc_audio_results.json", "voice")):
+        path = os.path.join(BENCH, name)
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as f:
+                rows.append((label, json.load(f)["summary"]))
+    if not rows:
+        return ""
+    md = ("\n**WebRTC input (`--remote`) vs local capture** (`webrtc_latency.py`, ms, "
+          "p50 / p95 (min–max))\n\n| Path | Local | WebRTC | Added by WebRTC |\n|---|---|---|---|\n")
+    for label, s in rows:
+        md += f"| {label} | {s.get('local', '0 (no transport step)')} | {s.get('webrtc', '-')} | {s['added_by_webrtc']} |\n"
     return md
 
 

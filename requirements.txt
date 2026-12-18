@@ -8,6 +8,10 @@ opencv-python-headless>=4.8   # local re-target of a stale click (template match
 pynput>=1.7
 python-dotenv>=1.0
 
+# optional WebRTC input (--remote, agent/remote/) and its latency benchmark
+aiortc>=1.9
+aiohttp>=3.9
+
 # benchmark
 PyYAML>=6.0
 matplotlib>=3.8

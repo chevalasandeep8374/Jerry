@@ -147,17 +147,56 @@ Delete first. The benchmark counts that as a *wrong action*.
 - **Latest only**: the size-1 slot means we never pay to send a backlog of old frames.
 - **Measured**: the benchmark counts model calls per task for both agents.
 
-## Why local screen capture and not WebRTC
+## Local capture (default) or WebRTC (`--remote`)
 
-WebRTC moves live video between two machines over a network. The parts that
-make it good at that are a video encoder, a jitter buffer and connection setup
-(ICE/SDP). Each of them adds latency, and the lossy video codec changes pixels.
-This agent runs **on the same machine as the screen**, so there is no network
-between them. `mss` reads the pixels directly in about 30 ms, with no
-encode/decode step, and gives exact pixels. The UI-change check needs exact
-pixels: codec artifacts would look like UI changes. The only network hop left
-is the call to the model, and it gets a small JPEG only when the screen changed.
-WebRTC would make sense if the agent controlled a remote desktop.
+The agent has two ways to get the screen and the voice. After that, the pipeline is
+the same: change detection, the size-1 slot, the stale check and re-targeting.
+
+- **Local (default)**: `mss` reads the screen pixels directly and `sounddevice`
+  reads the microphone. There is no encoder and no network, and the pixels are
+  exact (the UI-change check needs exact pixels).
+- **WebRTC (`--remote`, `agent/remote/`)**: a browser page shares the screen
+  (`getDisplayMedia`) and the mic (`getUserMedia`) and streams them to the agent
+  with `aiortc`. Each decoded video frame becomes an mss-like shot for
+  `observe.py` (it keeps only the newest frame and skips any backlog). The audio
+  is resampled to 16 kHz mono and handed to the unchanged `listen.py` through a
+  stand-in `sounddevice`.
+
+```bash
+python -m agent.main --remote          # then open http://127.0.0.1:8770/, Start, share the ENTIRE screen
+python -m bench.webrtc_latency         # screen: WebRTC vs local capture
+python -m bench.webrtc_latency --audio # voice: WebRTC transport delay
+```
+
+**What WebRTC costs, measured** (`bench/webrtc_latency.py`, same laptop, Edge,
+1920×1080 at ~30 FPS, nothing skipped). The screen test uses a square that
+flips black/white at known times. We note when each path first sees the flip.
+The voice test uses a tone generated in the page and timed until we have
+decoded it.
+
+| Path | Flip / tone → seen, p50 / p95 (min–max) |
+|---|---|
+| screen, display itself (tight 20×20 px poll) | 10 / 26 ms (0–36) |
+| screen, **local** full-screen capture (like observe) | 48 / 82 ms (16–91) |
+| screen, **WebRTC** | 129 / 297 ms (77–434) |
+| → screen latency **added by WebRTC** | **80 / 252 ms** (5–366) |
+| voice, **added by WebRTC** (encode, transport, jitter buffer, decode) | **79 / 89 ms** (71–93) |
+
+Across three screen runs, the added p50 was 45–80 ms and the p95 78–252 ms.
+The video encoder and the receive jitter buffer make WebRTC uneven, while local
+capture stays steady. On a 1 s budget, WebRTC costs about 8% at p50 and up to a
+quarter of it at p95, for both screen and voice.
+
+**When to use which**
+- **Same machine** (this project's case: the agent clicks with pyautogui on this
+  screen): **local**. It is faster, steadier, and pixel-exact for the stale check.
+- **Remote machine or a browser-only client** (a cloud agent that drives a
+  user's desktop, or a thin client that can only run a web page): **WebRTC**. It
+  is built for live media over networks (congestion control, NAT traversal,
+  echo handling), and one connection carries both screen and voice. Actions would
+  then have to go back to the remote machine, for example over a WebRTC data
+  channel. That part is not built here: in `--remote` mode the clicks still
+  happen on this machine.
 
 ## Baseline (for comparison): same model, traditional loop
 
@@ -411,13 +450,15 @@ blocked in the final `scroll_bottom` runs.
 
 ```
 agent/contracts.py      shared types: Frame, Intent, Command, LatestSlot, SharedState, Metrics
-agent/main.py           builds the model client, starts the 4 loops, Esc kill switch, --mock / --text
-agent/core/observe.py   screen capture + change detection (back pressure)
-agent/core/execute.py   stale checks + pyautogui actions
+agent/main.py           builds the model client, starts the 4 loops, Esc kill switch, --mock / --text / --remote
+agent/core/observe.py   screen capture + change detection (back pressure); mss or WebRTC frames
+agent/core/execute.py   stale checks, local re-target (OpenCV), taskbar guard, pyautogui actions
+agent/remote/           optional WebRTC input: page.html (screen + mic) and server.py (aiortc)
 agent/brain/model.py    Gemini Live client (streaming) + decide_once (request/response)
 agent/brain/infer.py    inference loop: interrupts, speculative start, cost gates
 agent/brain/listen.py   microphone -> streaming speech-to-text -> Intent
 agent/brain/mock_model.py   fake model for tests without the API
 baseline/               sequential agent (+ temp_mock.py, only used if agent/brain is missing)
-bench/                  tasks, test page, runners (run_bench, voice_bench), results
+bench/                  tasks, test page, runners (run_bench, voice_bench, webrtc_latency),
+                        test_retarget.py, results
 ```
