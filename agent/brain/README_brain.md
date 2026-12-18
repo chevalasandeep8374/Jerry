@@ -76,3 +76,8 @@ We investigated both Gemini Live API docs, `google.genai.types.LiveConnectConfig
 - **Estimated token cost per call (`gemini-3.1-flash-live-preview` paid tier: `$0.75 / 1M` text input, `$1.00 / 1M` image input, `$4.50 / 1M` text output):**
   - Turn 1 (`~791` input incl. `66` image, `4–19` output): **`~$0.0006` per single-turn call**.
   - Turn 2 follow-up in same session (`~1,892` input incl. `264` image, `19` output): **`~$0.0015`** (`~$0.0021` for a 2-turn verified task). Keeping voice calls at **`1.0` call/cmd** (Item #2, down from `3.0`) and `MEDIA_RESOLUTION_LOW` (`66` img tokens) are the real cost levers on Live.
+
+## 10. Per-Call Token Usage Logging (`model.py` & `infer.py`)
+- `ModelClient._log_usage()` emits `"model_usage"` **once per model turn** for both `stream()` (`mode="live_stream"`) and `decide_once()` (`mode="baseline_once"`), recording `input_tokens: int`, `output_tokens: int`, and `cached_tokens: int` (`0` when `cached_content_token_count` is `None`), plus `model`, `frame_id`, and `intent_version`.
+- In Gemini Live streams, `usage_metadata` arrives on the trailing `turn_complete=True` server message (~50–100 ms after the tool calls). `infer.py` keeps dispatching real actions immediately at `model_first_token`, while deferring the final `done()` push inside `_stream_worker()` until the stream finishes cleanly so `main.py --exit-on-done` never closes `Metrics` before `"model_usage"` is written.
+- **Measured sample (`test_model_usage`):** Turn 1 logged `input_tokens=784, output_tokens=4, cached_tokens=0`; Turn 2 logged `input_tokens=1892, output_tokens=16, cached_tokens=0`.

@@ -251,6 +251,32 @@ class ModelClient:
             with contextlib.suppress(ValueError):
                 self.metrics.log(event, **fields)
 
+    def _log_usage(
+        self,
+        usage: Any,
+        *,
+        mode: str,
+        model: str,
+        frame_id: int,
+        intent_version: int,
+    ) -> None:
+        """Log token counts once per model turn following CONTRACT.md fields."""
+        if usage is None:
+            return
+        input_tokens = int(getattr(usage, "prompt_token_count", 0) or 0)
+        output_tokens = int(getattr(usage, "response_token_count", 0) or 0)
+        cached_tokens = int(getattr(usage, "cached_content_token_count", 0) or 0)
+        self._log(
+            "model_usage",
+            mode=mode,
+            model=model,
+            frame_id=frame_id,
+            intent_version=intent_version,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            cached_tokens=cached_tokens,
+        )
+
     def _spawn_bg(self, coro) -> asyncio.Task:
         task = asyncio.create_task(coro)
         self._bg_tasks.add(task)
@@ -566,6 +592,7 @@ class ModelClient:
                 first_token_logged = False
                 turn_finished = False
                 yielded_any = False
+                last_usage: Any = None
 
                 try:
                     self._log(
@@ -593,6 +620,8 @@ class ModelClient:
                     async for msg in session.receive():
                         if msg.go_away is not None:
                             self._should_reconnect = True
+                        if getattr(msg, "usage_metadata", None) is not None:
+                            last_usage = msg.usage_metadata
 
                         if msg.tool_call and msg.tool_call.function_calls:
                             if not first_token_logged:
@@ -662,6 +691,13 @@ class ModelClient:
                     if yielded_any or attempt == 1:
                         raise
                 finally:
+                    self._log_usage(
+                        last_usage,
+                        mode="live_stream",
+                        model=self.live_model,
+                        frame_id=frame.id,
+                        intent_version=intent_version,
+                    )
                     self._prefilled_frame_id = None
                     self._primary_frame_id = None
                     if not turn_finished:
@@ -732,6 +768,14 @@ class ModelClient:
             frame_id=frame.id,
             intent_version=intent_version,
         )
+        if response is not None:
+            self._log_usage(
+                getattr(response, "usage_metadata", None),
+                mode="baseline_once",
+                model=self.baseline_model,
+                frame_id=frame.id,
+                intent_version=intent_version,
+            )
 
         commands: list[Command] = []
         for fc in (response.function_calls or []) if response is not None else []:

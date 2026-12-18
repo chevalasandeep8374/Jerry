@@ -108,6 +108,7 @@ class _ActiveRun:
     saw_scroll: bool = False
     hold_done: bool = False
     pending_done_cmd: Optional[Command] = None
+    deferred_done_cmd: Optional[Command] = None
     scroll_queued_ts: float = 0.0
     pre_scroll_frame_id: int = 0
     context_note: Optional[str] = None
@@ -186,7 +187,23 @@ async def _stream_worker(
             if run_ctx.hold_done:
                 run_ctx.pending_done_cmd = cmd
                 continue
+            # Defer queueing final done() until the stream finishes (so server usage_metadata
+            # is logged before --exit-on-done tears down Metrics); real actions still dispatch live.
+            run_ctx.deferred_done_cmd = cmd
+            continue
         await state.actions.put(cmd)
+
+    if (
+        run_ctx.deferred_done_cmd is not None
+        and not run_ctx.hold_done
+        and not run_ctx.saw_scroll
+        and run_ctx.generation == state.generation
+    ):
+        done_cmd = run_ctx.deferred_done_cmd
+        run_ctx.deferred_done_cmd = None
+        if run_ctx.confirmed_version is not None:
+            done_cmd.intent_version = run_ctx.confirmed_version
+        await state.actions.put(done_cmd)
 
 
 def _flush_confirmed_buffer(state: SharedState, run_ctx: _ActiveRun, final_intent: Intent) -> None:
@@ -198,6 +215,7 @@ def _flush_confirmed_buffer(state: SharedState, run_ctx: _ActiveRun, final_inten
         return
     refresh_ts = now()
     cur = state.latest_frame.get()
+    stream_still_active = run_ctx.task is not None and not run_ctx.task.done()
     for cmd in run_ctx.buffer:
         cmd.intent_version = final_intent.version
         cmd.created_ts = refresh_ts
@@ -206,11 +224,15 @@ def _flush_confirmed_buffer(state: SharedState, run_ctx: _ActiveRun, final_inten
             run_ctx.saw_scroll = True
             run_ctx.saw_done = False
             run_ctx.pending_done_cmd = None
+            run_ctx.deferred_done_cmd = None
             run_ctx.pre_scroll_frame_id = cur.id if cur is not None else run_ctx.frame.id
             run_ctx.scroll_queued_ts = refresh_ts
             break
         if cmd.kind == "done" and run_ctx.hold_done:
             run_ctx.pending_done_cmd = cmd
+            continue
+        if cmd.kind == "done" and stream_still_active:
+            run_ctx.deferred_done_cmd = cmd
             continue
         state.actions.put_nowait(cmd)
     run_ctx.buffer.clear()
