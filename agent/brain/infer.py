@@ -1,0 +1,463 @@
+"""Infer loop: lowest-latency decision loop with interrupts, cost control, and speculative start.
+
+Reads only the NEWEST Frame and Intent from SharedState (never a backlog):
+  1. Waits for state.state_changed, then clears it.
+  2. Interrupts any in-flight stream immediately when Intent changes.
+  3. Debounces bursts of partial transcripts (~150 ms) and skips wasted calls
+     (empty intent, done() already emitted, or tiny screen change on same intent).
+  4. Optionally starts inference speculatively on complete-looking partial
+     transcripts (SPECULATIVE_START=1) and confirms or cancels on final.
+  5. Pushes each streamed Command into state.actions the moment it arrives.
+"""
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import os
+import re
+from dataclasses import dataclass, field
+from typing import Any, Optional
+
+from agent.contracts import Command, Frame, Intent, SharedState, now
+
+DEFAULT_DEBOUNCE_MS = float(os.getenv("INFER_DEBOUNCE_MS", "150"))
+MIN_FRAME_CHANGE = float(os.getenv("MIN_FRAME_CHANGE", "0.02"))
+MAX_STEPS_PER_INTENT = int(os.getenv("MAX_STEPS_PER_INTENT", "6"))
+SAME_INTENT_COOLDOWN_S = float(os.getenv("SAME_INTENT_COOLDOWN_S", "0.25"))
+SPECULATIVE_START = os.getenv("SPECULATIVE_START", "1") == "1"
+
+# Words that usually signal the user hasn't finished saying the target yet.
+_INCOMPLETE_ENDINGS = {
+    "a", "an", "the", "to", "on", "in", "at", "for", "of", "with", "and",
+    "or", "by", "from", "into", "onto", "that", "this", "my", "your",
+    "please", "no", "wait", "actually", "instead",
+}
+_STANDALONE_COMMANDS = {
+    "scroll", "stop", "done", "cancel", "enter", "escape", "back", "refresh",
+}
+
+
+def _normalize_text(text: str) -> str:
+    cleaned = re.sub(r"[^\w\s]", "", text.lower())
+    return " ".join(cleaned.split())
+
+
+def _same_intent(a: str, b: str) -> bool:
+    return _normalize_text(a) == _normalize_text(b)
+
+
+def looks_complete_instruction(text: str) -> bool:
+    """Heuristic: does a partial (non-final) transcript look actionable already?"""
+    words = _normalize_text(text).split()
+    if not words:
+        return False
+    if len(words) == 1:
+        return words[0] in _STANDALONE_COMMANDS
+    if words[-1] in _INCOMPLETE_ENDINGS:
+        return False
+    return len(" ".join(words)) >= 6
+
+
+def _safe_log(state: SharedState, event: str, **fields: Any) -> None:
+    with contextlib.suppress(ValueError):
+        state.metrics.log(event, **fields)
+
+
+def _make_default_client(state: SharedState) -> Any:
+    if os.getenv("MOCK_MODEL") == "1":
+        from agent.brain.mock_model import MockModelClient
+        return MockModelClient(metrics=state.metrics)
+    from agent.brain.model import ModelClient
+    return ModelClient(metrics=state.metrics)
+
+
+@dataclass
+class _ActiveRun:
+    """Tracks one in-flight client.stream() task and optional speculative buffer."""
+
+    intent: Intent
+    frame: Frame
+    generation: int
+    speculative: bool
+    confirmed_version: Optional[int] = None
+    buffer: list[Command] = field(default_factory=list)
+    saw_done: bool = False
+    task: Optional[asyncio.Task] = None
+
+
+async def _watch_intent_slot(state: SharedState) -> None:
+    """Ensure external Intent puts (e.g. main.py typed_listen) also set state_changed."""
+    seen = state.intent.seq
+    while True:
+        await state.intent.get_newer(seen)
+        seen = state.intent.seq
+        state.state_changed.set()
+
+
+async def _stream_worker(
+    state: SharedState,
+    client: Any,
+    run_ctx: _ActiveRun,
+) -> None:
+    """Stream Commands from client.stream() and push immediately when confirmed."""
+    has_client_metrics = hasattr(client, "metrics")
+    if not has_client_metrics:
+        state.metrics.log(
+            "model_request_sent",
+            frame_id=run_ctx.frame.id,
+            intent_version=run_ctx.intent.version,
+        )
+
+    first = True
+    async for cmd in client.stream(run_ctx.frame, run_ctx.intent):
+        if not has_client_metrics:
+            if first:
+                state.metrics.log("model_first_token", intent_version=run_ctx.intent.version)
+                first = False
+            state.metrics.log("command_parsed", kind=cmd.kind, args=cmd.args)
+
+        if cmd.kind == "done":
+            run_ctx.saw_done = True
+
+        # Drop output if global generation moved on while awaiting the network.
+        if run_ctx.generation != state.generation:
+            return
+
+        if run_ctx.speculative and run_ctx.confirmed_version is None:
+            # Hold speculative commands until final confirms (prevents wrong clicks).
+            run_ctx.buffer.append(cmd)
+        else:
+            if run_ctx.confirmed_version is not None:
+                cmd.intent_version = run_ctx.confirmed_version
+            await state.actions.put(cmd)
+
+
+def _flush_confirmed_buffer(state: SharedState, run_ctx: _ActiveRun, final_intent: Intent) -> None:
+    """Promote buffered speculative commands to the confirmed final intent version."""
+    run_ctx.speculative = False
+    run_ctx.confirmed_version = final_intent.version
+    if run_ctx.generation != state.generation:
+        run_ctx.buffer.clear()
+        return
+    refresh_ts = now()
+    for cmd in run_ctx.buffer:
+        cmd.intent_version = final_intent.version
+        cmd.created_ts = refresh_ts
+        state.actions.put_nowait(cmd)
+    run_ctx.buffer.clear()
+
+
+async def _cancel_active_run(state: SharedState, active: Optional[_ActiveRun], new_intent: Intent) -> None:
+    """Cancel an in-flight stream, bump generation, empty queue, and log events."""
+    if active is None:
+        return
+    if active.task is not None and not active.task.done():
+        active.task.cancel()
+        with contextlib.suppress(asyncio.CancelledError, Exception):
+            await active.task
+    active.buffer.clear()
+    state.metrics.log(
+        "intent_changed",
+        text=new_intent.text,
+        version=new_intent.version,
+        previous_version=active.intent.version,
+        speculative_cancelled=active.speculative,
+    )
+    state.cancel_all(reason="intent_changed")
+
+
+async def run(
+    state: SharedState,
+    client: Any = None,
+    *,
+    speculative_start: Optional[bool] = None,
+    debounce_ms: Optional[float] = None,
+) -> None:
+    """Entry point required by CONTRACT.md: low-latency infer loop."""
+    if client is None:
+        client = _make_default_client(state)
+    elif hasattr(client, "metrics") and client.metrics is None:
+        client.metrics = state.metrics
+
+    use_speculative = SPECULATIVE_START if speculative_start is None else speculative_start
+    debounce_s = (DEFAULT_DEBOUNCE_MS if debounce_ms is None else debounce_ms) / 1000.0
+
+    # Pre-warm persistent Gemini Live session in background so startup isn't blocked.
+    prewarm_task: Optional[asyncio.Task] = None
+    if hasattr(client, "connect"):
+        prewarm_task = asyncio.create_task(client.connect())
+
+    intent_watcher = asyncio.create_task(_watch_intent_slot(state))
+
+    active: Optional[_ActiveRun] = None
+    model_calls = 0
+    last_intent_version = 0
+    last_intent_text = ""
+    last_frame_id = 0
+    done_intent_version: Optional[int] = None
+    steps_for_intent = 0
+    last_call_ts = 0.0
+    spec_confirmed_version: Optional[int] = None
+
+    def active_is_running() -> bool:
+        return active is not None and active.task is not None and not active.task.done()
+
+    def harvest_finished_active() -> None:
+        nonlocal active, done_intent_version
+        if active is not None and active.task is not None and active.task.done():
+            with contextlib.suppress(asyncio.CancelledError):
+                exc = active.task.exception()
+                if exc is not None:
+                    state.metrics.log("infer_error", error=str(exc)[:200])
+            if active.saw_done and not active.speculative:
+                done_intent_version = active.confirmed_version or active.intent.version
+            elif active.saw_done and active.speculative:
+                # Remember speculative run also saw done() if later confirmed.
+                pass
+            if not active.speculative:
+                active = None
+
+    try:
+        while True:
+            # Wait for either a state change or the active stream finishing.
+            wait_changed_task = asyncio.create_task(state.state_changed.wait())
+            wait_tasks = [wait_changed_task]
+            if active is not None and active.task is not None and not active.task.done():
+                wait_tasks.append(active.task)
+
+            try:
+                await asyncio.wait(
+                    wait_tasks,
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+            finally:
+                if not wait_changed_task.done():
+                    wait_changed_task.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await wait_changed_task
+
+            if state.state_changed.is_set():
+                state.state_changed.clear()
+
+            # Check latest intent before harvesting finished speculative runs so
+            # we can confirm a completed speculative buffer if final matches.
+            intent = state.intent.get()
+            frame = state.latest_frame.get()
+
+            # 1. Handle speculative confirmation or cancellation for an existing run.
+            if active is not None and intent is not None:
+                if (
+                    active.speculative
+                    and intent.final
+                    and _same_intent(active.intent.text, intent.text)
+                ):
+                    flushed_count = len(active.buffer)
+                    was_done = active.saw_done
+                    _flush_confirmed_buffer(state, active, intent)
+                    state.metrics.log(
+                        "speculative_confirmed",
+                        from_version=active.intent.version,
+                        to_version=intent.version,
+                        buffered_commands=flushed_count,
+                    )
+                    spec_confirmed_version = intent.version
+                    last_intent_version = intent.version
+                    last_intent_text = intent.text
+                    if was_done:
+                        done_intent_version = intent.version
+                    if active.task is not None and active.task.done():
+                        active = None
+                    continue
+
+                if active_is_running() and intent.version != active.intent.version:
+                    # Wait: ignore tiny punctuation changes on another partial? No, only
+                    # keep running if exact same normalized text (e.g. duplicate interim).
+                    if not _same_intent(active.intent.text, intent.text):
+                        await _cancel_active_run(state, active, intent)
+                        active = None
+                        spec_confirmed_version = None
+
+            harvest_finished_active()
+
+            # If a stream is still running for the current intent, keep streaming it.
+            if active_is_running():
+                continue
+
+            # If a finished speculative run already matches this still-partial intent,
+            # wait for final=True instead of issuing a duplicate speculative call.
+            if (
+                active is not None
+                and active.speculative
+                and intent is not None
+                and not intent.final
+                and _same_intent(active.intent.text, intent.text)
+            ):
+                continue
+
+            # 2. Cost control gates.
+            if intent is None or not intent.text.strip() or frame is None:
+                continue
+
+            if not intent.final:
+                if not use_speculative or not looks_complete_instruction(intent.text):
+                    continue
+
+            # Debounce partial transcripts (~150 ms) so bursts coalesce into 1 call.
+            # Only new intent versions extend the deadline; frame updates do not.
+            if not intent.final and debounce_s > 0:
+                deadline = now() + debounce_s
+                while True:
+                    remaining = deadline - now()
+                    if remaining <= 0:
+                        break
+                    state.state_changed.clear()
+                    try:
+                        await asyncio.wait_for(state.state_changed.wait(), timeout=remaining)
+                    except asyncio.TimeoutError:
+                        break
+                    newer_intent = state.intent.get()
+                    if newer_intent is not None and newer_intent.version != intent.version:
+                        intent = newer_intent
+                        if intent.final:
+                            break
+                        deadline = now() + debounce_s
+                if not intent.text.strip():
+                    continue
+                if not intent.final and not looks_complete_instruction(intent.text):
+                    continue
+
+            # Re-read newest snapshot right before deciding to call the model.
+            latest_intent = state.intent.get()
+            latest_frame = state.latest_frame.get()
+            if latest_intent is not None:
+                intent = latest_intent
+            if latest_frame is not None:
+                frame = latest_frame
+            if frame is None or not intent.text.strip():
+                continue
+
+            # Reset per-intent counters when the intent actually changes.
+            is_new_intent = intent.version != last_intent_version
+            if is_new_intent:
+                # If a non-speculative final was already satisfied by speculative confirm, skip.
+                if spec_confirmed_version == intent.version:
+                    continue
+                if intent.version < last_intent_version:
+                    continue
+                steps_for_intent = 0
+                if not _same_intent(intent.text, last_intent_text):
+                    done_intent_version = None
+                    spec_confirmed_version = None
+            else:
+                # Same intent version: only re-run if screen changed meaningfully
+                # and we haven't already finished or hit the step cap.
+                if done_intent_version == intent.version:
+                    continue
+                if frame.id == last_frame_id:
+                    continue
+                if frame.changed_ratio < MIN_FRAME_CHANGE:
+                    continue
+                if steps_for_intent >= MAX_STEPS_PER_INTENT:
+                    continue
+                cooldown_left = SAME_INTENT_COOLDOWN_S - (now() - last_call_ts)
+                if cooldown_left > 0:
+                    await asyncio.sleep(cooldown_left)
+                    # Re-read latest state after cooldown so no frame/intent is lost.
+                    latest_intent = state.intent.get()
+                    latest_frame = state.latest_frame.get()
+                    if latest_intent is not None:
+                        intent = latest_intent
+                    if latest_frame is not None:
+                        frame = latest_frame
+                    if intent.version != last_intent_version:
+                        state.state_changed.set()
+                        continue
+                    if (
+                        done_intent_version == intent.version
+                        or frame.id == last_frame_id
+                        or frame.changed_ratio < MIN_FRAME_CHANGE
+                    ):
+                        continue
+
+            # If a finished unconfirmed speculative buffer is superseded by a new intent:
+            if active is not None and active.speculative:
+                active.buffer.clear()
+                active = None
+
+            # 3. Launch the streaming model call on latest (frame, intent).
+            model_calls += 1
+            steps_for_intent += 1
+            last_intent_version = intent.version
+            last_intent_text = intent.text
+            last_frame_id = frame.id
+            last_call_ts = now()
+
+            is_speculative = not intent.final
+            state.metrics.log(
+                "infer_call",
+                call_count=model_calls,
+                frame_id=frame.id,
+                intent_version=intent.version,
+                speculative=is_speculative,
+                changed_ratio=round(frame.changed_ratio, 4),
+            )
+
+            run_ctx = _ActiveRun(
+                intent=intent,
+                frame=frame,
+                generation=state.generation,
+                speculative=is_speculative,
+            )
+            run_ctx.task = asyncio.create_task(_stream_worker(state, client, run_ctx))
+            active = run_ctx
+
+    finally:
+        if prewarm_task is not None and not prewarm_task.done():
+            prewarm_task.cancel()
+        if prewarm_task is not None:
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await prewarm_task
+        intent_watcher.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await intent_watcher
+        if active is not None and active.task is not None and not active.task.done():
+            active.task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await active.task
+        _safe_log(state, "infer_summary", total_model_calls=model_calls)
+        if hasattr(client, "close"):
+            with contextlib.suppress(Exception):
+                await client.close()
+
+
+async def _selftest() -> None:
+    """Standalone mock smoke test for infer.run()."""
+    import tempfile
+    from agent.brain.mock_model import MockModelClient
+    from agent.contracts import Metrics
+
+    metrics = Metrics(run="infer_selftest", log_dir=tempfile.gettempdir())
+    state = SharedState(metrics=metrics)
+    client = MockModelClient(metrics=metrics, first_token_delay=0.05, next_token_delay=0.02)
+    task = asyncio.create_task(run(state, client=client))
+    try:
+        state.latest_frame.put(Frame(1, now(), b"\xff\xd8\xff\xd9", 640, 360, 1920, 1080, 1.0))
+        state.intent.put(Intent("Click save", version=1, final=True, ts=now()))
+        state.state_changed.set()
+
+        cmds = []
+        while True:
+            cmd = await asyncio.wait_for(state.actions.get(), timeout=2.0)
+            cmds.append(cmd)
+            if cmd.kind == "done":
+                break
+        print("infer selftest commands:", [(c.kind, c.args, c.frame_id, c.intent_version) for c in cmds])
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+        metrics.close()
+
+
+if __name__ == "__main__":
+    asyncio.run(_selftest())
