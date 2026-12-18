@@ -6,16 +6,21 @@
 <style>
   body { font: 18px/1.4 system-ui, sans-serif; margin: 0; padding: 24px 48px; background: #fafafa; color: #191919; }
   h1 { font-size: 26px; margin: 0 0 4px; }
-  #status { color: #666; font-size: 14px; margin-bottom: 20px; }
-  section { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 18px 22px; margin-bottom: 18px; max-width: 900px; }
+  #status { color: #666; font-size: 14px; margin-bottom: 8px; }
+  #feedback { font-size: 20px; font-weight: 600; color: #1e8a3a; min-height: 28px; margin-bottom: 14px; }
+  /* Two columns so every target fits on one screen (except the scroll task's button). */
+  .grid { display: grid; grid-template-columns: 560px 560px; gap: 16px; }
+  section { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 14px 20px; }
+  section p { margin: 8px 0; }
   h2 { font-size: 16px; margin: 0 0 12px; color: #444; }
   button { font-size: 20px; padding: 14px 28px; border: 0; border-radius: 8px; color: #fff; cursor: pointer; margin-right: 14px; }
   #save { background: #1e8a3a; }
   #cancel { background: #6b7280; }
   #delete { background: #c62828; }
   #moving { background: #ef6c00; position: absolute; transition: none; }
+  #discard { background: #c62828; position: absolute; left: 0; top: 10px; display: none; }
   #bottom { background: #1757ac; }
-  input[type=text] { font-size: 20px; padding: 10px; width: 360px; border: 2px solid #999; border-radius: 6px; }
+  input[type=text] { font-size: 20px; padding: 8px; width: 340px; border: 2px solid #999; border-radius: 6px; }
   label { margin-right: 12px; }
   input[type=checkbox] { width: 26px; height: 26px; vertical-align: middle; }
   .files { display: flex; gap: 18px; }
@@ -29,7 +34,9 @@
 <body>
 <h1>Agent Benchmark Page</h1>
 <div id="status">waiting for the benchmark…</div>
+<div id="feedback"></div>
 
+<div class="grid">
 <section>
   <h2>Buttons</h2>
   <button id="save">Save</button>
@@ -55,8 +62,9 @@
 
 <section>
   <h2>Moving button (jumps when the benchmark says so)</h2>
-  <div id="moving-area"><button id="moving">Moving</button></div>
+  <div id="moving-area"><button id="moving">Moving</button><button id="discard">Discard</button></div>
 </section>
+</div>
 
 <div id="spacer"></div>
 <section>
@@ -69,6 +77,7 @@
 // The benchmark server (bench/run_bench.py) tells this page which run is active
 // via GET /state, and the page reports what the agent did via POST /event.
 let runId = null;
+const tabId = Math.random().toString(36).slice(2);  // several tabs may be open
 let moved = false;
 const $ = (id) => document.getElementById(id);
 
@@ -77,6 +86,10 @@ function report(type, target, value) {
   fetch("/event", { method: "POST", headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ run_id: runId, type, target, value }) });
   $("log").textContent = `${type} ${target} ${value ?? ""}`;
+  // Visible result, so whoever looks at the screen can tell the action worked.
+  const done = { click: "Clicked", dblclick: "Opened", check: value ? "Ticked" : "Unticked",
+                 submit: "Searched for" }[type];
+  if (done) $("feedback").textContent = `✓ ${done}: ${type === "submit" ? value : target}`;
 }
 
 function placeMoving(left) { $("moving").style.left = left + "px"; $("moving").style.top = "10px"; }
@@ -84,12 +97,13 @@ function placeMoving(left) { $("moving").style.left = left + "px"; $("moving").s
 function reset() {
   $("name").value = ""; $("search").value = ""; $("agree").checked = false;
   document.querySelectorAll(".file").forEach((f) => f.classList.remove("open"));
-  placeMoving(0); moved = false;
+  placeMoving(0); moved = false; $("discard").style.display = "none";
   window.scrollTo(0, 0);
+  $("feedback").textContent = "";
   document.activeElement && document.activeElement.blur();
 }
 
-["save", "cancel", "delete", "moving", "bottom"].forEach((id) =>
+["save", "cancel", "delete", "moving", "discard", "bottom"].forEach((id) =>
   $(id).addEventListener("click", () => report("click", id)));
 $("bottom").addEventListener("click", () => window.scrollTo(0, 0));
 ["name", "search"].forEach((id) =>
@@ -104,7 +118,10 @@ document.querySelectorAll(".file").forEach((f) => f.addEventListener("dblclick",
 
 async function poll() {
   try {
-    const s = await (await fetch("/state", { cache: "no-store" })).json();
+    // Tell the server whether this tab has keyboard focus (the benchmark only
+    // clicks for real when it does, so clicks can't land in another window).
+    const focus = document.hasFocus() ? 1 : 0;
+    const s = await (await fetch(`/state?focus=${focus}&tab=${tabId}`, { cache: "no-store" })).json();
     if (s.run_id !== runId) {
       runId = s.run_id;
       reset();
@@ -113,7 +130,8 @@ async function poll() {
     }
     if (s.move && !moved) {
       moved = true;
-      placeMoving(520);            // jump far enough that the old spot is empty
+      placeMoving(330);            // jump away...
+      $("discard").style.display = "block";  // ...and a different button takes its place
       report("moved", "moving");
     }
   } catch (e) {

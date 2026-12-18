@@ -34,6 +34,16 @@ KEEP_FRAMES = 30       # how many sent frames to remember (for the executor's st
 # id -> (Frame, grayscale numpy image at JPEG size). Read by execute.py.
 recent_frames: "OrderedDict[int, tuple[Frame, np.ndarray]]" = OrderedDict()
 
+# Set by request_frame(): send the next capture even if it barely changed.
+_send_next = False
+
+
+def request_frame() -> None:
+    """Ask for the next capture to be sent forward (used after a stale-UI drop)."""
+    global _send_next
+    _send_next = True
+
+
 # mss handles are per thread, so every thread gets its own.
 _local = threading.local()
 _pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="capture")
@@ -116,13 +126,15 @@ async def run(state: SharedState) -> None:
     captured = sent = 0
     stats_t = now()
 
+    global _send_next
     while True:
         start = now()
         shot, thumb = await loop.run_in_executor(_pool, _capture)
         captured += 1
         ratio = changed_ratio(thumb, last_sent_thumb)
 
-        if ratio > CHANGE_THRESHOLD:
+        if ratio > CHANGE_THRESHOLD or _send_next:
+            _send_next = False
             frame_id = state.latest_frame.seq + 1  # so Frame.id == slot.seq
             frame = await loop.run_in_executor(_pool, make_frame, shot, frame_id, start, ratio)
             state.latest_frame.put(frame)  # replaces the old frame (dropped, not queued)

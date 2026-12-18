@@ -6,7 +6,9 @@ Before each command we run three checks. Each one drops the command
   b) too_old    : created more than 1500 ms ago
   c) ui_changed : (clicks only) the ~60x60 px screen area around the target
                   looks different now than in the frame the model looked at
-                  (the button moved, a popup opened, ...)
+                  (the button moved, a popup opened, ...). The rest of that plan
+                  is cancelled too (state.cancel_all) and observe is asked for a
+                  fresh frame, so the model can plan again on the new screen.
 Coordinates arrive normalized 0-1000 and are converted to screen pixels here.
 DRY_RUN=1 logs every command and never touches the mouse or keyboard.
 """
@@ -145,6 +147,12 @@ async def run(state: SharedState) -> None:
             state.metrics.log("command_dropped_stale", reason=reason, kind=cmd.kind,
                               args=cmd.args, frame_id=cmd.frame_id,
                               intent_version=cmd.intent_version, **details)
+            if reason == "ui_changed":
+                # The rest of this plan (e.g. the "done" after the click) was made for
+                # a screen that no longer exists: cancel it and ask for a fresh look.
+                state.cancel_all("stale ui")
+                observe.request_frame()
+                state.state_changed.set()
             continue
         state.metrics.log("command_executed", kind=cmd.kind, args=cmd.args,
                           frame_id=cmd.frame_id, intent_version=cmd.intent_version,

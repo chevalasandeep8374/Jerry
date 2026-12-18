@@ -34,6 +34,7 @@ import time
 import webbrowser
 from collections import Counter
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
 
 import numpy as np
 import yaml
@@ -54,6 +55,7 @@ class Page:
         self.run_id: str | None = None
         self.move = False
         self.events: list[tuple[float, dict]] = []  # (perf_counter, event)
+        self.focus = {}  # tab id -> (has keyboard focus?, time.time() it told us)
 
     def start_run(self, run_id: str) -> None:
         with self.lock:
@@ -64,15 +66,26 @@ class Page:
             if event.get("run_id") == self.run_id:
                 self.events.append((time.perf_counter(), event))
 
-    def first(self, spec: dict | None) -> float | None:
-        """Time of the first page event matching spec, or None."""
+    def first(self, spec: dict | list | None) -> float | None:
+        """Time of the first page event matching spec, or None.
+
+        spec can be a list: then ALL must have happened, and the time is the last one.
+        """
         if not spec:
             return None
+        if isinstance(spec, list):
+            times = [self.first(one) for one in spec]
+            return None if None in times else max(times)
         with self.lock:
             for t, event in self.events:
                 if matches(event, spec):
                     return t
         return None
+
+    def has_focus(self) -> bool:
+        """Is a test page tab the focused window? (several tabs may be open)"""
+        now_t = time.time()
+        return any(f and now_t - t < 1.0 for f, t in list(self.focus.values()))
 
 
 def matches(event: dict, spec: dict) -> bool:
@@ -92,12 +105,18 @@ def start_server(page: Page, port: int) -> ThreadingHTTPServer:
 
         def do_GET(self):
             if self.path.startswith("/state"):
+                query = parse_qs(urlparse(self.path).query)
+                tab = query.get("tab", ["?"])[0]
+                page.focus[tab] = (query.get("focus", ["0"])[0] == "1", time.time())
                 body = json.dumps({"run_id": page.run_id, "move": page.move}).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
-                self.wfile.write(body)
+                try:
+                    self.wfile.write(body)
+                except ConnectionError:  # the tab reloaded mid-request
+                    pass
             else:
                 super().do_GET()
 
@@ -114,6 +133,84 @@ def start_server(page: Page, port: int) -> ThreadingHTTPServer:
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
+
+
+def bring_page_to_front(title: str = "Agent Benchmark Page") -> bool:
+    """Find the browser window showing the test page, maximise it and focus it (Windows)."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    found = []
+
+    def check(hwnd, _):
+        length = user32.GetWindowTextLengthW(hwnd)
+        if length and user32.IsWindowVisible(hwnd):
+            buf = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(hwnd, buf, length + 1)
+            if title in buf.value:
+                found.append(hwnd)
+        return True
+
+    user32.EnumWindows(ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)(check), 0)
+    if not found:
+        return False
+    hwnd = found[0]
+    user32.ShowWindow(hwnd, 3)  # SW_MAXIMIZE
+    # Windows refuses SetForegroundWindow from a background app unless it shares
+    # input with the current foreground window, so attach to it for a moment.
+    foreground = user32.GetForegroundWindow()
+    their_thread = user32.GetWindowThreadProcessId(foreground, None)
+    our_thread = ctypes.windll.kernel32.GetCurrentThreadId()
+    user32.AttachThreadInput(our_thread, their_thread, True)
+    user32.BringWindowToTop(hwnd)
+    user32.SetForegroundWindow(hwnd)
+    user32.AttachThreadInput(our_thread, their_thread, False)
+    return True
+
+
+def foreground_title() -> str:
+    if sys.platform != "win32":
+        return ""
+    import ctypes
+    user32 = ctypes.windll.user32
+    hwnd = user32.GetForegroundWindow()
+    buf = ctypes.create_unicode_buffer(512)
+    user32.GetWindowTextW(hwnd, buf, 512)
+    return buf.value
+
+
+def open_test_page(url: str) -> None:
+    """Reuse an open test page tab (reloaded, so it runs the newest page code) or open one."""
+    if bring_page_to_front():
+        time.sleep(0.8)
+        if foreground_title().startswith("Agent Benchmark Page"):
+            import pyautogui
+            pyautogui.press("f5")  # only ever sent to the test page itself
+            return
+    webbrowser.open(url)
+
+
+def wait_for_focus(page: Page, seconds: float) -> bool:
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        if page.has_focus():
+            return True
+        time.sleep(0.05)
+    return page.has_focus()
+
+
+def ensure_page_in_front(page: Page) -> bool:
+    if wait_for_focus(page, 0.3):
+        return True
+    for attempt in range(3):
+        found = bring_page_to_front()
+        if wait_for_focus(page, 1.5):
+            return True
+        print(f"  ! focus attempt {attempt + 1}: browser window found={found}, still not focused")
+    return False
 
 
 # ---------------------------------------------------------------- one run
@@ -141,6 +238,11 @@ def run_once(page: Page, task: dict, agent: str, rep: int, args, cfg: dict) -> d
         time.sleep(0.02)
     if page.first({"type": "ready"}) is None:
         print(f"  ! page did not answer: is {cfg['url']} open in the browser?")
+    if not ensure_page_in_front(page):
+        if not dry_run(args):
+            raise RuntimeError("the test page is not the focused window: refusing to click "
+                               "for real (it could hit another app). Put it in front and retry.")
+        print("  ! test page is not focused (DRY_RUN, so continuing)")
     time.sleep(0.3)  # let the reset page render
 
     timeout = float(cfg.get("timeout_s", 25))
@@ -158,7 +260,19 @@ def run_once(page: Page, task: dict, agent: str, rep: int, args, cfg: dict) -> d
     speech_t = None
     move_after = task.get("move_after_ms")
     hard_deadline = time.time() + timeout + 15  # + process start-up
+    lost_focus_since = None
     while proc.poll() is None and time.time() < hard_deadline:
+        # Safety: with real clicks, stop the moment the test page is not in front.
+        if not dry_run(args):
+            if page.has_focus():
+                lost_focus_since = None
+            elif lost_focus_since is None:
+                lost_focus_since = time.time()
+            elif time.time() - lost_focus_since > 0.3:
+                proc.kill()
+                raise RuntimeError("the test page lost focus during a real-click run "
+                                   f"(window in front: '{foreground_title()}'): agent stopped "
+                                   "so it cannot click in another window")
         if move_after and not page.move:
             speech_t = speech_t or first_t(read_log(log_path), "speech_end")
             if speech_t and time.perf_counter() >= speech_t + move_after / 1000:
@@ -170,6 +284,10 @@ def run_once(page: Page, task: dict, agent: str, rep: int, args, cfg: dict) -> d
     return summarize(read_log(log_path), page, task, agent, run_id)
 
 
+def dry_run(args) -> bool:
+    return args.mock or os.getenv("DRY_RUN") == "1"
+
+
 def child_env(args) -> dict:
     env = dict(os.environ)
     if args.mock:
@@ -178,16 +296,25 @@ def child_env(args) -> dict:
 
 
 def summarize(events: list[dict], page: Page, task: dict, agent: str, run_id: str) -> dict:
-    t0 = first_t(events, "speech_end")
-    actions = [e for e in events if e["event"] == "command_executed" and e.get("kind") != "done"]
+    """Numbers for one run.
+
+    First action is measured from the LAST instruction (in change_mind that is the
+    corrected one: what the user really wants). Task time is measured from the first.
+    """
+    speech = [e["t"] for e in events if e["event"] == "speech_end"]
+    t_first, t_last = (speech[0], speech[-1]) if speech else (None, None)
+    after = lambda name: [e for e in events if e["event"] == name and t_last and e["t"] >= t_last]
+    actions = [e for e in after("command_executed") if e.get("kind") != "done"]
+    parsed = after("command_parsed")
     success_t = page.first(task["success"])
     stopped = [e for e in events if e["event"] == "agent_stopped"]
     drops = Counter(e.get("reason") for e in events if e["event"] == "command_dropped_stale")
-    ms = lambda t: None if t is None or t0 is None else round((t - t0) * 1000, 1)
+    since = lambda t, t0: None if t is None or t0 is None else round((t - t0) * 1000, 1)
     return {
         "run_id": run_id, "agent": agent, "task": task["id"],
-        "ttfa_ms": ms(actions[0]["t"]) if actions else None,
-        "e2e_ms": ms(success_t),
+        "ttfa_ms": since(actions[0]["t"], t_last) if actions else None,
+        "model_cmd_ms": since(parsed[0]["t"], t_last) if parsed else None,
+        "e2e_ms": since(success_t, t_first),
         "success": success_t is not None,
         "wrong_action": page.first(task.get("wrong")) is not None,
         "model_calls": sum(e["event"] == "model_request_sent" for e in events),
@@ -215,6 +342,7 @@ def stats(rows: list[dict]) -> dict:
         "n": len(rows),
         "success": sum(r["success"] for r in rows),
         "ttfa_p50": pct(ttfa, 50), "ttfa_p95": pct(ttfa, 95),
+        "model_p50": pct([r.get("model_cmd_ms") for r in rows], 50),
         "e2e_p50": pct(e2e, 50), "e2e_p95": pct(e2e, 95),
         "calls": float(np.mean([r["model_calls"] for r in rows])) if rows else 0.0,
         "stale": sum(r["stale_drops"] for r in rows),
@@ -222,52 +350,89 @@ def stats(rows: list[dict]) -> dict:
     }
 
 
-TABLE_HEAD = ("| Task | Agent | Success | First action p50 / p95 (ms) | End-to-end p50 / p95 (ms) "
-              "| Model calls / run | Stale drops | Wrong actions |\n"
-              "|---|---|---|---|---|---|---|---|\n")
+TABLE_HEAD = ("| Task | Agent | Success | First action p50 / p95 (ms) | Model's first command p50 (ms) "
+              "| Task time p50 / p95 (ms) | Model calls / run | Stale drops | Wrong actions |\n"
+              "|---|---|---|---|---|---|---|---|---|\n")
 
 
 def table_row(task: str, agent: str, s: dict) -> str:
     return (f"| {task} | {agent} | {s['success']}/{s['n']} | {fmt(s['ttfa_p50'])} / {fmt(s['ttfa_p95'])} "
-            f"| {fmt(s['e2e_p50'])} / {fmt(s['e2e_p95'])} | {s['calls']:.1f} | {s['stale']} | {s['wrong']} |\n")
+            f"| {fmt(s['model_p50'])} | {fmt(s['e2e_p50'])} / {fmt(s['e2e_p95'])} | {s['calls']:.1f} "
+            f"| {s['stale']} | {s['wrong']} |\n")
 
 
-def overall_md(rows: list[dict], meta: dict) -> str:
+def summary_md(rows: list[dict], meta: dict) -> str:
+    """The tables that go into both results.md and the README."""
     agents = [a for a in AGENTS if any(r["agent"] == a for r in rows)]
-    md = (f"Mode: **{meta['mode']}**, {meta['runs']} runs per task, {meta['n_tasks']} tasks, "
-          f"run on {meta['date']}.\n\n" + TABLE_HEAD)
+    md = (f"Mode: **{meta['mode']}**, N={meta['runs']} runs per task per agent, "
+          f"run on {meta['date']}. Both agents use the same model ({meta.get('model', '?')}).\n\n"
+          + TABLE_HEAD)
+    for task in meta["task_ids"]:
+        for agent in agents:
+            sub = [r for r in rows if r["task"] == task and r["agent"] == agent]
+            if sub:
+                md += table_row(task, agent, stats(sub))
     per_agent = {a: stats([r for r in rows if r["agent"] == a]) for a in agents}
     for a in agents:
         md += table_row("**all tasks**", a, per_agent[a])
+
     b, c = per_agent.get("baseline"), per_agent.get("concurrent")
     if b and c and b["ttfa_p50"] and c["ttfa_p50"]:
-        md += (f"\nTime to first action (p50): **{fmt(c['ttfa_p50'])} ms** concurrent vs "
+        md += (f"\nTime to first action (p50, all tasks): **{fmt(c['ttfa_p50'])} ms** concurrent vs "
                f"**{fmt(b['ttfa_p50'])} ms** baseline ({b['ttfa_p50'] / c['ttfa_p50']:.1f}x faster).\n")
+
+    slow = []
+    for task in meta["task_ids"]:
+        st = stats([r for r in rows if r["task"] == task and r["agent"] == "concurrent"])
+        if st["n"] and (st["ttfa_p95"] or 0) > 1000:
+            slow.append(f"`{task}` (first action p50 {fmt(st['ttfa_p50'])} ms, p95 {fmt(st['ttfa_p95'])} ms)")
+    if slow:
+        md += "\nConcurrent agent over 1 s to first action (p95): " + ", ".join(slow) + ".\n"
     if meta["dry_run"]:
         md += ("\n> DRY_RUN: no real clicks happened, so the page saw no success events and "
-               "end-to-end times are empty. Only the pipeline timing is meaningful.\n")
-    if meta["n_runs_small"]:
-        md += "\n> With only a few runs per task, p95 is close to the slowest run.\n"
+               "task times are empty. Only the pipeline timing is meaningful.\n")
+    md += voice_md()
+    return md
+
+
+def voice_md() -> str:
+    """Voice latency table, if bench/voice_bench.py has been run."""
+    path = os.path.join(BENCH, "voice_results.json")
+    if not os.path.exists(path):
+        return ""
+    with open(path, encoding="utf-8") as f:
+        voice = json.load(f)
+    md = ("\n**Voice** (real speech-to-text; " + voice["meta"]["note"] + ")\n\n"
+          "| Speculative start | Runs | speech_end → first action p50 / p95 (ms) "
+          "| End of audio → first action p50 / p95 (ms) | Model calls / run |\n|---|---|---|---|---|\n")
+    for mode in ("on", "off"):
+        sub = [r for r in voice["rows"] if r["speculative"] == mode]
+        if sub:
+            se = [r["speech_end_to_action_ms"] for r in sub]
+            au = [r["audio_end_to_action_ms"] for r in sub]
+            calls = np.mean([r["model_calls"] for r in sub])
+            md += (f"| {mode.upper()} | {len(sub)} | {fmt(pct(se, 50))} / {fmt(pct(se, 95))} "
+                   f"| {fmt(pct(au, 50))} / {fmt(pct(au, 95))} | {calls:.1f} |\n")
     return md
 
 
 def write_report(rows: list[dict], meta: dict) -> str:
-    md = "# Benchmark results\n\n" + overall_md(rows, meta) + "\n## Per task\n\n" + TABLE_HEAD
-    for task in meta["task_ids"]:
-        for agent in AGENTS:
-            sub = [r for r in rows if r["task"] == task and r["agent"] == agent]
-            if sub:
-                md += table_row(task, agent, stats(sub))
-    md += ("\n![latency](latency.png)\n\n"
-           "Columns: *First action* = instruction given → first UI action executed. "
-           "*End-to-end* = instruction given → the test page saw the task completed. "
-           "*Stale drops* = commands the concurrent agent refused to run because the "
-           "intent changed, they were too old, or the UI under the click moved. "
-           "*Wrong actions* = the page saw the action the task says to avoid.\n\n"
-           "Raw per-run numbers: `results.json`. Event logs: `logs/`.\n")
+    summary = summary_md(rows, meta)
+    md = ("# Benchmark results\n\n" + summary + "\n![latency](latency.png)\n\n"
+          "Columns:\n"
+          "- *First action*: the (final) instruction is given → first UI action executed. "
+          "In `change_mind` this is measured from the corrected instruction.\n"
+          "- *Model's first command*: the (final) instruction → the first command parsed "
+          "from the model. *First action* minus this is our own overhead (checks + execution).\n"
+          "- *Task time*: the first instruction → the test page saw the task completed.\n"
+          "- *Stale drops*: commands the concurrent agent refused to run (intent changed, too old, "
+          "or the UI under the click changed).\n"
+          "- *Wrong actions*: the page saw the action the task says to avoid.\n"
+          "- With N=5, p95 is close to the slowest run.\n\n"
+          "Raw per-run numbers: `results.json`. Event logs: `logs/`.\n")
     with open(os.path.join(BENCH, "results.md"), "w", encoding="utf-8") as f:
         f.write(md)
-    return overall_md(rows, meta)
+    return summary
 
 
 def plot(rows: list[dict], task_ids: list[str]) -> None:
@@ -279,7 +444,7 @@ def plot(rows: list[dict], task_ids: list[str]) -> None:
     text, muted, grid = "#191919", "#666666", "#e6e6e6"
     labels = task_ids + ["all tasks"]
     panels = [("ttfa_ms", "Time to first action, p50 (ms)"),
-              ("e2e_ms", "End-to-end task time, p50 (ms)")]
+              ("e2e_ms", "Task time (until the page saw success), p50 (ms)")]
 
     fig, axes = plt.subplots(1, 2, figsize=(13, 0.55 * len(labels) + 1.6), dpi=150, sharey=True)
     bar_h = 0.3
@@ -318,7 +483,7 @@ def plot(rows: list[dict], task_ids: list[str]) -> None:
     plt.close(fig)
 
 
-def update_readme(summary_md: str) -> None:
+def update_readme(summary: str) -> None:
     path = os.path.join(ROOT, "README.md")
     start, end = "<!-- RESULTS:START -->", "<!-- RESULTS:END -->"
     if not os.path.exists(path):
@@ -329,7 +494,7 @@ def update_readme(summary_md: str) -> None:
         return
     before, rest = readme.split(start, 1)
     after = rest.split(end, 1)[1]
-    body = (f"{start}\n{summary_md}\nFull table: [bench/results.md](bench/results.md)\n\n"
+    body = (f"{start}\n{summary}\nDetails: [bench/results.md](bench/results.md)\n\n"
             f"![latency](bench/latency.png)\n{end}")
     with open(path, "w", encoding="utf-8") as f:
         f.write(before + body + after)
@@ -338,9 +503,12 @@ def update_readme(summary_md: str) -> None:
 def report(rows: list[dict], meta: dict) -> None:
     summary = write_report(rows, meta)
     plot(rows, meta["task_ids"])
-    update_readme(summary)
     print("\n" + summary)
-    print("wrote bench/results.md, bench/latency.png, README.md Results")
+    if meta["dry_run"]:  # only real runs go into the README
+        print("wrote bench/results.md, bench/latency.png (README untouched: DRY_RUN/mock)")
+    else:
+        update_readme(summary)
+        print("wrote bench/results.md, bench/latency.png, README.md Results")
 
 
 # ---------------------------------------------------------------- main
@@ -381,7 +549,7 @@ def main() -> None:
     page = Page()
     server = start_server(page, int(cfg.get("port", 8765)))
     if not args.no_browser:
-        webbrowser.open(cfg["url"])
+        open_test_page(cfg["url"])
     print(f"Test page: {cfg['url']}")
     print("Put the browser in front (maximised) and don't touch the mouse. Esc stops an agent.")
     for i in range(args.countdown, 0, -1):
@@ -402,6 +570,8 @@ def main() -> None:
                         raise KeyboardInterrupt
     except KeyboardInterrupt:
         print("\nstopped early (Esc / Ctrl+C), reporting what ran")
+    except RuntimeError as exc:
+        print(f"\nSTOPPED: {exc}")
     finally:
         server.shutdown()
 
@@ -409,7 +579,8 @@ def main() -> None:
         return
     meta = {"mode": ("mock model" if args.mock else "real model") + (", DRY_RUN" if dry else ""),
             "runs": args.runs, "n_tasks": len(tasks), "task_ids": [t["id"] for t in tasks],
-            "date": time.strftime("%Y-%m-%d %H:%M"), "dry_run": dry, "n_runs_small": args.runs < 20}
+            "date": time.strftime("%Y-%m-%d %H:%M"), "dry_run": dry,
+            "model": "mock" if args.mock else os.getenv("LIVE_MODEL", "?")}
     with open(results_path, "w", encoding="utf-8") as f:
         json.dump({"meta": meta, "rows": rows}, f, indent=1)
     report(rows, meta)

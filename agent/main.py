@@ -34,8 +34,9 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--change-to", help="with --text: new instruction given halfway")
     p.add_argument("--change-after", type=float, default=0.4,
                    help="seconds after --text before --change-to is given")
-    p.add_argument("--warmup", type=float, default=1.0,
-                   help="with --text: seconds of watching the screen before the instruction")
+    p.add_argument("--warmup", type=float, default=3.0,
+                   help="with --text: seconds before the instruction (lets the model "
+                        "session connect, like a voice user who speaks after startup)")
     p.add_argument("--run", help="log name: bench/logs/<run>.jsonl")
     p.add_argument("--exit-on-done", action="store_true", help="stop after a 'done' command")
     p.add_argument("--timeout", type=float, default=None, help="stop after this many seconds")
@@ -44,23 +45,34 @@ def parse_args(argv=None) -> argparse.Namespace:
 
 async def typed_listen(state: SharedState, text: str, change_to: str | None,
                        change_after: float, warmup: float) -> None:
-    """Stand-in for listen.run: gives a typed instruction as if it was spoken."""
-    await asyncio.sleep(warmup)  # the agent is already watching when the user speaks
-    state.metrics.log("speech_end", text=text, version=1)
+    """Stand-in for listen.run: gives a typed instruction as if it was spoken.
+
+    Does exactly what listen.py does for a final transcript: put a new Intent
+    (higher version) and log speech_end. Cancelling the old work is infer's job.
+    """
+    await asyncio.sleep(warmup)  # the agent is already running when the user speaks
+    state.metrics.log("speech_end", source="text", text=text, intent_version=1)
     state.intent.put(Intent(text=text, version=1, final=True, ts=now()))
+    state.state_changed.set()
     if change_to:
         await asyncio.sleep(change_after)
-        state.cancel_all("intent changed")  # stop work for the old instruction
-        state.metrics.log("intent_changed", text=change_to, version=2)
-        state.metrics.log("speech_end", text=change_to, version=2)
+        state.metrics.log("speech_end", source="text", text=change_to, intent_version=2)
         state.intent.put(Intent(text=change_to, version=2, final=True, ts=now()))
+        state.state_changed.set()
     await asyncio.Future()  # stay alive like a real listen loop
 
 
-def make_client(mock: bool):
-    """The model client to hand to infer (None = let infer pick its own)."""
+def make_client(mock: bool, metrics: Metrics | None = None):
+    """The model client to hand to infer.
+
+    Built here, BEFORE the loops start: importing google-genai takes ~3 s, and doing
+    it inside infer.run would freeze every loop (and delay the session pre-connect).
+    """
     if not mock:
-        return None
+        if not brain_ready("model"):
+            return None
+        from agent.brain.model import ModelClient
+        return ModelClient(metrics=metrics)
     if importlib.util.find_spec("agent.brain.mock_model"):
         from agent.brain.mock_model import MockModelClient
         return MockModelClient()
@@ -76,7 +88,7 @@ def build_loops(state: SharedState, args: argparse.Namespace) -> list:
     """The 4 concurrent loops."""
     if args.mock:
         os.environ["MOCK_MODEL"] = "1"  # tells agent/brain to use MockModelClient
-    client = make_client(args.mock)
+    client = make_client(args.mock, state.metrics)
 
     if args.text:
         listen_loop = typed_listen(state, args.text, args.change_to, args.change_after,

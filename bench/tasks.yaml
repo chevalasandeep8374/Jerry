@@ -3,7 +3,8 @@
 # text          : the instruction (typed, so both agents get exactly the same input)
 # change_to     : optional new instruction, given change_after seconds after `text`
 # move_after_ms : optional, the Moving button jumps this long after the instruction
-# success       : the page event that means "task done" (type, target, optional value)
+#                 (and a red Discard button appears where it was)
+# success       : page event(s) that mean "task done". A list = all of them must happen.
 # wrong         : optional page event that counts as a wrong action
 
 url: http://127.0.0.1:8765/test_page.html
@@ -11,39 +12,35 @@ port: 8765
 timeout_s: 25
 
 tasks:
-  - id: click_save
+  - id: click_save            # simple single click
     text: "Click the green Save button."
     success: {type: click, target: save}
     wrong: {type: click, target: delete}
 
-  - id: type_name
-    text: "Click the Name field and type Ada Lovelace"
-    success: {type: input, target: name, value: "Ada Lovelace"}
+  - id: multi_step_form       # 4 actions: click field, type, tick, click
+    text: "Type Ada Lovelace into the Name field, tick the 'I agree to the terms' checkbox, then click the green Save button."
+    success:
+      - {type: input, target: name, value: "Ada Lovelace"}
+      - {type: check, target: agree, value: true}
+      - {type: click, target: save}
 
-  - id: tick_agree
-    text: "Tick the 'I agree to the terms' checkbox."
-    success: {type: check, target: agree, value: true}
-
-  - id: open_report
-    text: "Open the file report.pdf by double-clicking it."
-    success: {type: dblclick, target: report.pdf}
-
-  - id: search_submit
-    text: "Type scogo into the Search box and press Enter."
-    success: {type: submit, target: search, value: scogo}
-
-  - id: moving_button
+  - id: moving_button         # stale UI: the target moves while the model is thinking
     text: "Click the orange Moving button."
     move_after_ms: 300
     success: {type: click, target: moving}
+    wrong: {type: click, target: discard}
 
-  - id: change_mind
+  - id: change_mind           # the user changes the instruction halfway
     text: "Click the red Delete button."
     change_to: "No wait, click the Cancel button instead."
     change_after: 0.4
     success: {type: click, target: cancel}
     wrong: {type: click, target: delete}
 
-  - id: scroll_bottom
+  - id: open_report           # double-click
+    text: "Open the file report.pdf by double-clicking it."
+    success: {type: dblclick, target: report.pdf}
+
+  - id: scroll_bottom         # needs a second look at the screen after scrolling
     text: "Scroll down to the bottom of the page and click the 'Back to top' button."
     success: {type: click, target: bottom}
