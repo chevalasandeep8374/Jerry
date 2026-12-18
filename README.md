@@ -5,6 +5,32 @@ your sentence to the first action**. To check the target, the repo includes a
 traditional sequential agent that uses **the same model**, and a benchmark that
 compares the two on the same tasks with real clicks.
 
+## Requirements checklist
+
+Every requirement and suggestion from the challenge post. **TBD** = filled in
+from the final benchmark run (after the latest `agent/brain` changes).
+
+| Requirement / suggestion | How we solve it | Where | Measured evidence |
+|---|---|---|---|
+| Sees the screen | Local `mss` capture of the primary monitor at up to 30 FPS (≈26 measured), downscaled JPEG to the model; or the browser shares it over WebRTC (`--remote`) | [observe.py](agent/core/observe.py), [agent/remote/](agent/remote/) | Local capture sees a change in 48 / 82 ms (p50 / p95). Captures per run: **TBD** |
+| Listens to voice | Streaming speech-to-text (`gemini-transcribe-live-1`) with voice activity detection; partial and final transcripts become versioned `Intent`s | [listen.py](agent/brain/listen.py) | Voice benchmark success: **TBD** / 10 |
+| Under 1 s from end of speech to first action | 4 concurrent loops, session already open, frame prefilled, commands executed while the model streams | [main.py](agent/main.py), [infer.py](agent/brain/infer.py), [execute.py](agent/core/execute.py) | Headline, end of audio → first action p50 / p95: **TBD**. Typed instruction → first action p50 / p95: **TBD** |
+| Benchmark against a traditional agent | Sequential baseline (screenshot → whole answer → execute → repeat). 7 tasks × N=5, real clicks; the test page reports success | [sequential_agent.py](baseline/sequential_agent.py), [run_bench.py](bench/run_bench.py) | First action p50, concurrent vs baseline: **TBD**. Success: **TBD** / 35 vs **TBD** / 35 |
+| Same underlying model | Both agents call the same `ModelClient.stream()`: same `LIVE_MODEL`, `thinking_budget=0`, low media resolution, temperature 0, prompt and tools. Only the architecture differs | [sequential_agent.py](baseline/sequential_agent.py), [model.py](agent/brain/model.py) | Model name logged in every `model_request_sent`, both agents |
+| Screen at 30 FPS, model ~2 decisions/s (back pressure) | A 64×36 thumbnail is compared with the last frame *sent*; unchanged captures are dropped before encoding; size-1 `LatestSlot` (newest frame only, no queue) | [observe.py](agent/core/observe.py), [contracts.py](agent/contracts.py) | Frames sent / captured per run: **TBD** |
+| UI changes while the model thinks / during a click | Just before each click: compare the ~60×60 px around the target with the frame the model saw. If it changed: **local re-target** (OpenCV, confident and unique match only), otherwise drop and replan | [execute.py](agent/core/execute.py) | `moving_button` / `moving_lookalike` success and wrong clicks: **TBD**. Re-target on vs off: **TBD**. Offline test: 5/5 cases ([test_retarget.py](bench/test_retarget.py)) |
+| Instruction changes mid-sentence | Intent versions: infer cancels the old stream (`cancel_all`), and the executor drops commands for an older version | [infer.py](agent/brain/infer.py), [execute.py](agent/core/execute.py) | `change_mind` success and wrong clicks (Delete): **TBD** |
+| Stay aware without burning credits | No change, no call; under 2% change, no call; cooldown; at most 6 calls per intent; partial transcripts debounced; small JPEGs | [observe.py](agent/core/observe.py), [infer.py](agent/brain/infer.py) | Model calls and tokens per task, both agents: **TBD** |
+| WebRTC for streaming screen and audio | Optional `--remote` mode: `getDisplayMedia` plus the mic → aiortc, into the same pipeline. Local capture is the default on the same machine (faster, pixel-exact) | [agent/remote/](agent/remote/), [webrtc_latency.py](bench/webrtc_latency.py) | Measured cost of WebRTC: +80 / +252 ms on the screen, +79 / +89 ms on the voice (p50 / p95) |
+| Persistent connections | One Live WebSocket opened at startup and reused, plus a warm standby for interrupts; the speech-to-text session also stays open | [model.py](agent/brain/model.py), [listen.py](agent/brain/listen.py) | Connecting costs 511 ms, paid once at startup. Swap on interrupt: **TBD** |
+| Prompt caching | Short fixed system prompt and tools at the start of a session that stays open; explicit caching is in progress in the brain | [model.py](agent/brain/model.py) | Cached tokens per run: **TBD** |
+| Fast model, minimal reasoning | `gemini-3.1-flash-live-preview`, `thinking_budget=0`, low media resolution, temperature 0 | [model.py](agent/brain/model.py) | Model time, request sent → first tool call, p50 / p95: **TBD** |
+| Drop stale frames | Size-1 slot: `put()` overwrites. The WebRTC receiver skips straight to the newest decoded frame. Old commands are dropped (older intent, older than 1.5 s, UI changed) | [contracts.py](agent/contracts.py), [server.py](agent/remote/server.py), [execute.py](agent/core/execute.py) | Stale drops per task: **TBD** |
+| Execute as soon as streamed | Each tool call becomes a `Command` at once, and the executor runs it while the model is still answering (the baseline waits for the whole turn) | [model.py](agent/brain/model.py), [infer.py](agent/brain/infer.py), [execute.py](agent/core/execute.py) | Command parsed → executed: **TBD** (concurrent) vs **TBD** (baseline) |
+| GitHub repository | **TBD**: no remote is set up yet | — | — |
+| Demo | **TBD**: video of the live agent on the test page | — | — |
+| Findings | [Reading the results honestly](#reading-the-results-honestly): what is still over 1 s and why (model time vs our pipeline) | this README, [results.md](bench/results.md) | Updated after the final run |
+
 ## Architecture: 4 loops running at the same time
 
 A traditional agent works in turns: screenshot → model → actions → screenshot → …
