@@ -36,7 +36,7 @@ Instead of waiting for the model's full response turn (`turn_complete`) to finis
 To avoid burning API calls on noisy intermediate updates or idle screens:
 - **Empty / missing gate:** Skips inference when there is no frame or the intent text is empty.
 - **Done gate & stale-UI replan:** Once `done()` is emitted for an `intent.version`, unchanged intents do not re-trigger the model — *unless* `state.generation != last_call_generation` (e.g., `execute.py` dropped a stale click via `state.cancel_all()`), in which case `infer.py` bypasses both the `done()` gate and `MIN_FRAME_CHANGE` so it retries on the fresh screen even for small moves (~1.04%).
-- **Tiny-change filter + cooldown:** When the intent is unchanged, frames with `changed_ratio < MIN_FRAME_CHANGE` (`0.02`, 2%) or identical `frame.id` are skipped, and consecutive same-intent calls respect a short cooldown (`0.25 s`) and step cap (`MAX_STEPS_PER_INTENT=6`).
+- **Tiny-change filter + cooldown:** When the intent is unchanged, frames with `changed_ratio < MIN_FRAME_CHANGE` (`0.02`, 2%) or identical `frame.id` are skipped, and consecutive same-intent calls respect a short cooldown (`0.25 s`) and step cap (`MAX_STEPS_PER_INTENT=8`).
 - **Partial-transcript debounce (`INFER_DEBOUNCE_MS=200`):** Speculative partials must stay unchanged for `~200 ms` since arrival before firing (and bursts abort cleanly back to prefill if a newer partial looks incomplete); `final=True` intents fire with `0 ms` debounce.
 - **Call counting:** Every model invocation logs `infer_call` with `call_count`, and shutdown logs `infer_summary` with `total_model_calls`.
 
@@ -50,3 +50,8 @@ Waiting until `speech_end` to call the model wastes round-trip time when server 
   - Before (`b52a759`, `150 ms` debounce, server VAD): **`3.00`** calls/cmd, `audio_end → act` p50 `1,380 ms`.
   - After Item #1 (`150 ms` debounce, local VAD): **`2.00`** calls/cmd (`"Click the green"` speculatively triggered then cancelled), `audio_end → act` p50 `747 ms`.
   - After Item #2 (`200 ms` stability + modifier filter): **`1.00`** calls/cmd (target `<= 1.3`), `audio_end (local_vad) → act` p50 **`894 ms`** / p95 `1,125 ms` (`speech_end → act` p50 `637 ms`), `5/5` hit.
+
+## 7. Post-Scroll Plan Cancellation & Replan (`infer.py`)
+Gemini Live frequently appends a guessed `click` or `done()` immediately after emitting `scroll()` in the same turn, before seeing what appeared on screen.
+- When `scroll` arrives in `infer.py`, **in code** it dispatches only through that `scroll`, cancels/drops all remaining commands emitted in that turn (including `done()`), marks `invalidate_standby_before(frame_id)` so the pre-scroll screenshot isn't prefetched onto standby, waits for `state.actions` to empty and settle, calls `observe.request_frame()` (so even `0.49%` reveals at page bottom aren't dropped by `observe.CHANGE_THRESHOLD`), and replans immediately on the updated frame with a short post-scroll `context_note` telling the model a scroll already ran.
+- **Measured `scroll_bottom` Effect (Item #4, N=5 live):** Before (`b52a759`): **`0/5`** (`outside_work_area` blocked click + premature `done()`). After: **`5/5`** pass (`0` blocked clicks, 3 calls/run, first action p50 `652 ms`, e2e p50 `2,411 ms`).

@@ -236,6 +236,7 @@ class ModelClient:
         self._prefilled_frame_id: Optional[int] = None
         self._standby_prefilled_frame_id: Optional[int] = None
         self._primary_frame_id: Optional[int] = None
+        self._stale_standby_frame_id: int = 0
         self._swap_count: int = 0
         self._frame_getter: Optional[Callable[[], Optional[Frame]]] = None
 
@@ -312,6 +313,11 @@ class ModelClient:
         """Register a callback returning the latest screen Frame for standby prefill."""
         self._frame_getter = getter
 
+    def invalidate_standby_before(self, frame_id: int) -> None:
+        """Avoid prefilling <= frame_id onto standby when a scroll is about to change it."""
+        if frame_id > self._stale_standby_frame_id:
+            self._stale_standby_frame_id = frame_id
+
     def _retire_primary_in_bg(self) -> None:
         cm = self._session_cm
         self._session_cm = None
@@ -365,9 +371,13 @@ class ModelClient:
                 # already newer than the frame primary is currently streaming on.
                 if self._frame_getter is not None:
                     latest = self._frame_getter()
-                    if latest is not None and (
-                        self._swap_count > 0
-                        or (self._session_lock.locked() and latest.id != self._primary_frame_id)
+                    if (
+                        latest is not None
+                        and latest.id > self._stale_standby_frame_id
+                        and (
+                            self._swap_count > 0
+                            or (self._session_lock.locked() and latest.id != self._primary_frame_id)
+                        )
                     ):
                         ok = await self._send_frame_prefill(session, latest, standby=True)
                         if ok:
@@ -387,6 +397,7 @@ class ModelClient:
 
     async def _swap_to_standby_or_open(self, target_frame_id: Optional[int] = None) -> None:
         """Replace primary session with the warm standby (0 ms) or open a fresh one."""
+        had_session = self._session is not None
         self._retire_primary_in_bg()
 
         # If standby is already open, promote it immediately; if mid-handshake, finish awaiting it.
@@ -412,7 +423,8 @@ class ModelClient:
                     self._standby_prefilled_frame_id = None
                     self._should_reconnect = False
                     self._prefilled_frame_id = promoted_prefill_id
-                    self._swap_count += 1
+                    if had_session:
+                        self._swap_count += 1
                     self._log(
                         "live_swapped_standby",
                         model=self.live_model,
@@ -426,7 +438,8 @@ class ModelClient:
         self._session = session
         self._should_reconnect = False
         self._prefilled_frame_id = None
-        self._swap_count += 1
+        if had_session:
+            self._swap_count += 1
         self._log("live_connected", model=self.live_model, modalities=self._live_modalities)
         self._ensure_standby_warming()
 
@@ -524,10 +537,17 @@ class ModelClient:
         self,
         frame: Frame,
         intent: Union[Intent, str],
+        *,
+        context_note: Optional[str] = None,
     ) -> AsyncIterator[Command]:
         """Send frame + intent over the persistent Live session and yield Commands live."""
         intent_text = intent.text if isinstance(intent, Intent) else str(intent)
         intent_version = intent.version if isinstance(intent, Intent) else 0
+        prompt_text = (
+            f"Instruction: {intent_text}\nContext: {context_note}"
+            if context_note
+            else f"Instruction: {intent_text}"
+        )
 
         async with self._session_lock:
             for attempt in range(2):
@@ -557,11 +577,11 @@ class ModelClient:
                         prefilled=using_prefilled,
                     )
                     parts = (
-                        [types.Part.from_text(text=f"Instruction: {intent_text}")]
+                        [types.Part.from_text(text=prompt_text)]
                         if using_prefilled
                         else [
                             types.Part.from_bytes(data=frame.jpeg, mime_type="image/jpeg"),
-                            types.Part.from_text(text=f"Instruction: {intent_text}"),
+                            types.Part.from_text(text=prompt_text),
                         ]
                     )
                     await session.send_client_content(
