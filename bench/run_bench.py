@@ -226,25 +226,29 @@ def first_t(events: list[dict], name: str) -> float | None:
     return next((e["t"] for e in events if e["event"] == name), None)
 
 
+def prepare_page(page: Page, run_id: str, dry: bool, url: str) -> None:
+    """Reset the test page for a new run and make sure it is the focused window."""
+    page.start_run(run_id)
+    deadline = time.time() + 5
+    while page.first({"type": "ready"}) is None and time.time() < deadline:
+        time.sleep(0.02)
+    if page.first({"type": "ready"}) is None:
+        print(f"  ! page did not answer: is {url} open in the browser?")
+    if not ensure_page_in_front(page):
+        if not dry:
+            raise RuntimeError("the test page is not the focused window: refusing to click "
+                               "for real (it could hit another app). Put it in front and retry.")
+        print("  ! test page is not focused (DRY_RUN, so continuing)")
+    time.sleep(0.3)  # let the reset page render
+
+
 def run_once(page: Page, task: dict, agent: str, rep: int, args, cfg: dict) -> dict:
     run_id = f"{args.tag}_{agent}_{task['id']}_{rep}"
     log_path = os.path.join(LOGS, f"{run_id}.jsonl")
     if os.path.exists(log_path):
         os.remove(log_path)
 
-    page.start_run(run_id)
-    deadline = time.time() + 5
-    while page.first({"type": "ready"}) is None and time.time() < deadline:
-        time.sleep(0.02)
-    if page.first({"type": "ready"}) is None:
-        print(f"  ! page did not answer: is {cfg['url']} open in the browser?")
-    if not ensure_page_in_front(page):
-        if not dry_run(args):
-            raise RuntimeError("the test page is not the focused window: refusing to click "
-                               "for real (it could hit another app). Put it in front and retry.")
-        print("  ! test page is not focused (DRY_RUN, so continuing)")
-    time.sleep(0.3)  # let the reset page render
-
+    prepare_page(page, run_id, dry_run(args), cfg["url"])
     timeout = float(cfg.get("timeout_s", 25))
     cmd = [sys.executable, "-m", AGENTS[agent], "--text", task["text"],
            "--run", run_id, "--timeout", str(timeout)]
@@ -254,16 +258,23 @@ def run_once(page: Page, task: dict, agent: str, rep: int, args, cfg: dict) -> d
         cmd.append("--exit-on-done")
     if args.mock:
         cmd.append("--mock")
-    proc = subprocess.Popen(cmd, cwd=ROOT, env=child_env(args))
+    run_agent_process(page, cmd, child_env(args), dry_run(args), log_path, timeout,
+                      task.get("move_after_ms"))
+    return summarize(read_log(log_path), page, task, agent, run_id)
+
+
+def run_agent_process(page: Page, cmd: list, env: dict, dry: bool, log_path: str,
+                      timeout: float, move_after: float | None = None) -> None:
+    """Run one agent process until it exits, with the real-click focus guard."""
+    proc = subprocess.Popen(cmd, cwd=ROOT, env=env)
 
     # Wait for the agent to finish. Meanwhile, move the button on time if the task says so.
     speech_t = None
-    move_after = task.get("move_after_ms")
     hard_deadline = time.time() + timeout + 15  # + process start-up
     lost_focus_since = None
     while proc.poll() is None and time.time() < hard_deadline:
         # Safety: with real clicks, stop the moment the test page is not in front.
-        if not dry_run(args):
+        if not dry:
             if page.has_focus():
                 lost_focus_since = None
             elif lost_focus_since is None:
@@ -281,7 +292,6 @@ def run_once(page: Page, task: dict, agent: str, rep: int, args, cfg: dict) -> d
     if proc.poll() is None:
         proc.kill()
     time.sleep(0.2)  # last page events
-    return summarize(read_log(log_path), page, task, agent, run_id)
 
 
 def dry_run(args) -> bool:
@@ -504,7 +514,7 @@ def report(rows: list[dict], meta: dict) -> None:
     summary = write_report(rows, meta)
     plot(rows, meta["task_ids"])
     print("\n" + summary)
-    if meta["dry_run"]:  # only real runs go into the README
+    if meta["dry_run"] or meta.get("no_readme"):  # only real, final runs go into the README
         print("wrote bench/results.md, bench/latency.png (README untouched: DRY_RUN/mock)")
     else:
         update_readme(summary)
@@ -523,6 +533,7 @@ def main() -> None:
     p.add_argument("--no-browser", action="store_true", help="don't open the test page")
     p.add_argument("--countdown", type=int, default=5, help="seconds to bring the browser to front")
     p.add_argument("--report-only", action="store_true", help="rebuild the report from results.json")
+    p.add_argument("--no-readme", action="store_true", help="don't write the README Results section")
     args = p.parse_args()
 
     from dotenv import load_dotenv
@@ -565,7 +576,7 @@ def main() -> None:
                     rows.append(row)
                     print(f"{task['id']:>14} {agent:>10} #{rep}: first action {fmt(row['ttfa_ms'])} ms, "
                           f"end-to-end {fmt(row['e2e_ms'])} ms, calls {row['model_calls']}, "
-                          f"stale {row['stale_drops']}, {'OK' if row['success'] else 'FAIL'}")
+                          f"stale {row['stale_drops']}, {'OK' if row['success'] else 'FAIL'}", flush=True)
                     if row["stop_reason"] == "esc":
                         raise KeyboardInterrupt
     except KeyboardInterrupt:
@@ -580,7 +591,8 @@ def main() -> None:
     meta = {"mode": ("mock model" if args.mock else "real model") + (", DRY_RUN" if dry else ""),
             "runs": args.runs, "n_tasks": len(tasks), "task_ids": [t["id"] for t in tasks],
             "date": time.strftime("%Y-%m-%d %H:%M"), "dry_run": dry,
-            "model": "mock" if args.mock else os.getenv("LIVE_MODEL", "?")}
+            "model": "mock" if args.mock else os.getenv("LIVE_MODEL", "?"),
+            "no_readme": args.no_readme}
     with open(results_path, "w", encoding="utf-8") as f:
         json.dump({"meta": meta, "rows": rows}, f, indent=1)
     report(rows, meta)

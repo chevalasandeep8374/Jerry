@@ -6,10 +6,12 @@
         execute all returned commands
     until the model says "done"
 
-SAME MODEL as the concurrent agent (LIVE_MODEL, same prompt, same tools).
-By default it uses ModelClient.decide_once(): one ordinary request/response
-call. With --collect-stream it uses the same streaming call as the agent,
-but collects the WHOLE streamed turn before executing anything.
+SAME MODEL as the concurrent agent: it calls the same ModelClient.stream()
+(LIVE_MODEL over the Live API, same prompt, same tools, same pre-connected
+session), but collects the WHOLE streamed turn before executing anything.
+(--decide-once uses a plain request/response call instead. The API accepts
+the Live model name there, but bills it as gemini-3.1-flash-lite, so it is
+probably not the same model: not used for the benchmark.)
 What differs from the concurrent agent is only the architecture: no acting
 on the first command, no change detection, no stale checks, no interrupts,
 nothing runs in parallel.
@@ -50,8 +52,8 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--settle", type=float, default=0.1,
                    help="seconds to wait after acting before the next screenshot")
     p.add_argument("--timeout", type=float, default=None)
-    p.add_argument("--collect-stream", action="store_true",
-                   help="use the streaming call, but wait for the whole turn")
+    p.add_argument("--decide-once", action="store_true",
+                   help="plain request/response call instead of the Live stream")
     return p.parse_args(argv)
 
 
@@ -73,7 +75,9 @@ async def ask_model(client, frame, instruction: dict, metrics: Metrics,
     """Send screenshot + instruction and wait for the COMPLETE answer."""
     version = instruction["version"]
     text = instruction["text"]
-    if history:  # like any agent loop: tell the model what it already did
+    if history and not collect_stream:
+        # decide_once is stateless: tell the model what it already did.
+        # (The Live session remembers earlier turns by itself, as for the agent.)
         text += ("\nActions already done: " + "; ".join(history) +
                  ".\nIf the task is now complete on this screen, just call done().")
     metrics.log("model_request_sent", frame_id=frame.id, intent_version=version)
@@ -120,8 +124,8 @@ async def agent_loop(args, metrics: Metrics, client, instruction: dict) -> str:
                     bytes=len(frame.jpeg), capture_ms=round((now() - frame.ts) * 1000, 1))
 
         # 2. Ask the model and wait for the WHOLE answer.
-        commands = await ask_model(client, frame, instruction, metrics, args.collect_stream,
-                                   history)
+        commands = await ask_model(client, frame, instruction, metrics,
+                                   not args.decide_once, history)
 
         # 3. Execute everything it said, in order.
         for cmd in commands:
@@ -149,11 +153,11 @@ async def main(args: argparse.Namespace) -> None:
     metrics = Metrics(args.run)
     client = make_client(args.mock)
     metrics.log("agent_started", mode="baseline", mock=args.mock,
-                call="stream_collected" if args.collect_stream else "decide_once",
+                call="decide_once" if args.decide_once else "stream_collected",
                 dry_run=execute.dry_run(), text=args.text)
     print(f"logging to {metrics.path}  (Esc = stop)", file=sys.stderr)
     observe.screen_size()  # open the grab handle before the clock starts
-    await warm_up(client, args.collect_stream)
+    await warm_up(client, collect_stream=not args.decide_once)
     esc_pressed = start_kill_switch(asyncio.get_running_loop())
 
     instruction = {"text": args.text, "version": 1}
