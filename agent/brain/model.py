@@ -543,11 +543,12 @@ class ModelClient:
         """Send frame + intent over the persistent Live session and yield Commands live."""
         intent_text = intent.text if isinstance(intent, Intent) else str(intent)
         intent_version = intent.version if isinstance(intent, Intent) else 0
-        prompt_text = (
-            f"Instruction: {intent_text}\nContext: {context_note}"
-            if context_note
-            else f"Instruction: {intent_text}"
-        )
+        if context_note and context_note.startswith("Is the task complete?"):
+            prompt_text = f"Requested task: {intent_text}\n{context_note}"
+        elif context_note:
+            prompt_text = f"Instruction: {intent_text}\nContext: {context_note}"
+        else:
+            prompt_text = f"Instruction: {intent_text}"
 
         async with self._session_lock:
             for attempt in range(2):

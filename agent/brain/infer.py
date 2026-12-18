@@ -27,6 +27,14 @@ MAX_STEPS_PER_INTENT = int(os.getenv("MAX_STEPS_PER_INTENT", "8"))
 SAME_INTENT_COOLDOWN_S = float(os.getenv("SAME_INTENT_COOLDOWN_S", "0.25"))
 SPECULATIVE_START = os.getenv("SPECULATIVE_START", "1") == "1"
 FRAME_PREFILL = os.getenv("FRAME_PREFILL", "1") == "1"
+VERIFY_DONE = os.getenv("VERIFY_DONE", "1") == "1"
+_VERIFY_DONE_PROMPT = (
+    "Is the task complete? If not, continue. "
+    "Inspect the screenshot carefully: if all requested parts are already visible on screen, "
+    "call ONLY done(). Otherwise perform ONLY the remaining steps (if a click missed a target "
+    "like a checkbox, adjust aim directly onto the square box/control center; do NOT re-type "
+    "text already filled in a field) and then call done()."
+)
 
 # Words that usually signal the user hasn't finished saying the target yet.
 _INCOMPLETE_ENDINGS = {
@@ -98,6 +106,8 @@ class _ActiveRun:
     buffer: list[Command] = field(default_factory=list)
     saw_done: bool = False
     saw_scroll: bool = False
+    hold_done: bool = False
+    pending_done_cmd: Optional[Command] = None
     scroll_queued_ts: float = 0.0
     pre_scroll_frame_id: int = 0
     context_note: Optional[str] = None
@@ -173,6 +183,9 @@ async def _stream_worker(
 
         if cmd.kind == "done":
             run_ctx.saw_done = True
+            if run_ctx.hold_done:
+                run_ctx.pending_done_cmd = cmd
+                continue
         await state.actions.put(cmd)
 
 
@@ -188,13 +201,18 @@ def _flush_confirmed_buffer(state: SharedState, run_ctx: _ActiveRun, final_inten
     for cmd in run_ctx.buffer:
         cmd.intent_version = final_intent.version
         cmd.created_ts = refresh_ts
-        state.actions.put_nowait(cmd)
         if cmd.kind == "scroll":
+            state.actions.put_nowait(cmd)
             run_ctx.saw_scroll = True
             run_ctx.saw_done = False
+            run_ctx.pending_done_cmd = None
             run_ctx.pre_scroll_frame_id = cur.id if cur is not None else run_ctx.frame.id
             run_ctx.scroll_queued_ts = refresh_ts
             break
+        if cmd.kind == "done" and run_ctx.hold_done:
+            run_ctx.pending_done_cmd = cmd
+            continue
+        state.actions.put_nowait(cmd)
     run_ctx.buffer.clear()
 
 
@@ -224,6 +242,7 @@ async def run(
     speculative_start: Optional[bool] = None,
     debounce_ms: Optional[float] = None,
     frame_prefill: Optional[bool] = None,
+    verify_done: Optional[bool] = None,
 ) -> None:
     """Entry point required by CONTRACT.md: low-latency infer loop."""
     if client is None:
@@ -233,6 +252,7 @@ async def run(
 
     use_speculative = SPECULATIVE_START if speculative_start is None else speculative_start
     use_prefill = FRAME_PREFILL if frame_prefill is None else frame_prefill
+    use_verify_done = VERIFY_DONE if verify_done is None else verify_done
     debounce_s = (DEFAULT_DEBOUNCE_MS if debounce_ms is None else debounce_ms) / 1000.0
 
     # Pre-warm persistent Gemini Live session in background and prefill the initial frame.
@@ -270,6 +290,13 @@ async def run(
     scrolled_intent_version: Optional[int] = None
     scroll_frame_requested: bool = False
     replan_after_scroll: bool = False
+    pending_verify_cmd: Optional[Command] = None
+    verify_intent_version: int = 0
+    verify_empty_since: float = 0.0
+    verify_frame_req_id: Optional[int] = None
+    verify_frame_req_ts: float = 0.0
+    verified_done_version: Optional[int] = None
+    verify_replan: bool = False
 
     def active_is_running() -> bool:
         return active is not None and active.task is not None and not active.task.done()
@@ -288,6 +315,10 @@ async def run(
     def finish_active_run(run_ctx: _ActiveRun) -> None:
         nonlocal done_intent_version, waiting_scroll_after_frame_id
         nonlocal scroll_queued_ts, scroll_intent_version, scrolled_intent_version, scroll_frame_requested
+        nonlocal pending_verify_cmd, verify_intent_version, verify_empty_since
+        nonlocal verify_frame_req_id, verify_frame_req_ts
+        if run_ctx.generation != state.generation:
+            return
         if run_ctx.saw_scroll:
             waiting_scroll_after_frame_id = run_ctx.pre_scroll_frame_id or run_ctx.frame.id
             scroll_queued_ts = run_ctx.scroll_queued_ts or now()
@@ -304,8 +335,16 @@ async def run(
                 after_frame_id=waiting_scroll_after_frame_id,
             )
             return
+        run_ver = run_ctx.confirmed_version or run_ctx.intent.version
+        if run_ctx.pending_done_cmd is not None and verified_done_version != run_ver:
+            pending_verify_cmd = run_ctx.pending_done_cmd
+            verify_intent_version = run_ver
+            verify_empty_since = now() if state.actions.empty() else 0.0
+            verify_frame_req_id = None
+            verify_frame_req_ts = 0.0
+            return
         if run_ctx.saw_done and not run_ctx.speculative:
-            done_intent_version = run_ctx.confirmed_version or run_ctx.intent.version
+            done_intent_version = run_ver
 
     def harvest_finished_active() -> None:
         nonlocal active
@@ -334,6 +373,14 @@ async def run(
                     wait_timeout = max(0.01, 0.09 - (now() - scroll_queued_ts))
                 else:
                     wait_timeout = max(0.02, 0.90 - (now() - scroll_queued_ts))
+            elif pending_verify_cmd is not None:
+                if not state.actions.empty():
+                    wait_timeout = 0.03
+                elif verify_frame_req_id is None:
+                    base_empty = verify_empty_since or now()
+                    wait_timeout = max(0.01, 0.12 - (now() - base_empty))
+                else:
+                    wait_timeout = max(0.02, 0.35 - (now() - verify_frame_req_ts))
 
             try:
                 await asyncio.wait(
@@ -374,7 +421,7 @@ async def run(
                     spec_confirmed_version = intent.version
                     last_intent_version = intent.version
                     last_intent_text = intent.text
-                    if was_done and not active.saw_scroll:
+                    if was_done and not active.saw_scroll and active.pending_done_cmd is None:
                         done_intent_version = intent.version
                     if active.task is not None and active.task.done():
                         finish_active_run(active)
@@ -386,6 +433,7 @@ async def run(
                     # keep running if exact same normalized text (e.g. duplicate interim).
                     if not _same_intent(active.intent.text, intent.text):
                         waiting_scroll_after_frame_id = None
+                        pending_verify_cmd = None
                         await _cancel_active_run(state, active, intent)
                         active = None
                         spec_confirmed_version = None
@@ -421,6 +469,7 @@ async def run(
             # 2. Cost control gates.
             if intent is None or not intent.text.strip():
                 waiting_scroll_after_frame_id = None
+                pending_verify_cmd = None
                 if use_prefill and frame is not None and hasattr(client, "prefill_frame"):
                     await client.prefill_frame(frame)
                 continue
@@ -450,6 +499,30 @@ async def run(
                         replan_after_scroll = True
                     elif frame.id == last_frame_id:
                         continue
+
+            # Wait for queued actions to finish and grab one fresh screenshot before
+            # accepting done() when VERIFY_DONE=1.
+            if pending_verify_cmd is not None:
+                if intent.version != verify_intent_version or state.generation != last_call_generation:
+                    pending_verify_cmd = None
+                elif not state.actions.empty():
+                    verify_empty_since = 0.0
+                    continue
+                else:
+                    if verify_empty_since == 0.0:
+                        verify_empty_since = now()
+                    if now() - verify_empty_since < 0.12:
+                        continue
+                    if verify_frame_req_id is None:
+                        verify_frame_req_id = frame.id
+                        verify_frame_req_ts = now()
+                        _request_fresh_frame()
+                        continue
+                    if frame.id <= verify_frame_req_id and (now() - verify_frame_req_ts) < 0.35:
+                        continue
+                    pending_verify_cmd = None
+                    verified_done_version = intent.version
+                    verify_replan = True
 
             if not intent.final:
                 if not use_speculative or not looks_complete_instruction(intent.text):
@@ -510,22 +583,31 @@ async def run(
                     done_intent_version = None
                     spec_confirmed_version = None
                     scrolled_intent_version = None
+                    verified_done_version = None
             else:
                 # Same intent version: only re-run if screen changed meaningfully
                 # and we haven't already finished or hit the step cap.
                 # If someone cancelled our last plan (e.g. executor dropped a stale
                 # click via state.cancel_all()), replan on the fresh frame even if
                 # changed_ratio < MIN_FRAME_CHANGE (moving button is ~1.04%).
-                replan = state.generation != last_call_generation or replan_after_scroll
+                replan = (
+                    state.generation != last_call_generation
+                    or replan_after_scroll
+                    or verify_replan
+                )
                 if done_intent_version == intent.version and not replan:
                     continue
-                if frame.id == last_frame_id:
+                if frame.id == last_frame_id and not verify_replan:
                     continue
                 if frame.changed_ratio < MIN_FRAME_CHANGE and not replan:
                     continue
                 if steps_for_intent >= MAX_STEPS_PER_INTENT:
                     continue
-                cooldown_left = 0.0 if replan_after_scroll else (SAME_INTENT_COOLDOWN_S - (now() - last_call_ts))
+                cooldown_left = (
+                    0.0
+                    if (replan_after_scroll or verify_replan)
+                    else (SAME_INTENT_COOLDOWN_S - (now() - last_call_ts))
+                )
                 if cooldown_left > 0:
                     await asyncio.sleep(cooldown_left)
                     # Re-read latest state after cooldown so no frame/intent is lost.
@@ -552,7 +634,9 @@ async def run(
                 active = None
 
             # 3. Launch the streaming model call on latest (frame, intent).
+            is_verify_call = verify_replan
             replan_after_scroll = False
+            verify_replan = False
             model_calls += 1
             steps_for_intent += 1
             last_intent_version = intent.version
@@ -562,6 +646,7 @@ async def run(
             last_call_generation = state.generation
 
             is_speculative = not intent.final
+            hold_done = use_verify_done and (verified_done_version != intent.version)
             state.metrics.log(
                 "infer_call",
                 call_count=model_calls,
@@ -569,19 +654,23 @@ async def run(
                 intent_version=intent.version,
                 speculative=is_speculative,
                 changed_ratio=round(frame.changed_ratio, 4),
+                verify_done=is_verify_call,
             )
 
-            note = (
-                "A scroll already executed. Inspect this updated screenshot: click the target "
-                "now if it is visible, or scroll again only if it is still off-screen."
-                if scrolled_intent_version == intent.version
-                else None
-            )
+            note: Optional[str] = None
+            if is_verify_call:
+                note = _VERIFY_DONE_PROMPT
+            elif scrolled_intent_version == intent.version:
+                note = (
+                    "A scroll already executed. Inspect this updated screenshot: click the target "
+                    "now if it is visible, or scroll again only if it is still off-screen."
+                )
             run_ctx = _ActiveRun(
                 intent=intent,
                 frame=frame,
                 generation=state.generation,
                 speculative=is_speculative,
+                hold_done=hold_done,
                 context_note=note,
             )
             run_ctx.task = asyncio.create_task(_stream_worker(state, client, run_ctx))
@@ -617,7 +706,7 @@ async def _selftest() -> None:
     metrics = Metrics(run="infer_selftest", log_dir=tempfile.gettempdir())
     state = SharedState(metrics=metrics)
     client = MockModelClient(metrics=metrics, first_token_delay=0.05, next_token_delay=0.02)
-    task = asyncio.create_task(run(state, client=client))
+    task = asyncio.create_task(run(state, client=client, verify_done=False))
     try:
         state.latest_frame.put(Frame(1, now(), b"\xff\xd8\xff\xd9", 640, 360, 1920, 1080, 1.0))
         state.intent.put(Intent("Click save", version=1, final=True, ts=now()))
