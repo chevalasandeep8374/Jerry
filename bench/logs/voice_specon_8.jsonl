@@ -1,0 +1,27 @@
+{"t": 548270.1855927, "event": "agent_started", "mode": "concurrent", "mock": false, "dry_run": false, "text": null}
+{"t": 548277.7869088, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 22544, "capture_ms": 2964.0}
+{"t": 548277.9864749, "event": "live_connected", "model": "gemini-3.1-flash-live-preview", "modalities": ["AUDIO"]}
+{"t": 548277.9976814, "event": "frame_prefilled", "frame_id": 1, "bytes": 22544, "standby": false}
+{"t": 548278.2008348, "event": "stt_connected", "model": "gemini-transcribe-live-1"}
+{"t": 548279.8404286, "event": "observe_stats", "captured": 51, "sent": 1, "dropped": 50}
+{"t": 548284.0222904, "event": "infer_call", "call_count": 1, "frame_id": 1, "intent_version": 3, "speculative": true, "changed_ratio": 1.0, "verify_done": false}
+{"t": 548284.0252337, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 1, "intent_version": 3, "intent_text": "Click the green save", "prefilled": true}
+{"t": 548283.7880031, "event": "audio_end", "source": "local_vad", "utterance_id": 1}
+{"t": 548284.1096956, "event": "speech_end", "source": "local_vad", "text": "Click the green save", "intent_version": 3}
+{"t": 548284.1121635, "event": "speculative_confirmed", "from_version": 3, "to_version": 4, "buffered_commands": 0}
+{"t": 548284.5616844, "event": "model_first_token", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 1, "intent_version": 3}
+{"t": 548284.5634863, "event": "command_parsed", "mode": "live_stream", "kind": "click", "args": {"x": 81, "y": 343}, "frame_id": 1, "intent_version": 3}
+{"t": 548284.5696015, "event": "command_parsed", "mode": "live_stream", "kind": "done", "args": {}, "frame_id": 1, "intent_version": 3}
+{"t": 548284.6156045, "event": "command_executed", "kind": "click", "args": {"x": 81, "y": 343}, "frame_id": 1, "intent_version": 4, "latency_ms": 52.1, "dry_run": false, "region_change": 0.0}
+{"t": 548284.8526392, "event": "observe_stats", "captured": 120, "sent": 0, "dropped": 120}
+{"t": 548285.0860682, "event": "model_usage", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 1, "intent_version": 3, "input_tokens": 784, "output_tokens": 4, "cached_tokens": 0}
+{"t": 548285.2916906, "event": "frame_captured", "frame_id": 2, "changed_ratio": 0.0013, "bytes": 22810, "capture_ms": 85.0}
+{"t": 548285.2922712, "event": "infer_call", "call_count": 2, "frame_id": 2, "intent_version": 4, "speculative": false, "changed_ratio": 0.0013, "verify_done": true}
+{"t": 548285.2927773, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 2, "intent_version": 4, "intent_text": "Click the green save", "prefilled": false}
+{"t": 548286.0291432, "event": "model_first_token", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 2, "intent_version": 4}
+{"t": 548286.0294345, "event": "command_parsed", "mode": "live_stream", "kind": "done", "args": {}, "frame_id": 2, "intent_version": 4}
+{"t": 548286.5489184, "event": "model_usage", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 2, "intent_version": 4, "input_tokens": 993, "output_tokens": 4, "cached_tokens": 0}
+{"t": 548286.549988, "event": "command_executed", "kind": "done", "args": {}, "frame_id": 2, "intent_version": 4, "latency_ms": 520.6, "dry_run": false}
+{"t": 548286.5501626, "event": "agent_stopped", "reason": "done"}
+{"t": 548286.5502616, "event": "observe_stats", "captured": 42, "sent": 1, "dropped": 41, "final": true, "total_captured": 213, "total_sent": 2}
+{"t": 548283.6774148, "event": "audio_end_ref"}

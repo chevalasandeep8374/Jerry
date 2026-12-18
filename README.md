@@ -7,29 +7,30 @@ compares the two on the same tasks with real clicks.
 
 ## Requirements checklist
 
-Every requirement and suggestion from the challenge post. **TBD** = filled in
-from the final benchmark run (after the latest `agent/brain` changes).
+Every requirement and suggestion from the challenge post, with numbers from the
+final run (2026-12-19, real model, real clicks, after the latest `agent/brain`
+merge). Timings are p50 / p95 in ms. **Not met** marks what is still missing.
 
 | Requirement / suggestion | How we solve it | Where | Measured evidence |
 |---|---|---|---|
-| Sees the screen | Local `mss` capture of the primary monitor at up to 30 FPS (≈26 measured), downscaled JPEG to the model; or the browser shares it over WebRTC (`--remote`) | [observe.py](agent/core/observe.py), [agent/remote/](agent/remote/) | Local capture sees a change in 48 / 82 ms (p50 / p95). Captures per run: **TBD** |
-| Listens to voice | Streaming speech-to-text (`gemini-transcribe-live-1`) with voice activity detection; partial and final transcripts become versioned `Intent`s | [listen.py](agent/brain/listen.py) | Voice benchmark success: **TBD** / 10 |
-| Under 1 s from end of speech to first action | 4 concurrent loops, session already open, frame prefilled, commands executed while the model streams | [main.py](agent/main.py), [infer.py](agent/brain/infer.py), [execute.py](agent/core/execute.py) | Headline, end of audio → first action p50 / p95: **TBD**. Typed instruction → first action p50 / p95: **TBD** |
-| Benchmark against a traditional agent | Sequential baseline (screenshot → whole answer → execute → repeat). 7 tasks × N=5, real clicks; the test page reports success | [sequential_agent.py](baseline/sequential_agent.py), [run_bench.py](bench/run_bench.py) | First action p50, concurrent vs baseline: **TBD**. Success: **TBD** / 35 vs **TBD** / 35 |
+| Sees the screen | Local `mss` capture of the primary monitor at up to 30 FPS (≈26 measured), downscaled JPEG to the model; or the browser shares it over WebRTC (`--remote`) | [observe.py](agent/core/observe.py), [agent/remote/](agent/remote/) | Local capture sees a change in 47 / 74 ms. 140 captures per run on average (concurrent agent) |
+| Listens to voice | Streaming speech-to-text (`gemini-transcribe-live-1`) with voice activity detection; partial and final transcripts become versioned `Intent`s | [listen.py](agent/brain/listen.py) | Voice benchmark: 20/20 runs heard and clicked correctly (10 speculative ON, 10 OFF) |
+| Under 1 s from end of speech to first action | 4 concurrent loops, session already open, frame prefilled, commands executed while the model streams | [main.py](agent/main.py), [infer.py](agent/brain/infer.py), [execute.py](agent/core/execute.py) | **Not met for voice.** End of audio → first action: 1,022 / 1,100 (speculative ON), 1,061 / 1,432 (OFF). About 435 ms of that passes before the final transcript arrives ([why](#reading-the-results-honestly)). Typed instruction → first action: 704 / 1,721 over all tasks; 680 / 704 on `click_save` |
+| Benchmark against a traditional agent | Sequential baseline (screenshot → whole answer → execute → repeat). 7 tasks × N=5, real clicks; the test page reports success | [sequential_agent.py](baseline/sequential_agent.py), [run_bench.py](bench/run_bench.py) | First action p50: 704 vs 1,459 ms (2.1x faster). Success: 31/35 vs 11/35. Wrong clicks: 0 vs 15 |
 | Same underlying model | Both agents call the same `ModelClient.stream()`: same `LIVE_MODEL`, `thinking_budget=0`, low media resolution, temperature 0, prompt and tools. Only the architecture differs | [sequential_agent.py](baseline/sequential_agent.py), [model.py](agent/brain/model.py) | Model name logged in every `model_request_sent`, both agents |
-| Screen at 30 FPS, model ~2 decisions/s (back pressure) | A 64×36 thumbnail is compared with the last frame *sent*; unchanged captures are dropped before encoding; size-1 `LatestSlot` (newest frame only, no queue) | [observe.py](agent/core/observe.py), [contracts.py](agent/contracts.py) | Frames sent / captured per run: **TBD** |
-| UI changes while the model thinks / during a click | Just before each click: compare the ~60×60 px around the target with the frame the model saw. If it changed: **local re-target** (OpenCV, confident and unique match only), otherwise drop and replan | [execute.py](agent/core/execute.py) | `moving_button` / `moving_lookalike` success and wrong clicks: **TBD**. Re-target on vs off: **TBD**. Offline test: 5/5 cases ([test_retarget.py](bench/test_retarget.py)) |
-| Instruction changes mid-sentence | Intent versions: infer cancels the old stream (`cancel_all`), and the executor drops commands for an older version | [infer.py](agent/brain/infer.py), [execute.py](agent/core/execute.py) | `change_mind` success and wrong clicks (Delete): **TBD** |
-| Stay aware without burning credits | No change, no call; under 2% change, no call; cooldown; at most 6 calls per intent; partial transcripts debounced; small JPEGs | [observe.py](agent/core/observe.py), [infer.py](agent/brain/infer.py) | Model calls and tokens per task, both agents: **TBD** |
-| WebRTC for streaming screen and audio | Optional `--remote` mode: `getDisplayMedia` plus the mic → aiortc, into the same pipeline. Local capture is the default on the same machine (faster, pixel-exact) | [agent/remote/](agent/remote/), [webrtc_latency.py](bench/webrtc_latency.py) | Measured cost of WebRTC: +80 / +252 ms on the screen, +79 / +89 ms on the voice (p50 / p95) |
-| Persistent connections | One Live WebSocket opened at startup and reused, plus a warm standby for interrupts; the speech-to-text session also stays open | [model.py](agent/brain/model.py), [listen.py](agent/brain/listen.py) | Connecting costs 511 ms, paid once at startup. Swap on interrupt: **TBD** |
-| Prompt caching | Short fixed system prompt and tools at the start of a session that stays open; explicit caching is in progress in the brain | [model.py](agent/brain/model.py) | Cached tokens per run: **TBD** |
-| Fast model, minimal reasoning | `gemini-3.1-flash-live-preview`, `thinking_budget=0`, low media resolution, temperature 0 | [model.py](agent/brain/model.py) | Model time, request sent → first tool call, p50 / p95: **TBD** |
-| Drop stale frames | Size-1 slot: `put()` overwrites. The WebRTC receiver skips straight to the newest decoded frame. Old commands are dropped (older intent, older than 1.5 s, UI changed) | [contracts.py](agent/contracts.py), [server.py](agent/remote/server.py), [execute.py](agent/core/execute.py) | Stale drops per task: **TBD** |
-| Execute as soon as streamed | Each tool call becomes a `Command` at once, and the executor runs it while the model is still answering (the baseline waits for the whole turn) | [model.py](agent/brain/model.py), [infer.py](agent/brain/infer.py), [execute.py](agent/core/execute.py) | Command parsed → executed: **TBD** (concurrent) vs **TBD** (baseline) |
-| GitHub repository | **TBD**: no remote is set up yet | — | — |
-| Demo | **TBD**: video of the live agent on the test page | — | — |
-| Findings | [Reading the results honestly](#reading-the-results-honestly): what is still over 1 s and why (model time vs our pipeline) | this README, [results.md](bench/results.md) | Updated after the final run |
+| Screen at 30 FPS, model ~2 decisions/s (back pressure) | A 64×36 thumbnail is compared with the last frame *sent*; unchanged captures are dropped before encoding; size-1 `LatestSlot` (newest frame only, no queue) | [observe.py](agent/core/observe.py), [contracts.py](agent/contracts.py) | Frames sent / captured per run: 4 / 140 (the other 97% are dropped before encoding) |
+| UI changes while the model thinks / during a click | Just before each click: compare the ~60×60 px around the target with the frame the model saw. If it changed: **local re-target** (OpenCV, confident and unique match only), otherwise drop and replan | [execute.py](agent/core/execute.py) | `moving_button` 5/5 and `moving_lookalike` 5/5 with 0 wrong clicks (baseline: 0/5 each, 10 wrong clicks). **Re-target never fired in those runs**: the button jumps 412 px on this 125% display, past the 400 px limit, so the click was dropped and replanned (3 calls, 1.3 s). With a 275 px jump it fired 4/4 times (confidence 0.91–1.00, lookalike ≤ 0.72, DRY_RUN). The real-click on/off comparison for that case has not been run yet. Offline test: 5/5 cases ([test_retarget.py](bench/test_retarget.py)) |
+| Instruction changes mid-sentence | Intent versions: infer cancels the old stream (`cancel_all`), and the executor drops commands for an older version | [infer.py](agent/brain/infer.py), [execute.py](agent/core/execute.py) | `change_mind` 5/5, 0 wrong clicks (baseline 0/5, clicked Delete 5×). Corrected instruction → click 631 / 696 |
+| Stay aware without burning credits | No change, no call; under 2% change, no call; cooldown; at most 6 calls per intent; partial transcripts debounced; small JPEGs | [observe.py](agent/core/observe.py), [infer.py](agent/brain/infer.py) | Per run: concurrent 2.8 calls, 1,886 tokens in / 9 out; baseline 1.0 call, 792 / 4. Concurrent costs ~2.4x tokens: the check before `done` (+1 call) and replans after stale drops |
+| WebRTC for streaming screen and audio | Optional `--remote` mode: `getDisplayMedia` plus the mic → aiortc, into the same pipeline. Local capture is the default on the same machine (faster, pixel-exact) | [agent/remote/](agent/remote/), [webrtc_latency.py](bench/webrtc_latency.py) | Measured cost of WebRTC: +80 / +145 ms on the screen, +78 / +106 ms on the voice. Whole agent on `click_save`: 526 / 642 remote vs 518 / 625 local (the frame is prefilled before the instruction, so the transport is hidden) |
+| Persistent connections | One Live WebSocket opened at startup and reused, plus a warm standby for interrupts; the speech-to-text session also stays open | [model.py](agent/brain/model.py), [listen.py](agent/brain/listen.py) | Connecting is paid once at startup. Swap on interrupt: 0 ms (the corrected request leaves in the same ms as the cancel) |
+| Prompt caching | Short fixed system prompt and tools at the start of a session that stays open; explicit caching is in progress in the brain | [model.py](agent/brain/model.py) | **Not met**: `cached_tokens` = 0 in every run, both agents (Live API reports no cache hits) |
+| Fast model, minimal reasoning | `gemini-3.1-flash-live-preview`, `thinking_budget=0`, low media resolution, temperature 0 | [model.py](agent/brain/model.py) | Model time, request sent → first tool call: 544 / 698 (concurrent, prefilled frame) vs 821 / 1,621 (baseline) |
+| Drop stale frames | Size-1 slot: `put()` overwrites. The WebRTC receiver skips straight to the newest decoded frame. Old commands are dropped (older intent, older than 1.5 s, UI changed) | [contracts.py](agent/contracts.py), [server.py](agent/remote/server.py), [execute.py](agent/core/execute.py) | 10 stale drops, all in the moving-button tasks (1 per run); 0 wrong clicks |
+| Execute as soon as streamed | Each tool call becomes a `Command` at once, and the executor runs it while the model is still answering (the baseline waits for the whole turn) | [model.py](agent/brain/model.py), [infer.py](agent/brain/infer.py), [execute.py](agent/core/execute.py) | Command parsed → executed: 59 / 81 (concurrent) vs 492 / 706 (baseline waits for the end of the turn) |
+| GitHub repository | **Not done**: no remote is set up yet | — | — |
+| Demo | **Not done**: script ready ([60-second demo](#60-second-demo)), video not recorded | — | — |
+| Findings | [Reading the results honestly](#reading-the-results-honestly): what is still over 1 s and why (model time vs our pipeline) | this README, [results.md](bench/results.md) | Final run, 2026-12-19 |
 
 ## Architecture: 4 loops running at the same time
 
@@ -202,16 +203,25 @@ decoded it.
 
 | Path | Flip / tone → seen, p50 / p95 (min–max) |
 |---|---|
-| screen, display itself (tight 20×20 px poll) | 10 / 26 ms (0–36) |
-| screen, **local** full-screen capture (like observe) | 48 / 82 ms (16–91) |
-| screen, **WebRTC** | 129 / 297 ms (77–434) |
-| → screen latency **added by WebRTC** | **80 / 252 ms** (5–366) |
-| voice, **added by WebRTC** (encode, transport, jitter buffer, decode) | **79 / 89 ms** (71–93) |
+| screen, display itself (tight 20×20 px poll) | 8 / 24 ms (2–36) |
+| screen, **local** full-screen capture (like observe) | 47 / 74 ms (14–87) |
+| screen, **WebRTC** | 129 / 169 ms (98–205) |
+| → screen latency **added by WebRTC** | **80 / 145 ms** (26–173) |
+| voice, **added by WebRTC** (encode, transport, jitter buffer, decode) | **78 / 106 ms** (72–149), 27 of 30 tones detected |
 
-Across three screen runs, the added p50 was 45–80 ms and the p95 78–252 ms.
-The video encoder and the receive jitter buffer make WebRTC uneven, while local
-capture stays steady. On a 1 s budget, WebRTC costs about 8% at p50 and up to a
-quarter of it at p95, for both screen and voice.
+Final run: 60 flips, 30 tones. Across four screen runs the added p50 was
+45–80 ms and the p95 78–252 ms. The video encoder and the receive jitter buffer
+make WebRTC uneven, while local capture stays steady. On a 1 s budget, WebRTC
+costs about 8% at p50 and up to a quarter at p95, for both screen and voice.
+
+**Whole agent, end to end** (`bench/remote_compare.py`, DRY_RUN, `click_save`,
+5 runs per mode, alternated): instruction → first action is 526 / 642 ms over
+WebRTC vs 518 / 625 ms local. It's the same because the newest frame is
+prefilled before the instruction. The extra ~80 ms only shows when the screen
+changes right before a decision. (Edge needs ~7 s to start sharing, so the
+script waits 15 s before the instruction. A first attempt with a 7 s warmup
+gave the instruction before the stream was up and measured the connection
+setup instead.)
 
 **When to use which**
 - **Same machine** (this project's case: the agent clicks with pyautogui on this
@@ -332,7 +342,7 @@ Metrics, over N=5 runs per task per agent:
 
 ```bash
 python -m bench.run_bench --compare prefill    # FRAME_PREFILL   on click_save, open_report
-python -m bench.run_bench --compare retarget   # RETARGET        on moving_button, moving_lookalike
+python -m bench.run_bench --compare retarget   # RETARGET        on moving_near, lookalike_near (275 px jump)
 python -m bench.run_bench --compare verify     # VERIFY_DONE     on multi_step_form, scroll_bottom, click_save
 ```
 
@@ -349,65 +359,81 @@ end-of-speech detection notices.
 ## Results
 
 <!-- RESULTS:START -->
-Mode: **real model**, N=5 runs per task per agent, run on 2026-12-18 23:09. Both agents use the same model (gemini-3.1-flash-live-preview) with the same Live settings (thinking_budget=0, low media resolution, temperature 0).
+Mode: **real model**, N=5 runs per task per agent, run on 2026-12-19 00:52. Both agents use the same model (gemini-3.1-flash-live-preview) with the same Live settings (thinking_budget=0, low media resolution, temperature 0).
 
 Every timing is **p50 / p95 (min–max)** in ms.
 
 | Task | Agent | Success | First action (ms) | Model's first command (ms) | Task time (ms) | Model calls / run | Stale drops | Wrong actions |
 |---|---|---|---|---|---|---|---|---|
-| click_save | baseline | 5/5 | 1,576 / 2,488 (1,453–2,507) | 1,018 / 1,964 (746–2,091) | 1,569 / 2,484 (1,445–2,504) | 1.0 | 0 | 0 |
-| click_save | concurrent | 5/5 | 650 / 781 (600–787) | 594 / 719 (507–726) | 643 / 766 (596–771) | 1.0 | 0 | 0 |
-| multi_step_form | baseline | 1/5 | 1,835 / 2,903 (1,458–2,996) | 1,198 / 2,165 (993–2,374) | 3,085 / 3,085 (3,085–3,085) | 1.0 | 0 | 0 |
-| multi_step_form | concurrent | 2/5 | 803 / 1,519 (775–1,691) | 727 / 1,439 (700–1,613) | 1,036 / 1,039 (1,034–1,039) | 1.0 | 0 | 0 |
-| moving_button | baseline | 0/5 | 1,538 / 1,825 (1,225–1,863) | 964 / 1,106 (812–1,111) | - | 1.0 | 0 | 5 |
-| moving_button | concurrent | 5/5 | 1,792 / 2,244 (1,361–2,356) | 728 / 895 (662–932) | 1,784 / 2,233 (1,354–2,342) | 2.0 | 5 | 0 |
-| change_mind | baseline | 0/5 | 1,097 / 1,539 (829–1,619) | 306 / 827 (222–929) | - | 1.0 | 0 | 5 |
-| change_mind | concurrent | 5/5 | 753 / 830 (618–834) | 695 / 770 (562–773) | 1,149 / 1,218 (1,007–1,225) | 2.0 | 0 | 0 |
-| open_report | baseline | 3/5 | 1,769 / 2,079 (1,594–2,150) | 1,096 / 1,199 (866–1,210) | 1,762 / 1,786 (1,594–1,788) | 1.0 | 0 | 0 |
-| open_report | concurrent | 5/5 | 689 / 917 (521–970) | 614 / 852 (472–908) | 674 / 905 (509–958) | 1.0 | 0 | 0 |
-| scroll_bottom | baseline | 0/5 | 2,081 / 2,272 (1,788–2,302) | 1,343 / 1,441 (1,048–1,451) | - | 1.0 | 0 | 0 |
-| scroll_bottom | concurrent | 0/5 | 736 / 1,539 (574–1,727) | 719 / 1,505 (551–1,690) | - | 1.0 | 0 | 0 |
-| **all tasks** | baseline | 9/30 | 1,671 / 2,521 (829–2,996) | 1,047 / 1,838 (222–2,374) | 1,762 / 2,852 (1,445–3,085) | 1.0 | 0 | 10 |
-| **all tasks** | concurrent | 22/30 | 781 / 1,795 (521–2,356) | 697 / 1,307 (472–1,690) | 1,020 / 1,797 (509–2,342) | 1.3 | 5 | 0 |
+| click_save | baseline | 5/5 | 1,507 / 2,011 (1,309–2,119) | 924 / 1,372 (731–1,472) | 1,500 / 2,005 (1,303–2,112) | 1.0 | 0 | 0 |
+| click_save | concurrent | 5/5 | 680 / 704 (542–704) | 598 / 651 (474–655) | 669 / 692 (522–693) | 2.0 | 0 | 0 |
+| multi_step_form | baseline | 2/5 | 1,459 / 1,770 (1,369–1,791) | 969 / 1,329 (962–1,377) | 1,518 / 1,552 (1,481–1,556) | 1.0 | 0 | 0 |
+| multi_step_form | concurrent | 4/5 | 743 / 796 (693–808) | 671 / 735 (625–748) | 921 / 943 (858–945) | 2.0 | 0 | 0 |
+| moving_button | baseline | 0/5 | 1,912 / 2,202 (1,160–2,217) | 1,469 / 1,698 (739–1,712) | - | 1.0 | 0 | 5 |
+| moving_button | concurrent | 5/5 | 1,279 / 1,583 (1,169–1,628) | 514 / 565 (488–569) | 1,274 / 1,576 (1,150–1,621) | 3.0 | 5 | 0 |
+| moving_lookalike | baseline | 0/5 | 1,566 / 1,984 (1,243–2,084) | 989 / 1,553 (742–1,664) | - | 1.0 | 0 | 5 |
+| moving_lookalike | concurrent | 5/5 | 1,372 / 2,610 (1,181–2,778) | 508 / 663 (453–681) | 1,363 / 2,603 (1,173–2,771) | 3.0 | 5 | 0 |
+| change_mind | baseline | 0/5 | 931 / 1,062 (606–1,089) | 437 / 515 (208–523) | - | 1.0 | 0 | 5 |
+| change_mind | concurrent | 5/5 | 631 / 696 (578–701) | 566 / 642 (494–647) | 1,041 / 1,093 (970–1,099) | 3.0 | 0 | 0 |
+| open_report | baseline | 4/5 | 2,099 / 2,690 (1,280–2,800) | 1,498 / 2,034 (721–2,128) | 2,167 / 2,708 (1,419–2,791) | 1.0 | 0 | 0 |
+| open_report | concurrent | 5/5 | 614 / 765 (545–802) | 544 / 687 (489–722) | 606 / 756 (536–794) | 2.0 | 0 | 0 |
+| scroll_bottom | baseline | 0/5 | 1,431 / 2,229 (1,313–2,364) | 921 / 1,655 (772–1,764) | - | 1.0 | 0 | 0 |
+| scroll_bottom | concurrent | 2/5 | 543 / 720 (532–720) | 523 / 693 (516–693) | 5,813 / 6,734 (4,790–6,837) | 4.6 | 0 | 0 |
+| **all tasks** | baseline | 11/35 | 1,459 / 2,282 (606–2,800) | 962 / 1,728 (208–2,128) | 1,556 / 2,516 (1,303–2,791) | 1.0 | 0 | 15 |
+| **all tasks** | concurrent | 31/35 | 704 / 1,721 (532–2,778) | 551 / 702 (453–748) | 1,002 / 3,780 (522–6,837) | 2.8 | 10 | 0 |
 
-Time to first action (p50, all tasks): **781 ms** concurrent vs **1,671 ms** baseline (2.1x faster).
+Time to first action (p50, all tasks): **704 ms** concurrent vs **1,459 ms** baseline (2.1x faster).
 
 **Where the time to first action goes** (all tasks, p50 / p95 (min–max), ms)
 
 | Agent | Instruction → request sent | Model: request sent → first command | Command parsed → executed |
 |---|---|---|---|
-| baseline | 163 / 228 (131–423) | 924 / 1,767 (541–2,206) | 679 / 979 (413–1,486) |
-| concurrent | 2 / 7 (1–10) | 695 / 1,305 (471–1,686) | 62 / 90 (17–103) |
+| baseline | 140 / 172 (107–186) | 821 / 1,621 (574–2,008) | 492 / 706 (397–722) |
+| concurrent | 4 / 6 (1–16) | 544 / 698 (449–744) | 59 / 81 (13–84) |
 
 **Cost and back pressure** (mean per run)
 
 | Task | Agent | Model calls | Tokens in | Tokens out | Cached tokens | Frames sent / captured |
 |---|---|---|---|---|---|---|
-| click_save | baseline | 1.0 | - | - | - | - / - |
-| click_save | concurrent | 1.0 | - | - | - | - / - |
-| multi_step_form | baseline | 1.0 | - | - | - | - / - |
-| multi_step_form | concurrent | 1.0 | - | - | - | - / - |
-| moving_button | baseline | 1.0 | - | - | - | - / - |
-| moving_button | concurrent | 2.0 | - | - | - | - / - |
-| change_mind | baseline | 1.0 | - | - | - | - / - |
-| change_mind | concurrent | 2.0 | - | - | - | - / - |
-| open_report | baseline | 1.0 | - | - | - | - / - |
-| open_report | concurrent | 1.0 | - | - | - | - / - |
-| scroll_bottom | baseline | 1.0 | - | - | - | - / - |
-| scroll_bottom | concurrent | 1.0 | - | - | - | - / - |
-| **all tasks** | baseline | 1.0 | - | - | - | - / - |
-| **all tasks** | concurrent | 1.3 | - | - | - | - / - |
+| click_save | baseline | 1.0 | 786 | 4 | 0 | 1 / 1 |
+| click_save | concurrent | 2.0 | 1,783 | 8 | 0 | 2 / 118 |
+| multi_step_form | baseline | 1.0 | 807 | 4 | 0 | 1 / 1 |
+| multi_step_form | concurrent | 2.0 | 1,939 | 8 | 0 | 6 / 127 |
+| moving_button | baseline | 1.0 | 786 | 4 | 0 | 1 / 1 |
+| moving_button | concurrent | 3.0 | 1,784 | 8 | 0 | 4 / 130 |
+| moving_lookalike | baseline | 1.0 | 786 | 4 | 0 | 1 / 1 |
+| moving_lookalike | concurrent | 3.0 | 1,990 | 11 | 0 | 4 / 143 |
+| change_mind | baseline | 1.0 | 786 | 4 | 0 | 1 / 1 |
+| change_mind | concurrent | 3.0 | 1,793 | 8 | 0 | 2 / 138 |
+| open_report | baseline | 1.0 | 792 | 4 | 0 | 1 / 1 |
+| open_report | concurrent | 2.0 | 1,806 | 8 | 0 | 2 / 123 |
+| scroll_bottom | baseline | 1.0 | 798 | 4 | 0 | 1 / 1 |
+| scroll_bottom | concurrent | 4.6 | 2,105 | 11 | 0 | 7 / 205 |
+| **all tasks** | baseline | 1.0 | 792 | 4 | 0 | 1 / 1 |
+| **all tasks** | concurrent | 2.8 | 1,886 | 9 | 0 | 4 / 140 |
 
-Tokens: `-` = the model client did not log `model_usage` in these runs.
+Concurrent agent over 1 s to first action (p95): `moving_button` (first action p50 1,279 ms, p95 1,583 ms), `moving_lookalike` (first action p50 1,372 ms, p95 2,610 ms).
 
-Concurrent agent over 1 s to first action (p95): `multi_step_form` (first action p50 803 ms, p95 1,519 ms), `moving_button` (first action p50 1,792 ms, p95 2,244 ms), `scroll_bottom` (first action p50 736 ms, p95 1,539 ms).
-
-**Frame prefill** (`--compare prefill`: real model, tasks click_save, open_report, N=5 each, on and off alternated)
+**Frame prefill** (`--compare prefill`: real model, tasks click_save, open_report, N=5 each, on and off alternated, run 2026-12-18 23:15)
 
 | FRAME_PREFILL | Success | First action (ms) | Task time (ms) | Model: request sent → first command (ms) | Model calls / run | Re-targeted | Stale drops | Wrong actions |
 |---|---|---|---|---|---|---|---|---|
 | 1 (on) | 9/10 | 736 / 1,505 (605–1,976) | 713 / 1,560 (601–1,967) | 658 / 1,409 (540–1,916) | 1.0 | 0 | 0 | 0 |
 | 0 (off) | 7/10 | 916 / 1,275 (641–1,349) | 903 / 1,216 (633–1,342) | 842 / 1,145 (586–1,184) | 1.0 | 0 | 0 | 0 |
+
+**Local re-target of a stale click** (`--compare retarget`: real model, tasks moving_button, moving_lookalike, N=3 each, on and off alternated, run 2026-12-19 01:04)
+
+| RETARGET | Success | First action (ms) | Task time (ms) | Model: request sent → first command (ms) | Model calls / run | Re-targeted | Stale drops | Wrong actions |
+|---|---|---|---|---|---|---|---|---|
+| 1 (on) | 6/6 | 1,275 / 1,394 (1,202–1,409) | 1,262 / 1,382 (1,187–1,397) | 543 / 577 (446–582) | 3.0 | 0 | 6 | 0 |
+| 0 (off) | 6/6 | 1,322 / 1,858 (1,092–2,003) | 1,308 / 1,850 (1,084–1,992) | 532 / 602 (465–609) | 3.0 | 0 | 6 | 0 |
+
+**Look at the screen before done** (`--compare verify`: real model, tasks click_save, multi_step_form, scroll_bottom, N=3 each, on and off alternated, run 2026-12-19 01:08)
+
+| VERIFY_DONE | Success | First action (ms) | Task time (ms) | Model: request sent → first command (ms) | Model calls / run | Re-targeted | Stale drops | Wrong actions |
+|---|---|---|---|---|---|---|---|---|
+| 1 (on) | 7/8 | 662 / 781 (538–784) | 947 / 8,044 (528–8,434) | 638 / 705 (475–708) | 2.9 | 1 | 1 | 0 |
+| 0 (off) | 3/7 | 729 / 790 (603–792) | 655 / 714 (589–720) | 658 / 695 (529–699) | 1.4 | 0 | 0 | 0 |
 
 **Voice** (real speech-to-text; Windows TTS saying "Click the green Save button." fed in real time instead of a microphone, real clicks)
 
@@ -415,15 +441,22 @@ Headline: **end of the audio → first action**, what the user feels (it include
 
 | Speculative start | Runs | Success | **End of audio → first action (ms)** | speech_end → first action (ms) | VAD lag: audio_end − true end (ms) | Model calls / run | Tokens in / out per run |
 |---|---|---|---|---|---|---|---|
-| ON | 5 | 5/5 | **1,380 / 1,954 (1,256–2,060)** | 635 / 1,241 (571–1,341) | - | 3.0 | - / - |
-| OFF | 5 | 5/5 | **1,453 / 2,151 (1,186–2,265)** | 731 / 932 (516–979) | - | 1.0 | - / - |
+| ON | 10 | 10/10 | **1,022 / 1,100 (938–1,112)** | 584 / 666 (487–700) | 105 / 111 (104–112) | 2.2 | 1,778 / 8 |
+| OFF | 10 | 10/10 | **1,061 / 1,432 (861–1,524)** | 712 / 945 (534–988) | 108 / 118 (104–118) | 2.0 | 1,778 / 8 |
 
 **WebRTC input (`--remote`) vs local capture** (`webrtc_latency.py`, ms, p50 / p95 (min–max))
 
 | Path | Local | WebRTC | Added by WebRTC |
 |---|---|---|---|
-| screen | 48 / 82 (16–91) | 129 / 297 (77–434) | 80 / 252 (5–366) |
-| voice | 0 (no transport step) | - | 79 / 89 (71–93) |
+| screen | 47 / 74 (14–87) | 129 / 169 (98–205) | 80 / 145 (26–173) |
+| voice | 0 (no transport step) | - | 78 / 106 (72–149) |
+
+Whole agent, instruction → first action on `click_save` (`remote_compare.py`, DRY_RUN, N=5 each, alternated):
+
+| Input | First action (ms) | Model: request sent → first command (ms) | Frames sent / captured per run |
+|---|---|---|---|
+| local capture | 518 / 625 (488–635) | 464 / 600 (452–616) | 1 / 379 |
+| WebRTC (`--remote`) | 526 / 642 (510–644) | 487 / 605 (472–612) | 1 / 274 |
 
 Details: [bench/results.md](bench/results.md)
 
@@ -432,90 +465,116 @@ Details: [bench/results.md](bench/results.md)
 
 ### Reading the results honestly
 
-**What the architecture buys.** Same model, same settings, same 30 task
-runs per agent. First action p50 is **781 ms vs 1,671 ms** (2.1x). The
-concurrent agent finished 22/30 tasks, the baseline 9/30, and the baseline
-made 10 wrong clicks (Discard ×5, Delete ×5) against 0 for the concurrent
-agent. Two of those wins are not about speed: `moving_button` and `change_mind`
-are won by the stale check and the interrupt. The baseline's first action in
-those two tasks *is* the wrong click, so its time there is not a fair speed
-number.
+**What the architecture buys.** Same model, same settings, 35 task runs per
+agent, real clicks. First action p50 is **704 ms vs 1,459 ms** (2.1x). The
+concurrent agent finished 31/35 tasks, the baseline 11/35, and the baseline made
+15 wrong clicks (Discard ×5, Discard/Remove ×5, Delete ×5) against 0. In
+`moving_button`, `moving_lookalike` and `change_mind` the baseline's first action
+*is* the wrong click, so its time there is not a fair speed number.
 
-**Where the time goes.** Our own pipeline costs very little; almost all of
-the remaining time is the model server:
+**Where the time goes.** Our pipeline costs very little; the rest is the model
+server:
 
-| Concurrent agent, p50 (p95) | ms |
+| p50 (p95), ms | Concurrent | Baseline |
+|---|---|---|
+| instruction → request sent | 4 (6): frame already captured and prefilled | 140 (172): screenshot + encode after the instruction |
+| model: request sent → first tool call | 544 (698) | 821 (1,621) |
+| command parsed → action done | 59 (81) | 492 (706): waits for the end of the turn |
+
+**Not met: voice under 1 s.** End of audio → first action is **1,022 ms p50,
+1,100 ms p95** with speculative start (1,061 / 1,432 without). That is 20 ms
+over at p50 and 100 ms over at p95. Where it goes (p50, speculative ON):
+
+| Step | ms |
 |---|---|
-| instruction → request sent (frame already captured and prefilled) | 2 (7) |
-| model: request sent → first tool call arrives | 695 (1,305) |
-| command parsed → checks + click done | 62 (90) |
+| true end of audio → `audio_end` (webrtcvad needs ~100 ms of silence) | 105 |
+| `audio_end` → `speech_end` (waiting for the final transcript) | ~330 |
+| `speech_end` → first click (almost all model time) | 584 |
 
-The baseline spends 163 ms taking and encoding the screenshot *after* the
-instruction, 924 ms in the model (no prefill), then waits 679 ms more for the
-model to finish the turn before it clicks anything.
+So ~435 ms passes before the agent even treats the sentence as final. Speculative
+start helps after that point (584 vs 712 ms from `speech_end`, and a much shorter
+tail: p95 1,100 vs 1,432) for +0.2 model calls per command. The fix is in the
+brain: release the speculative command at the local `audio_end` when the partial
+transcript has stopped changing, instead of waiting ~330 ms for the final
+transcript (see the change list for `agent/brain`).
 
-**Still over 1 s, and why**
-- `moving_button`: p50 1,792 ms. This is by design. The first click is dropped
-  (the button moved 300 ms after the instruction), the plan is cancelled and the
-  model is asked again on the new screen: **two model round trips** (2 calls
-  per run). In run 1 the model took 728 + 965 ms of the 1,792 ms; our pipeline
-  (drop, cancel, replan, click) took about 100 ms. The second call is slower
-  because the swap to the standby session loses the prefilled frame. Getting
-  the right button in 1.8 s beats the baseline's wrong click in 1.5 s.
-- `multi_step_form`: p50 803 ms, but p95 1,519 ms. In one run the server took
-  1,613 ms to send the first tool call (the other four took 700–741 ms).
-  That is server variance, not the pipeline. Success is low for both agents
-  (2/5 vs 1/5) for a different reason: model aiming. The same Name field was
-  aimed at y = 262 to 352 (out of 1000) across runs, and both agents trust the
-  model's `done` without looking at the screen again.
-- `scroll_bottom`: p95 1,539 ms (one slow server answer: 1,690 ms), and
-  **0/5 for both agents**. The model plans `scroll` + `click` + `done` in one
-  turn on the screenshot taken *before* the scroll, despite the prompt rule
-  "after scroll() stop and wait". It guesses the button is at the bottom edge
-  of the screen, which is the Windows taskbar. The stale check can't catch it,
-  because the click comes ~50 ms after the scroll, before the screen visibly
-  changes.
-- `click_save` once took 1,976 ms in the separate prefill run (model: 1,916 ms).
-  Again the server.
+**Still over 1 s with typed instructions, and why**
+- `moving_button` / `moving_lookalike`: p50 1,279 / 1,372 ms. The button jumps
+  300 ms after the instruction. The first click (model ~500 ms) is dropped as
+  stale, the plan is cancelled and a second model call aims at the new place.
+  That's two model round trips by design. Local re-target was meant to save the
+  second call, but **it never fired in these runs**: on this 125% display the
+  330 CSS px jump is 412 screen px, more than the 400 px safety limit, so
+  re-target correctly refused. With a 275 px jump (new compare-only tasks
+  `moving_near`, `lookalike_near`) it fired in 4/4 DRY_RUN runs: confidence
+  0.91–1.00, moved exactly 275 px onto the button, and the orange lookalike
+  scored ≤ 0.72, so it was never picked. **Not measured yet:** the real-click
+  `--compare retarget` on those tasks (the run in the table above used the
+  412 px tasks, so it shows 0 re-targets for both settings).
+- `scroll_bottom`: concurrent 2/5 (task time 4.8–6.8 s, 3 scrolls + click,
+  4–6 calls), baseline 0/5 (one screenshot can't plan a scroll *and* the click
+  after it). In the 3 failed runs the model aimed the button at y = 950–979
+  (of 1000), the taskbar strip. The guard blocked the click, but the `done` from
+  the same plan still ran, so the agent quit. **Fixed after the run** (a blocked
+  click now cancels the plan and asks the model again, tested offline), not
+  re-benchmarked.
+- The all-task p95 of 1,721 ms is these two cases. No task with a static
+  screen went over 1 s at p95 (`click_save` 704, `multi_step_form` 796,
+  `open_report` 765, `change_mind` 696 from the corrected instruction).
 
-So every case over 1 s is either one slow model answer (p95 tail, the server)
-or a deliberate second model call after a stale drop. Our pipeline adds about
-65 ms at p50 and about 100 ms at p95.
+**Comparisons** (N=3 each unless noted; with N=3, p95 ≈ the slowest run)
+- *VERIFY_DONE* (one more look before `done`): success 7/8 on vs 3/7 off, at
+  +1.5 model calls per run. First action is unchanged (the check comes after).
+  It is why `multi_step_form` went from 2/5 to 4/5. This run stopped after 15 of
+  18 runs: the test page lost focus (VS Code came to the front) and the focus
+  guard stopped the agent before it could click anywhere else.
+- *FRAME_PREFILL*: run before the latest brain merge (N=5, 23:15): model time
+  658 vs 842 ms p50, success 9/10 vs 7/10. Not rerun after the merge: the
+  hands-off window was over.
+- *Re-target*: see above.
+- *WebRTC vs local*: WebRTC adds 80 / 145 ms to the screen and 78 / 106 ms to
+  the voice (27 of 30 test tones detected). End to end on `click_save` it is the
+  same (526 vs 518 ms p50), because the frame is already prefilled when the
+  instruction arrives; the extra ~80 ms only matters when the screen changes
+  right before a decision.
 
-**Frame prefill** saves about 180 ms of model time at p50 (658 vs 842 ms).
-The p95 is worse with prefill only because of the single 1,976 ms server
-outlier. Prefill also changed the **aim**. With image and text sent together,
-the model missed the `open_report` file in 3 of 5 runs (y = 402, 693, 401 out
-of 1000). With the frame prefilled it hit y ≈ 600 in 4 of 5 (one miss at
-y = 401). With N=5 this is a signal, not proof.
-The baseline sends image and text together too, and failed `open_report` the
-same way. So part of that success gap comes from how the frame is sent (prefill),
-not from streaming execution.
+**Cost.** The concurrent agent uses ~2.4x the tokens of the baseline (1,886 vs
+792 input tokens per run, 2.8 vs 1.0 calls): the check before `done` and the
+replans after stale drops. Back pressure works: 4 frames sent out of 140
+captured per run. **Prompt caching is not working**: `cached_tokens` is 0 in
+every model turn of both agents.
 
-**Voice.** From `speech_end` to the click: 635 ms (speculative ON) vs 731 ms
-(OFF) at p50. But from the real end of the audio, it is about 1.4 s in both
-cases: end-of-speech detection plus final transcription costs about 0.7 s
-(670–807 ms, one outlier at 1,534 ms) before `speech_end` is even logged. That is now the biggest single delay a
-user feels. Speculative start does not help yet. It fires on a partial
-transcript ("Click the green"), the transcript grows, the call is cancelled,
-and the swap to the standby session loses the prefilled frame. Result: 3
-model calls per command and no real speed-up.
+**Safety during the runs.** The taskbar guard blocked 4 clicks (3 concurrent,
+1 baseline), all model guesses at the bottom edge in `scroll_bottom`. The first
+`scroll_bottom` run found a bug in the guard itself (it crashed the agent);
+it was fixed and the whole task was rerun. The focus guard stopped one
+comparison run when another window came to the front. No click landed outside
+the test page.
 
-**Safety incident during the run.** In the first `scroll_bottom` attempt the
-baseline's guessed click (500, 978) landed on the taskbar and brought another
-window to the front. The focus guard killed the agent and stopped the
-benchmark, as designed. Since then **both** agents refuse any click outside the
-Windows work area (`command_blocked`): 4 concurrent and 1 baseline clicks were
-blocked in the final `scroll_bottom` runs.
+**What would fix the rest**
+1. Voice: act at the local end of speech when the partial transcript is stable
+   (−~300 ms) → under 1 s.
+2. Re-target: run the real-click `--compare retarget` on `moving_near` /
+   `lookalike_near`; consider a limit in logical pixels (400 × display scale).
+3. Prompt caching: find out why the Live API reports no cached tokens.
+4. Tell the model when a click was blocked ("that point is the taskbar") so the
+   replan doesn't aim at the same place.
 
-**What would fix the rest** (not done here; measured above):
-1. After a `scroll`, drop the rest of that plan and replan on a fresh frame
-   (enforce it in code, don't rely on the prompt) → fixes `scroll_bottom`.
-2. Speculative start: start only when the partial transcript has been stable
-   for ~200 ms, and prefill the latest frame on the standby session right after
-   a swap → fewer wasted calls, keeps the prefill gain.
-3. Look before `done`: one more frame check after the last action would catch
-   the aiming misses in `multi_step_form`, at the cost of one extra model call.
+## 60-second demo
+
+Real clicks: set `DRY_RUN=0`, put the test page in front, use a quiet room (the
+agent acts on any speech it hears), then don't touch the mouse (Esc stops everything).
+
+| Time | Show | Command / what to say |
+|---|---|---|
+| 0–8 s | The requirements table at the top of this README | "Every requirement, how it's solved, and the measured number, including what is not met yet." |
+| 8–25 s | Voice → click on the test page. `audio_end` → `command_executed` in the log is ~1.0 s | `python -m agent.main` and say "Click the green Save button." |
+| 25–40 s | Change of mind: Delete is never clicked, Cancel is | `python -m bench.run_bench --runs 1 --agents concurrent --tasks change_mind` |
+| 40–52 s | The button jumps; the click follows it (`command_retargeted` in the log, ~275 px) | `python -m bench.run_bench --runs 1 --agents concurrent --tasks moving_near` |
+| 52–60 s | The results table: 704 vs 1,459 ms, 31/35 vs 11/35, 0 vs 15 wrong clicks | [bench/results.md](bench/results.md) |
+
+Be honest on camera: voice is about 1.0 s (p50 1,022 ms), just over the target,
+and the reason is the ~435 ms spent waiting for the final transcript.
 
 ## Project layout
 

@@ -1,0 +1,2 @@
+{"t": 548774.433027, "event": "agent_started", "mode": "concurrent", "mock": false, "dry_run": false, "text": "Scroll down to the bottom of the page and click the 'Back to top' button."}
+{"t": 548779.3397602, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 33397, "capture_ms": 86.5}

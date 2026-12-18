@@ -1,0 +1,18 @@
+{"t": 549437.7365093, "event": "agent_started", "mode": "concurrent", "mock": false, "dry_run": true, "text": "Click the green Save button."}
+{"t": 549443.0727068, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 22626, "capture_ms": 232.5}
+{"t": 549443.3517848, "event": "live_connected", "model": "gemini-3.1-flash-live-preview", "modalities": ["AUDIO"]}
+{"t": 549443.3568935, "event": "frame_prefilled", "frame_id": 1, "bytes": 22626, "standby": false}
+{"t": 549447.8767896, "event": "observe_stats", "captured": 119, "sent": 1, "dropped": 118}
+{"t": 549452.9131042, "event": "observe_stats", "captured": 117, "sent": 0, "dropped": 117}
+{"t": 549457.8352345, "event": "speech_end", "source": "text", "text": "Click the green Save button.", "intent_version": 1}
+{"t": 549457.8370135, "event": "infer_call", "call_count": 1, "frame_id": 1, "intent_version": 1, "speculative": false, "changed_ratio": 1.0, "verify_done": false}
+{"t": 549457.8377546, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 1, "intent_version": 1, "intent_text": "Click the green Save button.", "prefilled": true}
+{"t": 549457.929074, "event": "observe_stats", "captured": 106, "sent": 0, "dropped": 106}
+{"t": 549458.3004714, "event": "model_first_token", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 1, "intent_version": 1}
+{"t": 549458.3007167, "event": "command_parsed", "mode": "live_stream", "kind": "click", "args": {"x": 78, "y": 343}, "frame_id": 1, "intent_version": 1}
+{"t": 549458.3073062, "event": "command_parsed", "mode": "live_stream", "kind": "done", "args": {}, "frame_id": 1, "intent_version": 1}
+{"t": 549458.3530789, "event": "command_executed", "kind": "click", "args": {"x": 78, "y": 343}, "frame_id": 1, "intent_version": 1, "latency_ms": 52.4, "dry_run": true, "region_change": 0.0}
+{"t": 549458.9550189, "event": "model_usage", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 1, "intent_version": 1, "input_tokens": 786, "output_tokens": 4, "cached_tokens": 0}
+{"t": 549458.9590523, "event": "command_executed", "kind": "done", "args": {}, "frame_id": 1, "intent_version": 1, "latency_ms": 651.7, "dry_run": true}
+{"t": 549458.959841, "event": "agent_stopped", "reason": "done"}
+{"t": 549458.9600582, "event": "observe_stats", "captured": 23, "sent": 0, "dropped": 23, "final": true, "total_captured": 365, "total_sent": 1}

@@ -1,0 +1,34 @@
+{"t": 548638.1987506, "event": "agent_started", "mode": "concurrent", "mock": false, "dry_run": false, "text": "Type Ada Lovelace into the Name field, tick the 'I agree to the terms' checkbox, then click the green Save button."}
+{"t": 548643.3970569, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 22787, "capture_ms": 229.9}
+{"t": 548643.5932091, "event": "live_connected", "model": "gemini-3.1-flash-live-preview", "modalities": ["AUDIO"]}
+{"t": 548643.5991222, "event": "frame_prefilled", "frame_id": 1, "bytes": 22787, "standby": false}
+{"t": 548646.1505109, "event": "speech_end", "source": "text", "text": "Type Ada Lovelace into the Name field, tick the 'I agree to the terms' checkbox, then click the green Save button.", "intent_version": 1}
+{"t": 548646.1641806, "event": "infer_call", "call_count": 1, "frame_id": 1, "intent_version": 1, "speculative": false, "changed_ratio": 1.0, "verify_done": false}
+{"t": 548646.1649871, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 1, "intent_version": 1, "intent_text": "Type Ada Lovelace into the Name field, tick the 'I agree to the terms' checkbox, then click the green Save button.", "prefilled": true}
+{"t": 548646.8732077, "event": "model_first_token", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 1, "intent_version": 1}
+{"t": 548646.8734089, "event": "command_parsed", "mode": "live_stream", "kind": "click", "args": {"x": 583, "y": 336}, "frame_id": 1, "intent_version": 1}
+{"t": 548646.8808676, "event": "command_parsed", "mode": "live_stream", "kind": "type", "args": {"text": "Ada Lovelace"}, "frame_id": 1, "intent_version": 1}
+{"t": 548646.8827102, "event": "command_parsed", "mode": "live_stream", "kind": "click", "args": {"x": 470, "y": 452}, "frame_id": 1, "intent_version": 1}
+{"t": 548646.8829014, "event": "command_parsed", "mode": "live_stream", "kind": "click", "args": {"x": 91, "y": 346}, "frame_id": 1, "intent_version": 1}
+{"t": 548646.8830625, "event": "command_parsed", "mode": "live_stream", "kind": "done", "args": {}, "frame_id": 1, "intent_version": 1}
+{"t": 548646.9350401, "event": "command_executed", "kind": "click", "args": {"x": 583, "y": 336}, "frame_id": 1, "intent_version": 1, "latency_ms": 61.6, "dry_run": false, "region_change": 0.0}
+{"t": 548647.0297588, "event": "command_executed", "kind": "type", "args": {"text": "Ada Lovelace"}, "frame_id": 1, "intent_version": 1, "latency_ms": 148.8, "dry_run": false}
+{"t": 548647.0301581, "event": "frame_captured", "frame_id": 2, "changed_ratio": 0.0425, "bytes": 23626, "capture_ms": 95.7}
+{"t": 548647.0326761, "event": "frame_prefilled", "frame_id": 2, "bytes": 23626, "standby": true}
+{"t": 548647.0763164, "event": "command_executed", "kind": "click", "args": {"x": 470, "y": 452}, "frame_id": 1, "intent_version": 1, "latency_ms": 193.6, "dry_run": false, "region_change": 0.108}
+{"t": 548647.106424, "event": "command_executed", "kind": "click", "args": {"x": 91, "y": 346}, "frame_id": 1, "intent_version": 1, "latency_ms": 223.5, "dry_run": false, "region_change": 0.0}
+{"t": 548647.1395439, "event": "frame_captured", "frame_id": 3, "changed_ratio": 0.0312, "bytes": 23697, "capture_ms": 108.9}
+{"t": 548647.2596305, "event": "frame_captured", "frame_id": 4, "changed_ratio": 0.0451, "bytes": 23599, "capture_ms": 119.8}
+{"t": 548647.3172483, "event": "model_usage", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 1, "intent_version": 1, "input_tokens": 807, "output_tokens": 4, "cached_tokens": 0}
+{"t": 548647.377576, "event": "frame_captured", "frame_id": 5, "changed_ratio": 0.0373, "bytes": 23325, "capture_ms": 117.7}
+{"t": 548647.4410817, "event": "frame_prefilled", "frame_id": 4, "bytes": 23599, "standby": true}
+{"t": 548647.5435597, "event": "frame_captured", "frame_id": 6, "changed_ratio": 0.0, "bytes": 23325, "capture_ms": 118.8}
+{"t": 548647.5440187, "event": "infer_call", "call_count": 2, "frame_id": 6, "intent_version": 1, "speculative": false, "changed_ratio": 0.0, "verify_done": true}
+{"t": 548647.5446027, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 6, "intent_version": 1, "intent_text": "Type Ada Lovelace into the Name field, tick the 'I agree to the terms' checkbox, then click the green Save button.", "prefilled": false}
+{"t": 548648.0228361, "event": "model_first_token", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 6, "intent_version": 1}
+{"t": 548648.0230978, "event": "command_parsed", "mode": "live_stream", "kind": "done", "args": {}, "frame_id": 6, "intent_version": 1}
+{"t": 548648.2088062, "event": "observe_stats", "captured": 110, "sent": 6, "dropped": 104}
+{"t": 548648.4528306, "event": "model_usage", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 6, "intent_version": 1, "input_tokens": 1132, "output_tokens": 4, "cached_tokens": 0}
+{"t": 548648.4543217, "event": "command_executed", "kind": "done", "args": {}, "frame_id": 6, "intent_version": 1, "latency_ms": 431.2, "dry_run": false}
+{"t": 548648.4546462, "event": "agent_stopped", "reason": "done"}
+{"t": 548648.4548832, "event": "observe_stats", "captured": 6, "sent": 0, "dropped": 6, "final": true, "total_captured": 116, "total_sent": 6}

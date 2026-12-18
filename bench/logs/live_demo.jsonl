@@ -1,0 +1,112 @@
+{"t": 543141.631555, "event": "agent_started", "mode": "concurrent", "mock": false, "dry_run": false, "text": null}
+{"t": 543142.8553506, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 32934, "capture_ms": 546.1}
+{"t": 543143.1450154, "event": "frame_captured", "frame_id": 2, "changed_ratio": 0.0139, "bytes": 32977, "capture_ms": 51.0}
+{"t": 543143.1978564, "event": "live_connected", "model": "gemini-3.1-flash-live-preview", "modalities": ["AUDIO"]}
+{"t": 543143.1991916, "event": "frame_prefilled", "frame_id": 2, "bytes": 32977}
+{"t": 543143.2088663, "event": "stt_connected", "model": "gemini-transcribe-live-1"}
+{"t": 543143.2263883, "event": "frame_captured", "frame_id": 3, "changed_ratio": 0.0113, "bytes": 32965, "capture_ms": 46.9}
+{"t": 543144.1869278, "event": "frame_captured", "frame_id": 4, "changed_ratio": 0.0447, "bytes": 32305, "capture_ms": 40.9}
+{"t": 543144.1870541, "event": "live_swapped_standby", "model": "gemini-3.1-flash-live-preview"}
+{"t": 543144.1876349, "event": "frame_prefilled", "frame_id": 4, "bytes": 32305}
+{"t": 543145.7687099, "event": "frame_captured", "frame_id": 5, "changed_ratio": 0.0686, "bytes": 32517, "capture_ms": 36.9}
+{"t": 543145.8821336, "event": "infer_call", "call_count": 1, "frame_id": 5, "intent_version": 2, "speculative": true, "changed_ratio": 0.0686}
+{"t": 543145.8822655, "event": "live_swapped_standby", "model": "gemini-3.1-flash-live-preview"}
+{"t": 543145.8822963, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 5, "intent_version": 2, "intent_text": "Okay, boshu.", "prefilled": false}
+{"t": 543145.9696016, "event": "intent_changed", "text": "Okay, bochu.", "version": 3, "previous_version": 2, "speculative_cancelled": true}
+{"t": 543145.9696675, "event": "cancelled", "generation": 1, "reason": "intent_changed"}
+{"t": 543146.0103923, "event": "frame_captured", "frame_id": 6, "changed_ratio": 0.0534, "bytes": 32342, "capture_ms": 40.7}
+{"t": 543146.1155327, "event": "infer_call", "call_count": 2, "frame_id": 6, "intent_version": 3, "speculative": true, "changed_ratio": 0.0534}
+{"t": 543146.1815355, "event": "live_swapped_standby", "model": "gemini-3.1-flash-live-preview"}
+{"t": 543146.1816022, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 6, "intent_version": 3, "intent_text": "Okay, bochu.", "prefilled": false}
+{"t": 543146.2308748, "event": "intent_changed", "text": "Okay bossu.", "version": 4, "previous_version": 3, "speculative_cancelled": true}
+{"t": 543146.2309276, "event": "cancelled", "generation": 2, "reason": "intent_changed"}
+{"t": 543146.3703159, "event": "infer_call", "call_count": 3, "frame_id": 6, "intent_version": 4, "speculative": true, "changed_ratio": 0.0534}
+{"t": 543146.5062763, "event": "live_swapped_standby", "model": "gemini-3.1-flash-live-preview"}
+{"t": 543146.5063477, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 6, "intent_version": 4, "intent_text": "Okay bossu.", "prefilled": false}
+{"t": 543146.7006941, "event": "intent_changed", "text": "Okay, boshu. Oh, sorry", "version": 5, "previous_version": 4, "speculative_cancelled": true}
+{"t": 543146.7007758, "event": "cancelled", "generation": 3, "reason": "intent_changed"}
+{"t": 543146.8606809, "event": "infer_call", "call_count": 4, "frame_id": 6, "intent_version": 5, "speculative": true, "changed_ratio": 0.0534}
+{"t": 543146.8608199, "event": "live_swapped_standby", "model": "gemini-3.1-flash-live-preview"}
+{"t": 543146.8608458, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 6, "intent_version": 5, "intent_text": "Okay, boshu. Oh, sorry", "prefilled": false}
+{"t": 543147.0620219, "event": "frame_captured", "frame_id": 7, "changed_ratio": 0.0543, "bytes": 32305, "capture_ms": 56.5}
+{"t": 543147.159258, "event": "intent_changed", "text": "Okay boss. Oh sorry.", "version": 6, "previous_version": 5, "speculative_cancelled": true}
+{"t": 543147.1594685, "event": "cancelled", "generation": 4, "reason": "intent_changed"}
+{"t": 543147.28589, "event": "infer_call", "call_count": 5, "frame_id": 7, "intent_version": 6, "speculative": true, "changed_ratio": 0.0543}
+{"t": 543147.2859976, "event": "live_swapped_standby", "model": "gemini-3.1-flash-live-preview"}
+{"t": 543147.2867054, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 7, "intent_version": 6, "intent_text": "Okay boss. Oh sorry.", "prefilled": false}
+{"t": 543147.3263737, "event": "observe_stats", "captured": 122, "sent": 7, "dropped": 115}
+{"t": 543147.439718, "event": "frame_captured", "frame_id": 8, "changed_ratio": 0.059, "bytes": 33523, "capture_ms": 41.7}
+{"t": 543147.6738626, "event": "frame_captured", "frame_id": 9, "changed_ratio": 0.0781, "bytes": 34347, "capture_ms": 42.5}
+{"t": 543147.7675587, "event": "frame_captured", "frame_id": 10, "changed_ratio": 0.0434, "bytes": 33783, "capture_ms": 44.3}
+{"t": 543148.6242475, "event": "intent_changed", "text": "Okay boss. Oh sorry. Okay", "version": 7, "previous_version": 6, "speculative_cancelled": true}
+{"t": 543148.6243534, "event": "cancelled", "generation": 5, "reason": "intent_changed"}
+{"t": 543148.7644993, "event": "infer_call", "call_count": 6, "frame_id": 10, "intent_version": 7, "speculative": true, "changed_ratio": 0.0434}
+{"t": 543148.7646309, "event": "live_swapped_standby", "model": "gemini-3.1-flash-live-preview"}
+{"t": 543148.7646604, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 10, "intent_version": 7, "intent_text": "Okay boss. Oh sorry. Okay", "prefilled": false}
+{"t": 543149.5526927, "event": "intent_changed", "text": "Okay boss. Oh sorry. Okay basu", "version": 8, "previous_version": 7, "speculative_cancelled": true}
+{"t": 543149.5527521, "event": "cancelled", "generation": 6, "reason": "intent_changed"}
+{"t": 543149.7012743, "event": "infer_call", "call_count": 7, "frame_id": 10, "intent_version": 8, "speculative": true, "changed_ratio": 0.0434}
+{"t": 543149.7014359, "event": "live_swapped_standby", "model": "gemini-3.1-flash-live-preview"}
+{"t": 543149.7014602, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 10, "intent_version": 8, "intent_text": "Okay boss. Oh sorry. Okay basu", "prefilled": false}
+{"t": 543150.0000553, "event": "speech_end", "source": "voice", "text": "Okay Basu. Oh sorry", "intent_version": 9}
+{"t": 543150.0003435, "event": "intent_changed", "text": "Okay Basu. Oh sorry", "version": 9, "previous_version": 8, "speculative_cancelled": true}
+{"t": 543150.0004435, "event": "cancelled", "generation": 7, "reason": "intent_changed"}
+{"t": 543150.0004934, "event": "infer_call", "call_count": 8, "frame_id": 10, "intent_version": 9, "speculative": false, "changed_ratio": 0.0434}
+{"t": 543150.0273721, "event": "live_swapped_standby", "model": "gemini-3.1-flash-live-preview"}
+{"t": 543150.0274252, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 10, "intent_version": 9, "intent_text": "Okay Basu. Oh sorry", "prefilled": false}
+{"t": 543150.7444778, "event": "model_first_token", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 10, "intent_version": 9}
+{"t": 543150.7445474, "event": "command_parsed", "mode": "live_stream", "kind": "click", "args": {"x": 500, "y": 882}, "frame_id": 10, "intent_version": 9}
+{"t": 543150.745633, "event": "command_parsed", "mode": "live_stream", "kind": "type", "args": {"text": "Okay Basu. Oh sorry"}, "frame_id": 10, "intent_version": 9}
+{"t": 543150.7456877, "event": "command_parsed", "mode": "live_stream", "kind": "key", "args": {"keys": ["enter"]}, "frame_id": 10, "intent_version": 9}
+{"t": 543150.7457133, "event": "command_parsed", "mode": "live_stream", "kind": "done", "args": {}, "frame_id": 10, "intent_version": 9}
+{"t": 543150.7747894, "event": "command_executed", "kind": "click", "args": {"x": 500, "y": 882}, "frame_id": 10, "intent_version": 9, "latency_ms": 30.2, "dry_run": false, "region_change": 0.003}
+{"t": 543150.8247527, "event": "command_executed", "kind": "type", "args": {"text": "Okay Basu. Oh sorry"}, "frame_id": 10, "intent_version": 9, "latency_ms": 79.1, "dry_run": false}
+{"t": 543150.8370932, "event": "command_executed", "kind": "key", "args": {"keys": ["enter"]}, "frame_id": 10, "intent_version": 9, "latency_ms": 91.4, "dry_run": false}
+{"t": 543150.8372899, "event": "command_executed", "kind": "done", "args": {}, "frame_id": 10, "intent_version": 9, "latency_ms": 91.6, "dry_run": false}
+{"t": 543150.9743975, "event": "frame_captured", "frame_id": 11, "changed_ratio": 0.0165, "bytes": 32982, "capture_ms": 42.7}
+{"t": 543151.1051983, "event": "frame_captured", "frame_id": 12, "changed_ratio": 0.026, "bytes": 32665, "capture_ms": 42.7}
+{"t": 543151.3724677, "event": "infer_call", "call_count": 9, "frame_id": 12, "intent_version": 10, "speculative": true, "changed_ratio": 0.026}
+{"t": 543151.3726839, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 12, "intent_version": 10, "intent_text": "Okay ye wala", "prefilled": false}
+{"t": 543151.4106444, "event": "frame_captured", "frame_id": 13, "changed_ratio": 0.0282, "bytes": 32303, "capture_ms": 38.3}
+{"t": 543151.6727048, "event": "frame_captured", "frame_id": 14, "changed_ratio": 0.0365, "bytes": 31238, "capture_ms": 55.9}
+{"t": 543152.3394508, "event": "observe_stats", "captured": 135, "sent": 7, "dropped": 128}
+{"t": 543152.464922, "event": "frame_captured", "frame_id": 15, "changed_ratio": 0.0438, "bytes": 31675, "capture_ms": 43.3}
+{"t": 543153.1248129, "event": "model_first_token", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 12, "intent_version": 10}
+{"t": 543153.1248958, "event": "command_parsed", "mode": "live_stream", "kind": "click", "args": {"x": 500, "y": 882}, "frame_id": 12, "intent_version": 10}
+{"t": 543153.2782478, "event": "intent_changed", "text": "Okay, this is beautiful", "version": 11, "previous_version": 10, "speculative_cancelled": true}
+{"t": 543153.2782982, "event": "cancelled", "generation": 8, "reason": "intent_changed"}
+{"t": 543153.4362338, "event": "infer_call", "call_count": 10, "frame_id": 15, "intent_version": 11, "speculative": true, "changed_ratio": 0.0438}
+{"t": 543153.4364196, "event": "live_swapped_standby", "model": "gemini-3.1-flash-live-preview"}
+{"t": 543153.4364462, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 15, "intent_version": 11, "intent_text": "Okay, this is beautiful", "prefilled": false}
+{"t": 543153.4539521, "event": "intent_changed", "text": "Okay, this is a beautiful", "version": 12, "previous_version": 11, "speculative_cancelled": true}
+{"t": 543153.4540688, "event": "cancelled", "generation": 9, "reason": "intent_changed"}
+{"t": 543153.5828854, "event": "infer_call", "call_count": 11, "frame_id": 15, "intent_version": 12, "speculative": true, "changed_ratio": 0.0438}
+{"t": 543153.899988, "event": "live_swapped_standby", "model": "gemini-3.1-flash-live-preview"}
+{"t": 543153.9000622, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 15, "intent_version": 12, "intent_text": "Okay, this is a beautiful", "prefilled": false}
+{"t": 543153.9426135, "event": "intent_changed", "text": "Okay, this is a beautiful kiddo", "version": 13, "previous_version": 12, "speculative_cancelled": true}
+{"t": 543153.9426876, "event": "cancelled", "generation": 10, "reason": "intent_changed"}
+{"t": 543154.1098213, "event": "infer_call", "call_count": 12, "frame_id": 15, "intent_version": 13, "speculative": true, "changed_ratio": 0.0438}
+{"t": 543154.1770786, "event": "live_swapped_standby", "model": "gemini-3.1-flash-live-preview"}
+{"t": 543154.1772831, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 15, "intent_version": 13, "intent_text": "Okay, this is a beautiful kiddo", "prefilled": false}
+{"t": 543154.4165042, "event": "frame_captured", "frame_id": 16, "changed_ratio": 0.0217, "bytes": 31809, "capture_ms": 40.8}
+{"t": 543154.6487624, "event": "speech_end", "source": "voice", "text": ". Okay Basu. Okay.", "intent_version": 14}
+{"t": 543154.6490118, "event": "intent_changed", "text": ". Okay Basu. Okay.", "version": 14, "previous_version": 13, "speculative_cancelled": true}
+{"t": 543154.6490359, "event": "cancelled", "generation": 11, "reason": "intent_changed"}
+{"t": 543154.6491419, "event": "infer_call", "call_count": 13, "frame_id": 16, "intent_version": 14, "speculative": false, "changed_ratio": 0.0217}
+{"t": 543154.6492326, "event": "live_swapped_standby", "model": "gemini-3.1-flash-live-preview"}
+{"t": 543154.6492548, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 16, "intent_version": 14, "intent_text": ". Okay Basu. Okay.", "prefilled": false}
+{"t": 543155.7070661, "event": "frame_captured", "frame_id": 17, "changed_ratio": 0.0456, "bytes": 31527, "capture_ms": 41.9}
+{"t": 543155.7246312, "event": "model_first_token", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 16, "intent_version": 14}
+{"t": 543155.7246973, "event": "command_parsed", "mode": "live_stream", "kind": "click", "args": {"x": 499, "y": 904}, "frame_id": 16, "intent_version": 14}
+{"t": 543155.7247375, "event": "command_parsed", "mode": "live_stream", "kind": "type", "args": {"text": ". Okay Basu. Okay."}, "frame_id": 16, "intent_version": 14}
+{"t": 543155.7247616, "event": "command_parsed", "mode": "live_stream", "kind": "key", "args": {"keys": ["enter"]}, "frame_id": 16, "intent_version": 14}
+{"t": 543155.7247812, "event": "command_parsed", "mode": "live_stream", "kind": "done", "args": {}, "frame_id": 16, "intent_version": 14}
+{"t": 543155.7477412, "event": "command_executed", "kind": "click", "args": {"x": 499, "y": 904}, "frame_id": 16, "intent_version": 14, "latency_ms": 23.0, "dry_run": false, "region_change": 0.0}
+{"t": 543155.8293551, "event": "command_executed", "kind": "type", "args": {"text": ". Okay Basu. Okay."}, "frame_id": 16, "intent_version": 14, "latency_ms": 104.6, "dry_run": false}
+{"t": 543155.8415228, "event": "command_executed", "kind": "key", "args": {"keys": ["enter"]}, "frame_id": 16, "intent_version": 14, "latency_ms": 116.8, "dry_run": false}
+{"t": 543155.8417108, "event": "command_executed", "kind": "done", "args": {}, "frame_id": 16, "intent_version": 14, "latency_ms": 116.9, "dry_run": false}
+{"t": 543155.905514, "event": "frame_captured", "frame_id": 18, "changed_ratio": 0.0716, "bytes": 31796, "capture_ms": 43.0}
+{"t": 543155.977188, "event": "frame_captured", "frame_id": 19, "changed_ratio": 0.0443, "bytes": 31759, "capture_ms": 40.5}
+{"t": 543156.402834, "event": "frame_captured", "frame_id": 20, "changed_ratio": 0.0321, "bytes": 32264, "capture_ms": 37.9}
+{"t": 543156.7776513, "event": "frame_captured", "frame_id": 21, "changed_ratio": 0.0469, "bytes": 32577, "capture_ms": 40.5}
+{"t": 543156.862662, "event": "frame_captured", "frame_id": 22, "changed_ratio": 0.0495, "bytes": 32708, "capture_ms": 45.3}
