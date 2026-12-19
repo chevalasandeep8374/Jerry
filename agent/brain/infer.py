@@ -18,7 +18,7 @@ import os
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-from agent.brain._text import looks_complete_instruction, normalize_text
+from agent.brain._text import allows_type_text, looks_complete_instruction, normalize_text
 from agent.contracts import Command, Frame, Intent, SharedState, now
 
 DEFAULT_DEBOUNCE_MS = float(os.getenv("INFER_DEBOUNCE_MS", "160"))
@@ -82,6 +82,7 @@ class _ActiveRun:
     scroll_queued_ts: float = 0.0
     pre_scroll_frame_id: int = 0
     block_actions: bool = False
+    allow_type: bool = True
     emitted_action: bool = False
     context_note: Optional[str] = None
     task: Optional[asyncio.Task] = None
@@ -94,6 +95,17 @@ async def _watch_intent_slot(state: SharedState) -> None:
         await state.intent.get_newer(seen)
         seen = state.intent.seq
         state.state_changed.set()
+
+
+def _command_block_reason(run_ctx: _ActiveRun, cmd: Command) -> Optional[str]:
+    """Return a block reason string if policy forbids executing cmd, else None."""
+    if cmd.kind == "done":
+        return None
+    if run_ctx.block_actions:
+        return "incomplete_instruction"
+    if cmd.kind == "type" and not run_ctx.allow_type:
+        return "type_not_requested"
+    return None
 
 
 async def _stream_worker(
@@ -128,6 +140,20 @@ async def _stream_worker(
         if run_ctx.generation != state.generation:
             return
 
+        block_reason = _command_block_reason(run_ctx, cmd)
+        if block_reason is not None:
+            ver = run_ctx.confirmed_version if run_ctx.confirmed_version is not None else cmd.intent_version
+            _safe_log(
+                state,
+                "command_blocked",
+                reason=block_reason,
+                kind=cmd.kind,
+                args=cmd.args,
+                frame_id=cmd.frame_id,
+                intent_version=ver,
+            )
+            continue
+
         if run_ctx.speculative and run_ctx.confirmed_version is None:
             # Hold speculative commands until final confirms (prevents wrong clicks).
             run_ctx.buffer.append(cmd)
@@ -142,18 +168,6 @@ async def _stream_worker(
 
         if run_ctx.confirmed_version is not None:
             cmd.intent_version = run_ctx.confirmed_version
-
-        if run_ctx.block_actions and cmd.kind != "done":
-            _safe_log(
-                state,
-                "command_blocked",
-                reason="incomplete_instruction",
-                kind=cmd.kind,
-                args=cmd.args,
-                frame_id=cmd.frame_id,
-                intent_version=cmd.intent_version,
-            )
-            continue
 
         if cmd.kind == "scroll":
             # Enqueue scroll and cancel the remainder of this plan in code so we
@@ -711,6 +725,7 @@ async def run(
                 speculative=is_speculative,
                 hold_done=hold_done,
                 block_actions=incomplete_final,
+                allow_type=allows_type_text(intent.text),
                 context_note=note,
             )
             run_ctx.task = asyncio.create_task(_stream_worker(state, client, run_ctx))

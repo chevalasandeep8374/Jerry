@@ -50,6 +50,40 @@ DEFAULT_WAKE_PHRASES = (
     "agent",
 )
 
+_TYPE_INTENT_RE = re.compile(
+    r"\b(?:type|typing|write|writing|dictate|dictating|fill\s+(?:in|out)|enter\s+text|spell\s+out)\b",
+    re.IGNORECASE,
+)
+
+
+def extract_wake_command(
+    text: str,
+    wake_phrases: tuple[str, ...] = DEFAULT_WAKE_PHRASES,
+) -> str | None:
+    """Return command body if text starts with a wake word, '' if wake-only, else None."""
+    cleaned = text.strip()
+    if not cleaned:
+        return None
+    phrases = sorted((p.strip() for p in wake_phrases if p.strip()), key=len, reverse=True)
+    # Match optional comma/space inside multi-word wake phrases like "OK, agent".
+    alternatives = []
+    for phrase in phrases:
+        parts = [re.escape(w) for w in phrase.split()]
+        alternatives.append(r"[\s,]+".join(parts))
+    if not alternatives:
+        return None
+    pattern = rf"^(?:{'|'.join(alternatives)})\b(?:[\s,:\.\-!;]+(.*))?$"
+    m = re.match(pattern, cleaned, re.IGNORECASE | re.DOTALL)
+    if m is None:
+        return None
+    body = (m.group(1) or "").strip()
+    return body
+
+
+def allows_type_text(instruction: str) -> bool:
+    """True only when the instruction explicitly asks to type/write/dictate text."""
+    return bool(_TYPE_INTENT_RE.search(instruction or ""))
+
 
 def normalize_words(text: str) -> list[str]:
     """Return lowercased alphanumeric word tokens without punctuation."""
