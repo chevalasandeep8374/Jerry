@@ -2,7 +2,7 @@
 
 Nobody has to talk: a sentence is synthesized once with Windows text-to-speech
 (16 kHz mono WAV) and played INTO the agent instead of the microphone, in real
-time, 100 ms per chunk, exactly like sounddevice would deliver it. Everything
+time, chunk by chunk, exactly like sounddevice would deliver it. Everything
 after the microphone is real: listen.py, Gemini live speech-to-text, voice
 activity detection, speculative start, the model, and the click.
 
@@ -36,7 +36,9 @@ import numpy as np
 
 from bench import run_bench as rb
 
-PHRASE = "Click the green Save button."
+# The agent only listens after its wake word (ACTIVATION=wake, the default), so say it.
+PHRASES = {"wake": ("Agent, click the green Save button.", "click_save_wake.wav"),
+           "always": ("Click the green Save button.", "click_save.wav")}
 TASK = {"id": "voice_click_save", "success": {"type": "click", "target": "save"}}
 LEAD_IN_S = 4.0  # silence before speaking: the agent has started and connected by then
 VOICE_DIR = os.path.join(rb.BENCH, "voice")
@@ -97,7 +99,7 @@ class FakeMicrophone:
                 FakeMicrophone.log.append(("audio_end_ref", end_t))
                 k = 0
                 while not self.stop:
-                    # A real mic delivers each 100 ms chunk when it has been recorded.
+                    # A real mic delivers each chunk when it has been recorded.
                     time.sleep(max(0.0, start + (k + 1) * self.block / 16000 - time.perf_counter()))
                     chunk = mic.audio[k * self.block:(k + 1) * self.block]
                     if len(chunk) < self.block:
@@ -157,9 +159,12 @@ def main() -> None:
     p = argparse.ArgumentParser(description="Voice latency: speculative start ON vs OFF")
     p.add_argument("--runs", type=int, default=5)
     p.add_argument("--tag", default="voice")
+    p.add_argument("--activation", choices=list(PHRASES), default="wake",
+                   help="wake (default, like the real agent): says 'Agent, ...'; always: no wake word")
+    p.add_argument("--child-timeout", type=float, default=20.0, help=argparse.SUPPRESS)
     p.add_argument("--child", nargs=2, metavar=("WAV", "RUN"), help=argparse.SUPPRESS)
     args = p.parse_args()
-    timeout = 20.0
+    timeout = args.child_timeout
     if args.child:
         child(args.child[0], args.child[1], timeout)
         return
@@ -169,9 +174,10 @@ def main() -> None:
     dry = os.getenv("DRY_RUN") == "1"
     os.makedirs(VOICE_DIR, exist_ok=True)
     os.makedirs(rb.LOGS, exist_ok=True)
-    wav = os.path.join(VOICE_DIR, "click_save.wav")
+    phrase, wav_name = PHRASES[args.activation]
+    wav = os.path.join(VOICE_DIR, wav_name)
     if not os.path.exists(wav):
-        make_wav(PHRASE, wav)
+        make_wav(phrase, wav)
 
     with open(os.path.join(rb.BENCH, "tasks.yaml"), encoding="utf-8") as f:
         import yaml
@@ -190,7 +196,8 @@ def main() -> None:
                 if os.path.exists(log_path):
                     os.remove(log_path)
                 rb.prepare_page(page, run_id, dry, cfg["url"])
-                env = dict(os.environ, SPECULATIVE_START="1" if mode == "on" else "0")
+                env = dict(os.environ, SPECULATIVE_START="1" if mode == "on" else "0",
+                           ACTIVATION=args.activation)
                 cmd = [sys.executable, "-m", "bench.voice_bench", "--child", wav, run_id]
                 rb.run_agent_process(page, cmd, env, dry, log_path, timeout)
                 row = summarize(rb.read_log(log_path), page, mode, run_id)
@@ -204,7 +211,8 @@ def main() -> None:
     finally:
         server.shutdown()
 
-    note = (f"Windows TTS saying \"{PHRASE}\" fed in real time instead of a microphone"
+    note = (f"Windows TTS saying \"{phrase}\" (ACTIVATION={args.activation}) fed in real time "
+            "instead of a microphone"
             + (", DRY_RUN" if dry else ", real clicks"))
     with open(os.path.join(rb.BENCH, "voice_results.json"), "w", encoding="utf-8") as f:
         json.dump({"meta": {"note": note, "date": time.strftime("%Y-%m-%d %H:%M")},

@@ -18,3 +18,4 @@ matplotlib>=3.8
 
 # agent/brain (model + voice) — owned by the brain module; keep this in sync with it
 google-genai
+webrtcvad-wheels>=2.0   # local end-of-speech detection (without it: a cruder loudness check)

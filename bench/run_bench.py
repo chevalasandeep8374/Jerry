@@ -213,6 +213,31 @@ def foreground_title() -> str:
     return buf.value
 
 
+def page_is_on_top() -> bool:
+    """Is the test page really the window under the places we click?
+
+    The page's own focus report is not enough: once it said "focused" while the
+    screenshots showed something else. So ask Windows which window is at five
+    points spread over the page (real clicks land on whatever is there).
+    """
+    if sys.platform != "win32":
+        return True
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    user32.WindowFromPoint.argtypes, user32.WindowFromPoint.restype = [wintypes.POINT], wintypes.HWND
+    user32.GetAncestor.argtypes, user32.GetAncestor.restype = [wintypes.HWND, wintypes.UINT], wintypes.HWND
+    user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    w, h = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+    for fx, fy in ((0.08, 0.35), (0.5, 0.35), (0.5, 0.65), (0.75, 0.65), (0.08, 0.85)):
+        top = user32.GetAncestor(user32.WindowFromPoint(wintypes.POINT(int(w * fx), int(h * fy))), 2)
+        buf = ctypes.create_unicode_buffer(512)
+        user32.GetWindowTextW(top, buf, 512)
+        if not buf.value.startswith("Agent Benchmark Page"):
+            return False
+    return True
+
+
 def open_test_page(url: str) -> None:
     """Reuse an open test page tab (reloaded, so it runs the newest page code) or open one."""
     if bring_page_to_front():
@@ -227,10 +252,10 @@ def open_test_page(url: str) -> None:
 def wait_for_focus(page: Page, seconds: float) -> bool:
     deadline = time.time() + seconds
     while time.time() < deadline:
-        if page.has_focus():
+        if page.has_focus() and page_is_on_top():
             return True
         time.sleep(0.05)
-    return page.has_focus()
+    return page.has_focus() and page_is_on_top()
 
 
 def ensure_page_in_front(page: Page) -> bool:
@@ -309,13 +334,13 @@ def run_agent_process(page: Page, cmd: list, env: dict, dry: bool, log_path: str
     while proc.poll() is None and time.time() < hard_deadline:
         # Safety: with real clicks, stop the moment the test page is not in front.
         if not dry:
-            if page.has_focus():
+            if page.has_focus() and page_is_on_top():
                 lost_focus_since = None
             elif lost_focus_since is None:
                 lost_focus_since = time.time()
             elif time.time() - lost_focus_since > 0.3:
                 proc.kill()
-                raise RuntimeError("the test page lost focus during a real-click run "
+                raise RuntimeError("the test page lost focus or was covered during a real-click run "
                                    f"(window in front: '{foreground_title()}'): agent stopped "
                                    "so it cannot click in another window")
         if move_after and not page.move:
@@ -545,6 +570,7 @@ def summary_md(rows: list[dict], meta: dict) -> str:
                "task times are empty. Only the pipeline timing is meaningful.\n")
     md += comparisons_md()
     md += voice_md()
+    md += safety_md()
     md += webrtc_md()
     return md
 
@@ -601,6 +627,25 @@ def comparisons_md() -> str:
                 md += (f"| {ON_OFF.get(agent, agent)} | {st['success']}/{st['n']} | {spread(st['ttfa'])} "
                        f"| {spread(st['e2e'])} | {spread(seg['model'])} | {st['calls']:.1f} "
                        f"| {st['retargeted']} | {st['stale']} | {st['wrong']} |\n")
+    return md
+
+
+def safety_md() -> str:
+    """Casual speech vs real commands, if bench/safety_test.py has been run."""
+    path = os.path.join(BENCH, "safety_results.json")
+    if not os.path.exists(path):
+        return ""
+    with open(path, encoding="utf-8") as f:
+        saved = json.load(f)
+    meta = saved["meta"]
+    md = (f"\n**Safety: casual speech vs commands** (`safety_test.py`, wake word on, run {meta['date']}"
+          + (", DRY_RUN" if meta["dry_run"] else ", real clicks")
+          + (", stopped early" if meta.get("stopped") else "") + ")\n\n"
+          "| Said | Result | Heard as | Actions | Model calls |\n|---|---|---|---|---|\n")
+    for r in saved["rows"]:
+        result = {True: "PASS", False: "**FAIL**", None: "not judged (DRY_RUN)"}[r["ok"]]
+        md += (f"| {r['said']} | {result} | {r['heard'] or '-'} "
+               f"| {', '.join(a['kind'] for a in r['actions']) or 'none'} | {r['model_calls']} |\n")
     return md
 
 
