@@ -59,7 +59,7 @@ COMPARISONS = {
     "prefill": {"agents": ["concurrent", "concurrent_noprefill"], "tasks": ["click_save", "open_report"],
                 "title": "Frame prefill", "setting": "FRAME_PREFILL"},
     "retarget": {"agents": ["concurrent", "concurrent_noretarget"],
-                 "tasks": ["moving_near", "lookalike_near"],
+                 "tasks": ["moving_near", "lookalike_near", "moving_button"],
                  "title": "Local re-target of a stale click", "setting": "RETARGET"},
     "verify": {"agents": ["concurrent_verify", "concurrent_noverify"],
                "tasks": ["multi_step_form", "scroll_bottom", "click_save"],
@@ -443,7 +443,8 @@ def per_run(rows: list[dict], key: str) -> float | None:
 
 def cost_md(rows: list[dict], meta: dict, agents: list[str]) -> str:
     """Model calls, tokens and frames per run: 'continuously aware without burning credits'."""
-    md = ("\n**Cost and back pressure** (mean per run)\n\n"
+    md = ("\n**Cost and back pressure** (mean per run; *per successful task* = "
+          "total spent, failed runs included, divided by successes)\n\n"
           "| Task | Agent | Model calls | Tokens in | Tokens out | Cached tokens "
           "| Frames sent / captured |\n|---|---|---|---|---|---|---|\n")
     for task in meta["task_ids"] + ["**all tasks**"]:
@@ -455,6 +456,20 @@ def cost_md(rows: list[dict], meta: dict, agents: list[str]) -> str:
             md += (f"| {task} | {agent} | {per_run(sub, 'model_calls'):.1f} "
                    f"| {fmt(per_run(sub, 'tokens_in'))} | {fmt(per_run(sub, 'tokens_out'))} "
                    f"| {fmt(per_run(sub, 'tokens_cached'))} | {fmt(sent)} / {fmt(captured)} |\n")
+    # What one SUCCESS costs: everything spent (failed runs included) / tasks solved.
+    for agent in agents:
+        sub = [r for r in rows if r["agent"] == agent]
+        wins = sum(bool(r["success"]) for r in sub)
+        if not wins:
+            continue
+
+        def per_win(key: str) -> float | None:
+            mean = per_run(sub, key)
+            return None if mean is None else mean * len(sub) / wins
+        md += (f"| **per successful task** | {agent} ({wins}/{len(sub)}) | {per_win('model_calls'):.1f} "
+               f"| {fmt(per_win('tokens_in'))} | {fmt(per_win('tokens_out'))} "
+               f"| {fmt(per_win('tokens_cached'))} "
+               f"| {fmt(per_win('frames_sent'))} / {fmt(per_win('frames_captured'))} |\n")
     if all(r.get("tokens_in") is None for r in rows):
         md += "\nTokens: `-` = the model client did not log `model_usage` in these runs.\n"
     return md

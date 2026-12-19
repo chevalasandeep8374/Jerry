@@ -32,7 +32,7 @@ Time to first action (p50, all tasks): **704 ms** concurrent vs **1,459 ms** bas
 | baseline | 140 / 172 (107–186) | 821 / 1,621 (574–2,008) | 492 / 706 (397–722) |
 | concurrent | 4 / 6 (1–16) | 544 / 698 (449–744) | 59 / 81 (13–84) |
 
-**Cost and back pressure** (mean per run)
+**Cost and back pressure** (mean per run; *per successful task* = total spent, failed runs included, divided by successes)
 
 | Task | Agent | Model calls | Tokens in | Tokens out | Cached tokens | Frames sent / captured |
 |---|---|---|---|---|---|---|
@@ -52,6 +52,8 @@ Time to first action (p50, all tasks): **704 ms** concurrent vs **1,459 ms** bas
 | scroll_bottom | concurrent | 4.6 | 2,105 | 11 | 0 | 7 / 205 |
 | **all tasks** | baseline | 1.0 | 792 | 4 | 0 | 1 / 1 |
 | **all tasks** | concurrent | 2.8 | 1,886 | 9 | 0 | 4 / 140 |
+| **per successful task** | baseline (11/35) | 3.2 | 2,519 | 13 | 0 | 3 / 3 |
+| **per successful task** | concurrent (31/35) | 3.2 | 2,129 | 10 | 0 | 4 / 159 |
 
 Concurrent agent over 1 s to first action (p95): `moving_button` (first action p50 1,279 ms, p95 1,583 ms), `moving_lookalike` (first action p50 1,372 ms, p95 2,610 ms).
 

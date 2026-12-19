@@ -19,7 +19,7 @@ merge). Timings are p50 / p95 in ms. **Not met** marks what is still missing.
 | Benchmark against a traditional agent | Sequential baseline (screenshot → whole answer → execute → repeat). 7 tasks × N=5, real clicks; the test page reports success | [sequential_agent.py](baseline/sequential_agent.py), [run_bench.py](bench/run_bench.py) | First action p50: 704 vs 1,459 ms (2.1x faster). Success: 31/35 vs 11/35. Wrong clicks: 0 vs 15 |
 | Same underlying model | Both agents call the same `ModelClient.stream()`: same `LIVE_MODEL`, `thinking_budget=0`, low media resolution, temperature 0, prompt and tools. Only the architecture differs | [sequential_agent.py](baseline/sequential_agent.py), [model.py](agent/brain/model.py) | Model name logged in every `model_request_sent`, both agents |
 | Screen at 30 FPS, model ~2 decisions/s (back pressure) | A 64×36 thumbnail is compared with the last frame *sent*; unchanged captures are dropped before encoding; size-1 `LatestSlot` (newest frame only, no queue) | [observe.py](agent/core/observe.py), [contracts.py](agent/contracts.py) | Frames sent / captured per run: 4 / 140 (the other 97% are dropped before encoding) |
-| UI changes while the model thinks / during a click | Just before each click: compare the ~60×60 px around the target with the frame the model saw. If it changed: **local re-target** (OpenCV, confident and unique match only), otherwise drop and replan | [execute.py](agent/core/execute.py) | `moving_button` 5/5 and `moving_lookalike` 5/5 with 0 wrong clicks (baseline: 0/5 each, 10 wrong clicks). **Re-target never fired in those runs**: the button jumps 412 px on this 125% display, past the 400 px limit, so the click was dropped and replanned (3 calls, 1.3 s). With a 275 px jump it fired 4/4 times (confidence 0.91–1.00, lookalike ≤ 0.72, DRY_RUN). The real-click on/off comparison for that case has not been run yet. Offline test: 5/5 cases ([test_retarget.py](bench/test_retarget.py)) |
+| UI changes while the model thinks / during a click | Just before each click: compare the ~60×60 px around the target with the frame the model saw. If it changed: **local re-target** (OpenCV, confident and unique match only), otherwise drop and replan | [execute.py](agent/core/execute.py) | `moving_button` 5/5 and `moving_lookalike` 5/5 with 0 wrong clicks (baseline: 0/5 each, 10 wrong clicks). **Re-target never fired in those runs**: the limit was 400 screen px and the button jumps 412 on this 125% display, so the click was dropped and replanned (3 calls, 1.3 s). The limit is now 400 logical px (500 screen px here): 12/12 re-targeted in DRY_RUN at 275 and 412 px (confidence 0.91–1.00, lookalike ≤ 0.72). Real clicks with the new limit: not run yet. Offline test: 7/7 cases ([test_retarget.py](bench/test_retarget.py)) |
 | Instruction changes mid-sentence | Intent versions: infer cancels the old stream (`cancel_all`), and the executor drops commands for an older version | [infer.py](agent/brain/infer.py), [execute.py](agent/core/execute.py) | `change_mind` 5/5, 0 wrong clicks (baseline 0/5, clicked Delete 5×). Corrected instruction → click 631 / 696 |
 | Stay aware without burning credits | No change, no call; under 2% change, no call; cooldown; at most 6 calls per intent; partial transcripts debounced; small JPEGs | [observe.py](agent/core/observe.py), [infer.py](agent/brain/infer.py) | Per run: concurrent 2.8 calls, 1,886 tokens in / 9 out; baseline 1.0 call, 792 / 4. Concurrent costs ~2.4x tokens: the check before `done` (+1 call) and replans after stale drops |
 | WebRTC for streaming screen and audio | Optional `--remote` mode: `getDisplayMedia` plus the mic → aiortc, into the same pipeline. Local capture is the default on the same machine (faster, pixel-exact) | [agent/remote/](agent/remote/), [webrtc_latency.py](bench/webrtc_latency.py) | Measured cost of WebRTC: +80 / +145 ms on the screen, +78 / +106 ms on the voice. Whole agent on `click_save`: 526 / 642 remote vs 518 / 625 local (the frame is prefilled before the instruction, so the transport is hidden) |
@@ -128,16 +128,18 @@ Before each command the executor (`execute.py`) runs three checks:
 about to be dropped as UI-changed, the executor first looks for the target
 itself, with no model call. It takes the ~60×60 px patch around the target
 from the frame the model saw and searches the screen now for it with OpenCV
-template matching, within 400 px and inside the usable screen area (never
-the taskbar). It follows the button only if the best match is confident
+template matching, within 400 **logical** px (`RETARGET_MAX_PX`; screen px =
+logical px × display scale, so 500 screen px at 125%) and inside the usable
+screen area (never the taskbar). It follows the button only if the best match is confident
 (score ≥ 0.9, `RETARGET_MIN_CONF`) and unique (it beats every other spot by
 ≥ 0.1, `RETARGET_MARGIN`). Then the click moves there and runs
-(`command_retargeted`, with the confidence and the distance moved). A
+(`command_retargeted`, with the confidence, the display scale, the limit and the distance moved). A
 lookalike button with the same colour and size but another label scores far
 lower, and an identical twin makes the match not unique: in both cases the click is
-dropped. This takes ~14 ms instead of a second model call (~1 s). Tested
+dropped. At 125% scaling the search takes 63 / 73 ms (p50 / p95, 40 calls,
+including the screen grab) instead of a second model call. Tested
 offline in `bench/test_retarget.py` (moved / lookalike / twin / gone / too
-far) and on the page in the `moving_lookalike` task.
+far / 412 px at 125% and at 100%) and on the page in the `moving_lookalike` task.
 
 Each drop is logged as `command_dropped_stale` with a `reason`. The check and
 the click run in one worker-thread call, so nothing can slip in between them.
@@ -342,7 +344,7 @@ Metrics, over N=5 runs per task per agent:
 
 ```bash
 python -m bench.run_bench --compare prefill    # FRAME_PREFILL   on click_save, open_report
-python -m bench.run_bench --compare retarget   # RETARGET        on moving_near, lookalike_near (275 px jump)
+python -m bench.run_bench --compare retarget   # RETARGET        on moving_near, lookalike_near, moving_button
 python -m bench.run_bench --compare verify     # VERIFY_DONE     on multi_step_form, scroll_bottom, click_save
 ```
 
@@ -391,7 +393,7 @@ Time to first action (p50, all tasks): **704 ms** concurrent vs **1,459 ms** bas
 | baseline | 140 / 172 (107–186) | 821 / 1,621 (574–2,008) | 492 / 706 (397–722) |
 | concurrent | 4 / 6 (1–16) | 544 / 698 (449–744) | 59 / 81 (13–84) |
 
-**Cost and back pressure** (mean per run)
+**Cost and back pressure** (mean per run; *per successful task* = total spent, failed runs included, divided by successes)
 
 | Task | Agent | Model calls | Tokens in | Tokens out | Cached tokens | Frames sent / captured |
 |---|---|---|---|---|---|---|
@@ -411,6 +413,8 @@ Time to first action (p50, all tasks): **704 ms** concurrent vs **1,459 ms** bas
 | scroll_bottom | concurrent | 4.6 | 2,105 | 11 | 0 | 7 / 205 |
 | **all tasks** | baseline | 1.0 | 792 | 4 | 0 | 1 / 1 |
 | **all tasks** | concurrent | 2.8 | 1,886 | 9 | 0 | 4 / 140 |
+| **per successful task** | baseline (11/35) | 3.2 | 2,519 | 13 | 0 | 3 / 3 |
+| **per successful task** | concurrent (31/35) | 3.2 | 2,129 | 10 | 0 | 4 / 159 |
 
 Concurrent agent over 1 s to first action (p95): `moving_button` (first action p50 1,279 ms, p95 1,583 ms), `moving_lookalike` (first action p50 1,372 ms, p95 2,610 ms).
 
@@ -503,14 +507,14 @@ transcript (see the change list for `agent/brain`).
   300 ms after the instruction. The first click (model ~500 ms) is dropped as
   stale, the plan is cancelled and a second model call aims at the new place.
   That's two model round trips by design. Local re-target was meant to save the
-  second call, but **it never fired in these runs**: on this 125% display the
-  330 CSS px jump is 412 screen px, more than the 400 px safety limit, so
-  re-target correctly refused. With a 275 px jump (new compare-only tasks
-  `moving_near`, `lookalike_near`) it fired in 4/4 DRY_RUN runs: confidence
-  0.91–1.00, moved exactly 275 px onto the button, and the orange lookalike
-  scored ≤ 0.72, so it was never picked. **Not measured yet:** the real-click
-  `--compare retarget` on those tasks (the run in the table above used the
-  412 px tasks, so it shows 0 re-targets for both settings).
+  second call, but **it never fired in these runs**. That was a bug in the
+  limit: it was 400 *screen* px, and on this 125% display the 330 CSS px jump
+  is 412 screen px. **Fixed after the run**: the limit is now 400 *logical* px
+  (500 screen px here). In DRY_RUN it fired in 12/12 runs, at 275 and at 412 px:
+  confidence 0.91–1.00, on the moved button every time, and the orange lookalike
+  scored ≤ 0.72, so it was never picked. **Not measured yet:** real clicks with
+  the new limit (the comparison table above shows 0 re-targets for both settings
+  because it ran with the old limit).
 - `scroll_bottom`: concurrent 2/5 (task time 4.8–6.8 s, 3 scrolls + click,
   4–6 calls), baseline 0/5 (one screenshot can't plan a scroll *and* the click
   after it). In the 3 failed runs the model aimed the button at y = 950–979
@@ -540,7 +544,9 @@ transcript (see the change list for `agent/brain`).
 
 **Cost.** The concurrent agent uses ~2.4x the tokens of the baseline (1,886 vs
 792 input tokens per run, 2.8 vs 1.0 calls): the check before `done` and the
-replans after stale drops. Back pressure works: 4 frames sent out of 140
+replans after stale drops. But it solves more tasks, so **per successful task**
+it is slightly cheaper: 3.2 calls and 2,129 input tokens vs 3.2 calls and 2,519
+(total spent, failed runs included, divided by successes: 31 and 11). Back pressure works: 4 frames sent out of 140
 captured per run. **Prompt caching is not working**: `cached_tokens` is 0 in
 every model turn of both agents.
 
@@ -554,8 +560,8 @@ the test page.
 **What would fix the rest**
 1. Voice: act at the local end of speech when the partial transcript is stable
    (−~300 ms) → under 1 s.
-2. Re-target: run the real-click `--compare retarget` on `moving_near` /
-   `lookalike_near`; consider a limit in logical pixels (400 × display scale).
+2. Re-target: run the real-click `--compare retarget` with the new
+   logical-pixel limit.
 3. Prompt caching: find out why the Live API reports no cached tokens.
 4. Tell the model when a click was blocked ("that point is the taskbar") so the
    replan doesn't aim at the same place.

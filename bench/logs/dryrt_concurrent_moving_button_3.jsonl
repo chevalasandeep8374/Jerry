@@ -1,0 +1,27 @@
+{"t": 622762.1461447, "event": "agent_started", "mode": "concurrent", "mock": false, "dry_run": true, "text": "Click the orange Moving button."}
+{"t": 622767.6155799, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 21440, "capture_ms": 257.5}
+{"t": 622767.9639447, "event": "live_connected", "model": "gemini-3.1-flash-live-preview", "modalities": ["AUDIO"]}
+{"t": 622767.9697502, "event": "frame_prefilled", "frame_id": 1, "bytes": 21440, "standby": false}
+{"t": 622770.3685087, "event": "speech_end", "source": "text", "text": "Click the orange Moving button.", "intent_version": 1}
+{"t": 622770.3693052, "event": "infer_call", "call_count": 1, "frame_id": 1, "intent_version": 1, "speculative": false, "changed_ratio": 1.0, "verify_done": false}
+{"t": 622770.3722319, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 1, "intent_version": 1, "intent_text": "Click the orange Moving button.", "prefilled": true}
+{"t": 622770.7979163, "event": "frame_captured", "frame_id": 2, "changed_ratio": 0.0499, "bytes": 22346, "capture_ms": 107.2}
+{"t": 622770.8007044, "event": "frame_prefilled", "frame_id": 2, "bytes": 22346, "standby": true}
+{"t": 622770.9465464, "event": "model_first_token", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 1, "intent_version": 1}
+{"t": 622770.9566353, "event": "command_parsed", "mode": "live_stream", "kind": "click", "args": {"x": 500, "y": 656}, "frame_id": 1, "intent_version": 1}
+{"t": 622770.9638324, "event": "command_parsed", "mode": "live_stream", "kind": "done", "args": {}, "frame_id": 1, "intent_version": 1}
+{"t": 622771.0553653, "event": "command_retargeted", "kind": "click", "from_args": {"x": 500, "y": 656}, "args": {"x": 715.0, "y": 656.2}, "frame_id": 1, "intent_version": 1, "region_change": 0.861, "confidence": 0.997, "second_best": 0.665, "scale": 1.25, "limit_px": 500, "distance_px": 412, "distance_logical": 330, "from_px": [960, 708], "to_px": [1372, 708], "retargeted": true}
+{"t": 622771.0555916, "event": "command_executed", "kind": "click", "args": {"x": 715.0, "y": 656.2}, "frame_id": 1, "intent_version": 1, "latency_ms": 99.0, "dry_run": true, "region_change": 0.861, "confidence": 0.997, "second_best": 0.665, "scale": 1.25, "limit_px": 500, "distance_px": 412, "distance_logical": 330, "from_px": [960, 708], "to_px": [1372, 708], "retargeted": true}
+{"t": 622771.3786691, "event": "model_usage", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 1, "intent_version": 1, "input_tokens": 786, "output_tokens": 4, "cached_tokens": 0}
+{"t": 622771.6258102, "event": "frame_captured", "frame_id": 3, "changed_ratio": 0.0, "bytes": 22346, "capture_ms": 113.3}
+{"t": 622771.6262851, "event": "infer_call", "call_count": 2, "frame_id": 3, "intent_version": 1, "speculative": false, "changed_ratio": 0.0, "verify_done": true}
+{"t": 622771.6267932, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 3, "intent_version": 1, "intent_text": "Click the orange Moving button.", "prefilled": false}
+{"t": 622772.3128502, "event": "model_first_token", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 3, "intent_version": 1}
+{"t": 622772.313193, "event": "command_parsed", "mode": "live_stream", "kind": "click", "args": {"x": 700, "y": 656}, "frame_id": 3, "intent_version": 1}
+{"t": 622772.3569646, "event": "command_executed", "kind": "click", "args": {"x": 700, "y": 656}, "frame_id": 3, "intent_version": 1, "latency_ms": 43.8, "dry_run": true, "region_change": 0.0}
+{"t": 622772.3605655, "event": "observe_stats", "captured": 101, "sent": 3, "dropped": 98}
+{"t": 622772.9493826, "event": "command_parsed", "mode": "live_stream", "kind": "done", "args": {}, "frame_id": 3, "intent_version": 1}
+{"t": 622773.9560747, "event": "model_usage", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 3, "intent_version": 1, "input_tokens": 2027, "output_tokens": 20, "cached_tokens": 0}
+{"t": 622773.95774, "event": "command_executed", "kind": "done", "args": {}, "frame_id": 3, "intent_version": 1, "latency_ms": 1008.4, "dry_run": true}
+{"t": 622773.9581482, "event": "agent_stopped", "reason": "done"}
+{"t": 622773.9583336, "event": "observe_stats", "captured": 39, "sent": 0, "dropped": 39, "final": true, "total_captured": 140, "total_sent": 3}
