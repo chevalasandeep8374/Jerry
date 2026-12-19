@@ -31,16 +31,17 @@ from agent.contracts import Intent, SharedState, now
 SAMPLE_RATE = 16_000
 CHANNELS = 1
 DTYPE = "int16"
-CHUNK_MS = 100
-CHUNK_SAMPLES = SAMPLE_RATE * CHUNK_MS // 1000  # 1600 samples = 3200 bytes
+CHUNK_MS = 60
+CHUNK_SAMPLES = SAMPLE_RATE * CHUNK_MS // 1000  # 960 samples = 1920 bytes
 VAD_FRAME_MS = 20
 VAD_FRAME_BYTES = (SAMPLE_RATE * VAD_FRAME_MS // 1000) * 2  # 640 bytes
 
 VAD_AGGRESSIVENESS = int(os.getenv("VAD_AGGRESSIVENESS", "3"))
-LOCAL_VAD_HANGOVER_MS = float(os.getenv("LOCAL_VAD_HANGOVER_MS", "220"))
-PARTIAL_STABLE_MS = float(os.getenv("PARTIAL_STABLE_MS", "120"))
-MAX_EARLY_FINAL_WAIT_MS = float(os.getenv("MAX_EARLY_FINAL_WAIT_MS", "180"))
+LOCAL_VAD_HANGOVER_MS = float(os.getenv("LOCAL_VAD_HANGOVER_MS", "160"))
+PARTIAL_STABLE_MS = float(os.getenv("PARTIAL_STABLE_MS", "150"))
+MAX_EARLY_FINAL_WAIT_MS = float(os.getenv("MAX_EARLY_FINAL_WAIT_MS", "50"))
 RMS_SPEECH_THRESHOLD = float(os.getenv("RMS_SPEECH_THRESHOLD", "500"))
+VAD_MIN_RMS = float(os.getenv("VAD_MIN_RMS", "90"))
 
 DEFAULT_STT_MODELS = (
     "gemini-transcribe-live-1",
@@ -124,17 +125,18 @@ class _LocalVad:
         self.last_voiced_ts: float = 0.0
 
     def _is_frame_voiced(self, frame_bytes: bytes) -> bool:
-        if self._vad is not None and len(frame_bytes) == VAD_FRAME_BYTES:
-            return bool(self._vad.is_speech(frame_bytes, SAMPLE_RATE))
         samples = np.frombuffer(frame_bytes, dtype=np.int16).astype(np.float32)
         if samples.size == 0:
             return False
         rms = float(np.sqrt(np.mean(samples * samples)))
+        if self._vad is not None and len(frame_bytes) == VAD_FRAME_BYTES:
+            return bool(self._vad.is_speech(frame_bytes, SAMPLE_RATE)) and rms >= VAD_MIN_RMS
         return rms > RMS_SPEECH_THRESHOLD
 
-    def process_chunk(self, chunk_ts: float, pcm: bytes) -> tuple[bool, bool, float]:
-        """Inspect 20 ms subframes in a chunk; return (started_now, in_speech, last_voiced_ts)."""
+    def process_chunk(self, chunk_ts: float, pcm: bytes) -> tuple[bool, bool, bool, float]:
+        """Inspect 20 ms subframes; return (started_now, chunk_voiced, in_speech, last_voiced_ts)."""
         started_now = False
+        chunk_voiced = False
         n_frames = max(1, len(pcm) // VAD_FRAME_BYTES)
         for i in range(n_frames):
             sub = pcm[i * VAD_FRAME_BYTES : (i + 1) * VAD_FRAME_BYTES]
@@ -143,6 +145,7 @@ class _LocalVad:
             # Audio chunk timestamp is when the chunk finished capturing.
             frame_ts = chunk_ts - (n_frames - 1 - i) * (VAD_FRAME_MS / 1000.0)
             if self._is_frame_voiced(sub):
+                chunk_voiced = True
                 self._voiced_run += 1
                 self.last_voiced_ts = max(self.last_voiced_ts, frame_ts)
                 if not self.in_speech and self._voiced_run >= 2:  # >= 40 ms speech filters clicks
@@ -150,7 +153,7 @@ class _LocalVad:
                     started_now = True
             else:
                 self._voiced_run = 0
-        return started_now, self.in_speech, self.last_voiced_ts
+        return started_now, chunk_voiced, self.in_speech, self.last_voiced_ts
 
     def end_speech(self) -> None:
         self.in_speech = False
@@ -218,17 +221,24 @@ class _TranscriptCoordinator:
             self.utterance_final_chunks.clear()
             self.early_final_text = ""
 
-    def on_vad_activity(self, started_now: bool, in_speech: bool, last_voiced_ts: float, vad: _LocalVad) -> None:
+    def on_vad_activity(
+        self,
+        started_now: bool,
+        chunk_voiced: bool,
+        in_speech: bool,
+        last_voiced_ts: float,
+        vad: _LocalVad,
+    ) -> None:
         if started_now:
             self._begin_utterance()
-        if not in_speech:
+        if not in_speech or not chunk_voiced:
             return
         self.last_voiced_ts = last_voiced_ts
         if self.hangover_handle is not None:
             self.hangover_handle.cancel()
-        # Measure hangover from when this chunk is processed (at least hangover_s after
-        # last_voiced_ts, without firing early on buffered pre-connect chunks).
-        remaining = max(0.05, self.hangover_s - max(0.0, min(0.10, now() - last_voiced_ts)))
+        # Measure hangover strictly from last_voiced_ts; never reset on silent chunks.
+        elapsed = max(0.0, min(self.hangover_s, now() - last_voiced_ts))
+        remaining = max(0.02, self.hangover_s - elapsed)
         utt = self.utterance_id
         self.hangover_handle = self.loop.call_later(remaining, self._on_local_vad_end, utt, vad)
 
@@ -267,16 +277,19 @@ class _TranscriptCoordinator:
         elapsed_since_end = now() - self.local_vad_ended_ts
         if text:
             since_interim = now() - self.last_interim_ts
-            ready = _looks_actionable_partial(text) and since_interim >= self.stable_s
-            if ready or elapsed_since_end >= self.max_wait_s:
+            complete = _looks_actionable_partial(text)
+            if complete and (since_interim >= self.stable_s or elapsed_since_end >= self.max_wait_s):
                 self._emit(text, final=True)
                 self.early_final_utt = utt_id
                 self.early_final_text = text
                 return
-            if _looks_actionable_partial(text):
+            if complete:
                 wait = min(self.stable_s - since_interim, max(0.0, self.max_wait_s - elapsed_since_end))
+            elif elapsed_since_end < 0.70:
+                # Half-sentence (e.g. "Click the green"): wait up to 700ms instead of acting early.
+                wait = min(0.15, 0.70 - elapsed_since_end)
             else:
-                wait = max(0.0, self.max_wait_s - elapsed_since_end)
+                return
         elif elapsed_since_end < self.max_wait_s:
             wait = self.max_wait_s - elapsed_since_end
         else:
@@ -338,13 +351,16 @@ class _TranscriptCoordinator:
 
         if self.early_final_utt == utt:
             if _differs_in_meaning(self.early_final_text, full_final):
+                prev_version = self.version
+                self._emit(full_final, final=True)
                 with contextlib.suppress(ValueError):
                     self.state.metrics.log(
-                        "stt_final_revised",
+                        "intent_corrected",
                         early_text=self.early_final_text,
                         final_text=full_final,
+                        previous_version=prev_version,
+                        version=self.version,
                     )
-                self._emit(full_final, final=True)
             else:
                 self.last_text = full_final
                 self.last_final = True
@@ -433,8 +449,8 @@ async def _send_audio_loop(
         item = await audio_q.get()
         chunk_ts, pcm = item if isinstance(item, tuple) else (now(), item)
         if vad is not None and coord is not None:
-            started_now, in_speech, last_voiced_ts = vad.process_chunk(chunk_ts, pcm)
-            coord.on_vad_activity(started_now, in_speech, last_voiced_ts, vad)
+            started_now, chunk_voiced, in_speech, last_voiced_ts = vad.process_chunk(chunk_ts, pcm)
+            coord.on_vad_activity(started_now, chunk_voiced, in_speech, last_voiced_ts, vad)
         await session.send_realtime_input(
             audio=types.Blob(data=pcm, mime_type=mime)
         )

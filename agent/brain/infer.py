@@ -21,7 +21,7 @@ from typing import Any, Optional
 
 from agent.contracts import Command, Frame, Intent, SharedState, now
 
-DEFAULT_DEBOUNCE_MS = float(os.getenv("INFER_DEBOUNCE_MS", "200"))
+DEFAULT_DEBOUNCE_MS = float(os.getenv("INFER_DEBOUNCE_MS", "160"))
 MIN_FRAME_CHANGE = float(os.getenv("MIN_FRAME_CHANGE", "0.02"))
 MAX_STEPS_PER_INTENT = int(os.getenv("MAX_STEPS_PER_INTENT", "8"))
 SAME_INTENT_COOLDOWN_S = float(os.getenv("SAME_INTENT_COOLDOWN_S", "0.25"))
@@ -415,6 +415,9 @@ async def run(
                     wait_changed_task.cancel()
                     with contextlib.suppress(asyncio.CancelledError):
                         await wait_changed_task
+                cur_task = asyncio.current_task()
+                if cur_task is not None and cur_task.cancelling() > 0:
+                    raise asyncio.CancelledError
 
             if state.state_changed.is_set():
                 state.state_changed.clear()
