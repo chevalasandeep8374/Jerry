@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import inspect
+import json
 import os
 from dataclasses import dataclass, field
 from typing import Any, Optional
@@ -55,6 +56,47 @@ def _request_fresh_frame() -> None:
     with contextlib.suppress(Exception):
         from agent.core import observe
         observe.request_frame()
+
+
+def _latest_blocked_click(
+    metrics_path: Optional[str],
+    intent_version: int,
+    after_ts: float,
+) -> Optional[tuple[float, int, int]]:
+    """Read tail of public Metrics JSONL to find any recent blocked taskbar click."""
+    if not metrics_path:
+        return None
+    try:
+        with open(metrics_path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            f.seek(max(0, size - 8192), os.SEEK_SET)
+            tail = f.read().decode("utf-8", errors="ignore")
+    except OSError:
+        return None
+
+    for line in reversed(tail.splitlines()):
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            rec = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        ts = float(rec.get("t", 0.0) or 0.0)
+        if ts <= after_ts:
+            break
+        if rec.get("event") != "command_blocked":
+            continue
+        if rec.get("reason") != "outside_work_area":
+            continue
+        rec_ver = rec.get("intent_version")
+        if rec_ver is not None and rec_ver != intent_version:
+            continue
+        args = rec.get("args") or {}
+        if "x" in args and "y" in args:
+            return ts, int(args["x"]), int(args["y"])
+    return None
 
 
 def _make_default_client(state: SharedState) -> Any:
@@ -334,6 +376,7 @@ async def run(
     verify_replan: bool = False
     had_action_intent_version: int = 0
     completed_task_exists: bool = False
+    last_reported_blocked_ts: float = 0.0
 
     def active_is_running() -> bool:
         return active is not None and active.task is not None and not active.task.done()
@@ -623,6 +666,12 @@ async def run(
             if frame is None or not intent.text.strip():
                 continue
 
+            blocked_hit = _latest_blocked_click(
+                getattr(state.metrics, "path", None),
+                intent.version,
+                last_reported_blocked_ts,
+            )
+
             # Reset per-intent counters when the intent actually changes.
             is_new_intent = intent.version != last_intent_version
             if is_new_intent:
@@ -660,10 +709,11 @@ async def run(
                     state.generation != last_call_generation
                     or replan_after_scroll
                     or verify_replan
+                    or blocked_hit is not None
                 )
                 if done_intent_version == intent.version and not replan:
                     continue
-                if frame.id == last_frame_id and not verify_replan:
+                if frame.id == last_frame_id and not verify_replan and blocked_hit is None:
                     continue
                 if frame.changed_ratio < MIN_FRAME_CHANGE and not replan:
                     continue
@@ -671,7 +721,7 @@ async def run(
                     continue
                 cooldown_left = (
                     0.0
-                    if (replan_after_scroll or verify_replan)
+                    if (replan_after_scroll or verify_replan or blocked_hit is not None)
                     else (SAME_INTENT_COOLDOWN_S - (now() - last_call_ts))
                 )
                 if cooldown_left > 0:
@@ -686,10 +736,15 @@ async def run(
                     if intent.version != last_intent_version:
                         state.state_changed.set()
                         continue
-                    replan = state.generation != last_call_generation
+                    blocked_hit = _latest_blocked_click(
+                        getattr(state.metrics, "path", None),
+                        intent.version,
+                        last_reported_blocked_ts,
+                    )
+                    replan = state.generation != last_call_generation or blocked_hit is not None
                     if (
                         (done_intent_version == intent.version and not replan)
-                        or frame.id == last_frame_id
+                        or (frame.id == last_frame_id and blocked_hit is None)
                         or (frame.changed_ratio < MIN_FRAME_CHANGE and not replan)
                     ):
                         continue
@@ -730,14 +785,29 @@ async def run(
                 verify_done=is_verify_call,
             )
 
-            note: Optional[str] = None
+            note_parts: list[str] = []
             if is_verify_call:
-                note = _VERIFY_DONE_PROMPT
+                note_parts.append(_VERIFY_DONE_PROMPT)
             elif scrolled_intent_version == intent.version:
-                note = (
+                note_parts.append(
                     "A scroll already executed. Inspect this updated screenshot: click the target "
                     "now if it is visible, or scroll again only if it is still off-screen."
                 )
+            if blocked_hit is not None:
+                b_ts, bx, by = blocked_hit
+                last_reported_blocked_ts = b_ts
+                _safe_log(
+                    state,
+                    "blocked_click_feedback",
+                    x=bx,
+                    y=by,
+                    intent_version=intent.version,
+                )
+                note_parts.append(
+                    f"your last click at ({bx}, {by}) was blocked: that area is the taskbar. "
+                    "Aim higher inside the usable screen area above the taskbar."
+                )
+            note: Optional[str] = " ".join(note_parts) if note_parts else None
             run_ctx = _ActiveRun(
                 intent=intent,
                 frame=frame,
