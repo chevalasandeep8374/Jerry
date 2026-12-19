@@ -76,17 +76,28 @@ On multi-step tasks, emitting `done()` blindly in the same turn as queued clicks
   - Adding settle + fresh capture + verification round-trip adds **`~1.8–2.6 s`** to `done()` (`done_ms` p50 `805 ms` OFF vs `3,411 ms` ON in post-edit run; `896 ms` OFF vs `2,707 ms` ON in earlier run).
   - Reliability: On batch 1 (`task-710`), `verify_done=False` scored `1/5` and `verify_done=True` scored **`5/5`**. On post-edit batches (`task-744` / `task-751`), both scored `0/5` because under `MEDIA_RESOLUTION_LOW` (66 image tokens) the model aimed at `(344, 359)` (`1 px` below the `24 px`-tall `#agree` checkbox at `y=334..358`) on both Call 1 and Call 2 — confirming that `VERIFY_DONE=1` reliably detected the incomplete form, avoided re-typing Name (`'Ada Lovelace'`), and re-tried missing controls, bounded by `LOW`-res pointing precision on tiny checkboxes.
 
-## 9. Prompt Caching Investigation & Per-Call Cost (`model.py`)
-We investigated both Gemini Live API docs, `google.genai.types.LiveConnectConfig`, and live multi-turn `usage_metadata` on `gemini-3.1-flash-live-preview` (`MEDIA_RESOLUTION_LOW`, `thinking_budget=0`):
-- **What IS cached / reused:** Nothing is billed as cached tokens (`cached_content_token_count` is **`None` / `0`** on every Live turn). In `google-genai`, `LiveConnectConfig` exposes **no** `cached_content` field, and Gemini Live (`bidiGenerateContent`) docs state that explicit `cachedContents` and REST implicit prefix caching are not applied to stateful bidirectional WebSocket sessions. Instead, `system_instruction` + the 6 tool declarations (`~522` text tokens) are transmitted **once** during WebSocket setup rather than resent in client payloads per turn, and `MEDIA_RESOLUTION_LOW` keeps each JPEG down to **`66` image tokens** (vs `258+` at higher resolution).
-- **Evidence (live 3-turn probe on `gemini-3.1-flash-live-preview`):**
-  - Turn 1: `prompt_token_count = 791` (`TEXT: 522`, `IMAGE: 66`), `response_token_count = 4`, `cached_content_token_count = None`
-  - Turn 2: `prompt_token_count = 1,892` (`TEXT: 1,116`, `IMAGE: 264`), `response_token_count = 19`, `cached_content_token_count = None`
-  - Turn 3: `prompt_token_count = 2,172` (`TEXT: 1,176`, `IMAGE: 396`), `response_token_count = 19`, `cached_content_token_count = None`
-  - Notice `prompt_token_count` grows cumulatively inside one WebSocket session (`791 → 1,892 → 2,172`); swapping to a clean standby on interrupts/stale UI keeps token history bounded.
-- **Estimated token cost per call (`gemini-3.1-flash-live-preview` paid tier: `$0.75 / 1M` text input, `$1.00 / 1M` image input, `$4.50 / 1M` text output):**
-  - Turn 1 (`~791` input incl. `66` image, `4–19` output): **`~$0.0006` per single-turn call**.
-  - Turn 2 follow-up in same session (`~1,892` input incl. `264` image, `19` output): **`~$0.0015`** (`~$0.0021` for a 2-turn verified task). Keeping voice calls at **`1.0` call/cmd** (Item #2, down from `3.0`) and `MEDIA_RESOLUTION_LOW` (`66` img tokens) are the real cost levers on Live.
+## 9. Prompt Caching Investigation, Session Reset & Context Growth (`model.py` & `infer.py`)
+We investigated the Gemini API docs, `google.genai.types.LiveConnectConfig`, and live multi-turn `usage_metadata` on `gemini-3.1-flash-live-preview` (`MEDIA_RESOLUTION_LOW`, `thinking_budget=0`):
+- **Why `cached_tokens` is always `0` on Live (`gemini-3.1-flash-live-preview`):**
+  1. **Context caching is not supported on this Live model:** The official [`gemini-3.1-flash-live-preview` docs](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-live-preview) (and [`gemini-3.8-live` docs](https://ai.google.dev/gemini-api/docs/models/gemini-3.8-live)) explicitly list **Context caching: `not-supported`** with no cached pricing tier, and `google.genai.types.LiveConnectConfig` exposes no `cached_content` field for explicit caching.
+  2. **Minimum prefix floor:** Per the [Gemini Context Caching docs](https://ai.google.dev/gemini-api/docs/caching), implicit prefix caching requires at least **`4,096` input tokens** on Gemini 3 / Gemini 4 models (`2,048` on Gemini 2.5). Our fixed setup prefix (`SYSTEM_INSTRUCTION` + 6 tools) is **`~522` tokens** (`~784–869` total Turn 1 input tokens including the low-res JPEG and prompt). Even when we probed a bloated **`5,628`-token** fixed `system_instruction` (`> 4,096` minimum) live on `gemini-3.1-flash-live-preview`, `cached_content_token_count` remained **`None` (`0`)** on both Turn 1 (`5,628` input) and Turn 2 (`11,561` input).
+- **Why our persistent Live session still avoids prefix resend overhead:** Because `ModelClient` keeps one WebSocket session open (`BidiGenerateContentSetup`), `system_instruction` and all 6 function tool schemas are sent **once during the initial handshake**, never resent by the client on subsequent turns within that session, and `MEDIA_RESOLUTION_LOW` keeps each JPEG to `~66` image tokens (`~$0.0006` per single-turn call at `$0.75/1M` text in, `$1.00/1M` image in, `$4.50/1M` text out).
+- **Context growth across turns — session reset & turn cap (`model.py` & `infer.py`):**
+  - Left uncapped inside one persistent WebSocket, `input_tokens` accumulates monotonically across turns/tasks (`869 → 2,037 → 2,309 → 2,580 → 2,849 → 3,121`; or **`3,663`** by Task 4 with `VERIFY_DONE=1`).
+  - Note on server `ContextWindowCompressionConfig`: we tested `trigger_tokens=1100, sliding_window=800` on `gemini-3.1-flash-live-preview`, and mid-turn sliding-window eviction around `1,100` tokens corrupted active tool-turn state on Turn 2 (`LIVE_COMPRESS` remains opt-in `0` by default).
+  - Instead, we bound context cleanly without risking tool state:
+    1. **Between-task 0 ms reset (`infer.py`, `LIVE_RESET_BETWEEN_TASKS=1`):** once a task finishes (`done()`) and a new distinct instruction starts, `infer.py` calls `client.reset_session(frame)` to promote the pre-warmed standby WebSocket cleanly so every task begins with fresh history (`~868` input tokens).
+    2. **Intra-session turn cap (`model.py`, `MAX_SESSION_TURNS=3`):** even within a single long multi-turn retry loop, primary reconnects to standby after `3` turns so tokens never grow unboundedly.
+- **Measured Tokens/Turn BEFORE vs AFTER (`gemini-3.1-flash-live-preview`, live):**
+  - **6-turn single-session probe:**
+    - Before (uncapped): `[869, 2037, 2309, 2580, 2849, 3121]` (`cached=0`)
+    - After (`MAX_SESSION_TURNS=3`): `[869, 2037, 2309, 869, 2037, 2309]` (`cached=0`)
+  - **4-task `infer.run()` sequence (`VERIFY_DONE=0`):**
+    - Before (`reset=0`, uncapped): `[868, 2039, 2310, 2579]` → total **`7,796`** (`avg 1,949.0 / call`)
+    - After (`reset=1`, `cap=3`): **`[868, 869, 869, 868]`** → total **`3,474`** (`avg 868.5 / call`, **`-55.4%`** input tokens)
+  - **4-task `infer.run()` sequence (`VERIFY_DONE=1`):**
+    - Before (`reset=0`, uncapped): `[868, 1079, 2399, 1396, 3032, 1712, 3663, 2027]` → total **`16,176`** (`avg 2,022.0 / call`)
+    - After (`reset=1`, `cap=3`): **`[868, 1079, 869, 1081, 869, 1080, 868, 1079]`** → total **`7,793`** (`avg 974.1 / call`, **`-51.8%`** input tokens)
 
 ## 10. Per-Call Token Usage Logging (`model.py` & `infer.py`)
 - `ModelClient._log_usage()` emits `"model_usage"` **once per model turn** for both `stream()` (`mode="live_stream"`) and `decide_once()` (`mode="baseline_once"`), recording `input_tokens: int`, `output_tokens: int`, and `cached_tokens: int` (`0` when `cached_content_token_count` is `None`), plus `model`, `frame_id`, and `intent_version`.

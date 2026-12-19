@@ -28,6 +28,7 @@ SAME_INTENT_COOLDOWN_S = float(os.getenv("SAME_INTENT_COOLDOWN_S", "0.25"))
 SPECULATIVE_START = os.getenv("SPECULATIVE_START", "1") == "1"
 FRAME_PREFILL = os.getenv("FRAME_PREFILL", "1") == "1"
 VERIFY_DONE = os.getenv("VERIFY_DONE", "1") == "1"
+RESET_BETWEEN_TASKS = os.getenv("LIVE_RESET_BETWEEN_TASKS", "1") == "1"
 _VERIFY_DONE_PROMPT = (
     "Is the task complete? If not, continue. "
     "Inspect the screenshot carefully: if all requested parts are already visible on screen, "
@@ -275,6 +276,7 @@ async def run(
     debounce_ms: Optional[float] = None,
     frame_prefill: Optional[bool] = None,
     verify_done: Optional[bool] = None,
+    reset_between_tasks: Optional[bool] = None,
 ) -> None:
     """Entry point required by CONTRACT.md: low-latency infer loop."""
     if client is None:
@@ -285,6 +287,7 @@ async def run(
     use_speculative = SPECULATIVE_START if speculative_start is None else speculative_start
     use_prefill = FRAME_PREFILL if frame_prefill is None else frame_prefill
     use_verify_done = VERIFY_DONE if verify_done is None else verify_done
+    use_task_reset = RESET_BETWEEN_TASKS if reset_between_tasks is None else reset_between_tasks
     debounce_s = (DEFAULT_DEBOUNCE_MS if debounce_ms is None else debounce_ms) / 1000.0
 
     # Pre-warm persistent Gemini Live session in background and prefill the initial frame.
@@ -330,6 +333,7 @@ async def run(
     verified_done_version: Optional[int] = None
     verify_replan: bool = False
     had_action_intent_version: int = 0
+    completed_task_exists: bool = False
 
     def active_is_running() -> bool:
         return active is not None and active.task is not None and not active.task.done()
@@ -349,7 +353,7 @@ async def run(
         nonlocal done_intent_version, waiting_scroll_after_frame_id
         nonlocal scroll_queued_ts, scroll_intent_version, scrolled_intent_version, scroll_frame_requested
         nonlocal pending_verify_cmd, verify_intent_version, verify_empty_since
-        nonlocal verify_frame_req_id, verify_frame_req_ts, had_action_intent_version
+        nonlocal verify_frame_req_id, verify_frame_req_ts, had_action_intent_version, completed_task_exists
         if run_ctx.generation != state.generation:
             return
         if run_ctx.saw_scroll:
@@ -385,9 +389,11 @@ async def run(
             done_cmd.intent_version = run_ver
             state.actions.put_nowait(done_cmd)
             done_intent_version = run_ver
+            completed_task_exists = True
             return
         if run_ctx.saw_done and not run_ctx.speculative:
             done_intent_version = run_ver
+            completed_task_exists = True
 
     def harvest_finished_active() -> None:
         nonlocal active
@@ -469,6 +475,7 @@ async def run(
                     last_intent_text = intent.text
                     if was_done and not active.saw_scroll and active.pending_done_cmd is None:
                         done_intent_version = intent.version
+                        completed_task_exists = True
                     if active.task is not None and active.task.done():
                         finish_active_run(active)
                         active = None
@@ -626,6 +633,19 @@ async def run(
                     continue
                 steps_for_intent = 0
                 if not _same_intent(intent.text, last_intent_text):
+                    if (
+                        use_task_reset
+                        and completed_task_exists
+                        and done_intent_version is not None
+                        and hasattr(client, "reset_session")
+                    ):
+                        # Previous task finished with done(); swap to warm standby (< 1 ms)
+                        # so the new task starts with a clean context window (~784 tokens).
+                        if inspect.signature(client.reset_session).parameters:
+                            await client.reset_session(frame)
+                        else:
+                            await client.reset_session()
+                        completed_task_exists = False
                     done_intent_version = None
                     spec_confirmed_version = None
                     scrolled_intent_version = None

@@ -20,6 +20,14 @@ from agent.contracts import Command, Frame, Intent, Metrics, now
 DEFAULT_LIVE_MODEL = "gemini-3.1-flash-live-preview"
 DEFAULT_BASELINE_MODEL = "gemini-3.1-flash-lite"
 
+# Between-task swap resets context to ~800 tokens in <1 ms; capping turns per session avoids
+# unbounded history growth during multi-turn retries (server compression disabled by default
+# because mid-turn sliding-window eviction breaks Live tool-turn continuity on 3.1-flash-live).
+LIVE_COMPRESS = os.getenv("LIVE_COMPRESS", "0") == "1"
+LIVE_COMPRESS_TRIGGER = int(os.getenv("LIVE_COMPRESS_TRIGGER", "1100"))
+LIVE_COMPRESS_TARGET = int(os.getenv("LIVE_COMPRESS_TARGET", "800"))
+MAX_SESSION_TURNS = int(os.getenv("MAX_SESSION_TURNS", "3"))
+
 # Short, fixed system instruction so prefix/prompt caching hits on every turn.
 SYSTEM_INSTRUCTION = (
     "You control a desktop UI from screenshots and user instructions. "
@@ -243,12 +251,15 @@ class ModelClient:
         self._primary_frame_id: Optional[int] = None
         self._stale_standby_frame_id: int = 0
         self._swap_count: int = 0
+        self._session_turns: int = 0
         self._frame_getter: Optional[Callable[[], Optional[Frame]]] = None
 
         # Thinking mode preference: "budget_0" is fastest on gemini-3.1-flash-live-preview
         # (avoids ThinkingLevel.MINIMAL scheduler spikes); falls back cleanly per model.
         self._live_thinking_mode = "budget_0"
         self._live_modalities = ["AUDIO"]
+        self._live_use_compression = LIVE_COMPRESS
+        self._max_session_turns = MAX_SESSION_TURNS
         self._baseline_use_thinking = True
 
     def _log(self, event: str, **fields) -> None:
@@ -302,6 +313,11 @@ class ModelClient:
             kwargs["thinking_config"] = types.ThinkingConfig(
                 thinking_level=types.ThinkingLevel.MINIMAL
             )
+        if self._live_use_compression:
+            kwargs["context_window_compression"] = types.ContextWindowCompressionConfig(
+                trigger_tokens=LIVE_COMPRESS_TRIGGER,
+                sliding_window=types.SlidingWindow(target_tokens=LIVE_COMPRESS_TARGET),
+            )
         return types.LiveConnectConfig(**kwargs)
 
     async def _open_session(self) -> tuple[Any, Any]:
@@ -328,6 +344,9 @@ class ModelClient:
                     continue
                 if self._live_modalities == ["AUDIO"] and ("modalities" in msg or "1007" in msg):
                     self._live_modalities = ["TEXT"]
+                    continue
+                if self._live_use_compression and ("compression" in msg.lower() or "1007" in msg):
+                    self._live_use_compression = False
                     continue
                 if attempt == 4:
                     raise
@@ -454,6 +473,7 @@ class ModelClient:
                     self._standby_prefilled_frame_id = None
                     self._should_reconnect = False
                     self._prefilled_frame_id = promoted_prefill_id
+                    self._session_turns = 0
                     if had_session:
                         self._swap_count += 1
                     self._log(
@@ -469,6 +489,7 @@ class ModelClient:
         self._session = session
         self._should_reconnect = False
         self._prefilled_frame_id = None
+        self._session_turns = 0
         if had_session:
             self._swap_count += 1
         self._log("live_connected", model=self.live_model, modalities=self._live_modalities)
@@ -539,10 +560,12 @@ class ModelClient:
                 else:
                     self._should_reconnect = True
 
-    async def reset_session(self) -> None:
-        """Drop the current Live session so the next turn uses the standby or a clean one."""
+    async def reset_session(self, target_frame: Optional[Frame] = None) -> None:
+        """Swap cleanly to the warm standby session (< 1 ms) so the next task starts fresh."""
         async with self._session_lock:
-            self._retire_primary_in_bg()
+            target_id = target_frame.id if target_frame is not None else None
+            await self._swap_to_standby_or_open(target_frame_id=target_id)
+            self._log("session_reset", prefilled_frame_id=self._prefilled_frame_id)
 
     async def close(self) -> None:
         """Close both primary and standby Live sessions cleanly."""
@@ -598,8 +621,10 @@ class ModelClient:
                 turn_finished = False
                 yielded_any = False
                 last_usage: Any = None
+                tool_rounds = 0
 
                 try:
+                    self._session_turns += 1
                     self._log(
                         "model_request_sent",
                         mode="live_stream",
@@ -662,6 +687,10 @@ class ModelClient:
                                 )
                             # Acknowledge tool calls immediately so the server can emit the next step.
                             await session.send_tool_response(function_responses=responses)
+                            tool_rounds += 1
+                            if tool_rounds >= 12:
+                                self._should_reconnect = True
+                                break
 
                         sc = msg.server_content
                         if sc is not None:
@@ -705,7 +734,7 @@ class ModelClient:
                     )
                     self._prefilled_frame_id = None
                     self._primary_frame_id = None
-                    if not turn_finished:
+                    if not turn_finished or (self._max_session_turns > 0 and self._session_turns >= self._max_session_turns):
                         self._should_reconnect = True
 
     async def decide_once(
