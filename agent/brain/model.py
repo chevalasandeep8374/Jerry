@@ -30,7 +30,11 @@ SYSTEM_INSTRUCTION = (
     "(only omit done() if you need to see an updated screenshot first, e.g. after scrolling). "
     "Call the tools in the exact order they must run. To type into a field, click "
     "that field first, then call type_text. After scroll() do NOT call done(): "
-    "stop and wait for the next screenshot."
+    "stop and wait for the next screenshot. "
+    "IMPORTANT: If the instruction is incomplete or cut off (ends in an article, "
+    "preposition, or bare color/adjective without a target noun, like 'Click the green' "
+    "or 'Open the') OR is casual speech / not a UI command, DO NOT guess or act — "
+    "immediately call ONLY done() with no other action."
 )
 
 

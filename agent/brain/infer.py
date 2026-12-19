@@ -15,10 +15,10 @@ import asyncio
 import contextlib
 import inspect
 import os
-import re
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
+from agent.brain._text import looks_complete_instruction, normalize_text
 from agent.contracts import Command, Frame, Intent, SharedState, now
 
 DEFAULT_DEBOUNCE_MS = float(os.getenv("INFER_DEBOUNCE_MS", "160"))
@@ -36,42 +36,12 @@ _VERIFY_DONE_PROMPT = (
     "text already filled in a field) and then call done()."
 )
 
-# Words that usually signal the user hasn't finished saying the target yet.
-_INCOMPLETE_ENDINGS = {
-    "a", "an", "the", "to", "on", "in", "at", "for", "of", "with", "and",
-    "or", "by", "from", "into", "onto", "that", "this", "my", "your",
-    "some", "any", "all", "both", "more", "other", "another",
-    "please", "no", "wait", "actually", "instead",
-    # Trailing modifiers / verbs that almost always precede the UI target noun.
-    "green", "red", "blue", "orange", "yellow", "gray", "grey", "black", "white",
-    "primary", "secondary", "top", "bottom", "left", "right", "upper", "lower",
-    "first", "second", "third", "last", "next", "new",
-    "click", "press", "type", "enter", "open", "close", "select", "double", "move",
-}
-_STANDALONE_COMMANDS = {
-    "scroll", "stop", "done", "cancel", "enter", "escape", "back", "refresh",
-}
-
-
 def _normalize_text(text: str) -> str:
-    cleaned = re.sub(r"[^\w\s]", "", text.lower())
-    return " ".join(cleaned.split())
+    return normalize_text(text)
 
 
 def _same_intent(a: str, b: str) -> bool:
-    return _normalize_text(a) == _normalize_text(b)
-
-
-def looks_complete_instruction(text: str) -> bool:
-    """Heuristic: does a partial (non-final) transcript look actionable already?"""
-    words = _normalize_text(text).split()
-    if not words:
-        return False
-    if len(words) == 1:
-        return words[0] in _STANDALONE_COMMANDS
-    if words[-1] in _INCOMPLETE_ENDINGS:
-        return False
-    return len(" ".join(words)) >= 6
+    return normalize_text(a) == normalize_text(b)
 
 
 def _safe_log(state: SharedState, event: str, **fields: Any) -> None:
@@ -111,6 +81,8 @@ class _ActiveRun:
     deferred_done_cmd: Optional[Command] = None
     scroll_queued_ts: float = 0.0
     pre_scroll_frame_id: int = 0
+    block_actions: bool = False
+    emitted_action: bool = False
     context_note: Optional[str] = None
     task: Optional[asyncio.Task] = None
 
@@ -171,12 +143,25 @@ async def _stream_worker(
         if run_ctx.confirmed_version is not None:
             cmd.intent_version = run_ctx.confirmed_version
 
+        if run_ctx.block_actions and cmd.kind != "done":
+            _safe_log(
+                state,
+                "command_blocked",
+                reason="incomplete_instruction",
+                kind=cmd.kind,
+                args=cmd.args,
+                frame_id=cmd.frame_id,
+                intent_version=cmd.intent_version,
+            )
+            continue
+
         if cmd.kind == "scroll":
             # Enqueue scroll and cancel the remainder of this plan in code so we
             # always wait for the post-scroll frame before deciding the next click/done.
             cur = state.latest_frame.get()
             run_ctx.saw_scroll = True
             run_ctx.saw_done = False
+            run_ctx.emitted_action = True
             run_ctx.pre_scroll_frame_id = cur.id if cur is not None else run_ctx.frame.id
             run_ctx.scroll_queued_ts = now()
             await state.actions.put(cmd)
@@ -191,6 +176,7 @@ async def _stream_worker(
             # is logged before --exit-on-done tears down Metrics); real actions still dispatch live.
             run_ctx.deferred_done_cmd = cmd
             continue
+        run_ctx.emitted_action = True
         await state.actions.put(cmd)
 
     if (
@@ -204,6 +190,14 @@ async def _stream_worker(
         if run_ctx.confirmed_version is not None:
             done_cmd.intent_version = run_ctx.confirmed_version
         await state.actions.put(done_cmd)
+    elif (
+        run_ctx.block_actions
+        and not run_ctx.saw_done
+        and run_ctx.generation == state.generation
+    ):
+        await state.actions.put(
+            Command("done", {}, run_ctx.frame.id, run_ctx.intent.version, now())
+        )
 
 
 def _flush_confirmed_buffer(state: SharedState, run_ctx: _ActiveRun, final_intent: Intent) -> None:
@@ -220,6 +214,7 @@ def _flush_confirmed_buffer(state: SharedState, run_ctx: _ActiveRun, final_inten
         cmd.intent_version = final_intent.version
         cmd.created_ts = refresh_ts
         if cmd.kind == "scroll":
+            run_ctx.emitted_action = True
             state.actions.put_nowait(cmd)
             run_ctx.saw_scroll = True
             run_ctx.saw_done = False
@@ -234,6 +229,7 @@ def _flush_confirmed_buffer(state: SharedState, run_ctx: _ActiveRun, final_inten
         if cmd.kind == "done" and stream_still_active:
             run_ctx.deferred_done_cmd = cmd
             continue
+        run_ctx.emitted_action = True
         state.actions.put_nowait(cmd)
     run_ctx.buffer.clear()
 
@@ -319,6 +315,7 @@ async def run(
     verify_frame_req_ts: float = 0.0
     verified_done_version: Optional[int] = None
     verify_replan: bool = False
+    had_action_intent_version: int = 0
 
     def active_is_running() -> bool:
         return active is not None and active.task is not None and not active.task.done()
@@ -338,7 +335,7 @@ async def run(
         nonlocal done_intent_version, waiting_scroll_after_frame_id
         nonlocal scroll_queued_ts, scroll_intent_version, scrolled_intent_version, scroll_frame_requested
         nonlocal pending_verify_cmd, verify_intent_version, verify_empty_since
-        nonlocal verify_frame_req_id, verify_frame_req_ts
+        nonlocal verify_frame_req_id, verify_frame_req_ts, had_action_intent_version
         if run_ctx.generation != state.generation:
             return
         if run_ctx.saw_scroll:
@@ -358,12 +355,22 @@ async def run(
             )
             return
         run_ver = run_ctx.confirmed_version or run_ctx.intent.version
-        if run_ctx.pending_done_cmd is not None and verified_done_version != run_ver:
-            pending_verify_cmd = run_ctx.pending_done_cmd
-            verify_intent_version = run_ver
-            verify_empty_since = now() if state.actions.empty() else 0.0
-            verify_frame_req_id = None
-            verify_frame_req_ts = 0.0
+        if run_ctx.emitted_action:
+            had_action_intent_version = run_ver
+        if run_ctx.pending_done_cmd is not None:
+            if verified_done_version != run_ver and (
+                run_ctx.emitted_action or had_action_intent_version == run_ver
+            ):
+                pending_verify_cmd = run_ctx.pending_done_cmd
+                verify_intent_version = run_ver
+                verify_empty_since = now() if state.actions.empty() else 0.0
+                verify_frame_req_id = None
+                verify_frame_req_ts = 0.0
+                return
+            done_cmd = run_ctx.pending_done_cmd
+            done_cmd.intent_version = run_ver
+            state.actions.put_nowait(done_cmd)
+            done_intent_version = run_ver
             return
         if run_ctx.saw_done and not run_ctx.speculative:
             done_intent_version = run_ver
@@ -671,7 +678,14 @@ async def run(
             last_call_generation = state.generation
 
             is_speculative = not intent.final
-            hold_done = use_verify_done and (verified_done_version != intent.version)
+            incomplete_final = intent.final and not looks_complete_instruction(intent.text)
+            if incomplete_final:
+                _safe_log(state, "incomplete_intent", text=intent.text, intent_version=intent.version)
+            hold_done = (
+                use_verify_done
+                and not incomplete_final
+                and (verified_done_version != intent.version)
+            )
             state.metrics.log(
                 "infer_call",
                 call_count=model_calls,
@@ -696,6 +710,7 @@ async def run(
                 generation=state.generation,
                 speculative=is_speculative,
                 hold_done=hold_done,
+                block_actions=incomplete_final,
                 context_note=note,
             )
             run_ctx.task = asyncio.create_task(_stream_worker(state, client, run_ctx))

@@ -27,6 +27,10 @@ Instead of waiting for the model's full response turn (`turn_complete`) to finis
 - **Measured Voice Effect (Item #1, N=5 `click_save.wav` live):**
   - Before (`f99f0ff` / `master`): `SPECULATIVE_START=1` `audio_end → act` **`1,022 / 1,100 ms`** (`vad_lag` `105 / 111 ms`); `SPECULATIVE_START=0` **`1,061 / 1,432 ms`**.
   - After (this commit): `SPECULATIVE_START=1` `audio_end → act` p50 **`954 ms`** / p95 **`966 ms`** (raw `true_audio` **`959 / 971 ms`**, `speech_end → act` **`794 / 806 ms`**, `5/5` hit, `2.00` calls incl. `VERIFY_DONE`); `SPECULATIVE_START=0` p50 **`836 ms`** / p95 **`993 ms`** (`true_audio` **`840 / 998 ms`**, `speech_end → act` **`676 / 836 ms`**, `5/5` hit).
+- **Cut-off Sentence & Pause Protection (`_text.py`, `listen.py`, `infer.py`, `model.py`):**
+  - Shared `looks_complete_instruction()` checks trailing determiners, prepositions, bare colors/modifiers (e.g. `"Click the green"`), and unattached verbs (`"Open the"`, `"Double click"`, `"Click"`) while allowing valid nav phrases (`"Scroll to the bottom"`, `"Click Next"`, `"Cancel ... instead"`).
+  - During an incomplete mid-sentence pause, `listen.py` holds `audio_end` / `speech_end` / early finalization for `INCOMPLETE_PAUSE_GRACE_MS=700` so resumed speech (`"Click the green"` + `350 ms` pause + `"save button"`) merges into a single utterance with **0 premature actions**.
+  - On permanently cut-off or non-command phrases, `SYSTEM_INSTRUCTION` instructs `gemini-3.1-flash-live-preview` to call **only `done()`** immediately, and `infer.py` additionally enforces `incomplete_intent` action blocking (`command_blocked`) in code and skips redundant `VERIFY_DONE` round-trips when zero actions ran. Live check: `"Click the green"`, `"How is the weather today"`, and `"I think we should grab lunch later"` all emitted `['done']` (`0` clicks), followed cleanly by `(63, 258)` on `"Click the green Save button."`.
 
 ## 4. Interrupts (`infer.py`)
 - `infer.py` runs `client.stream()` in a background `asyncio.Task` while continuously watching `state.state_changed` (and `state.intent`) so new transcripts are never blocked behind an in-flight API turn.

@@ -16,7 +16,6 @@ import argparse
 import asyncio
 import contextlib
 import os
-import re
 import sys
 from dataclasses import dataclass, field
 from typing import Optional, Union
@@ -26,6 +25,10 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 
+from agent.brain._text import (
+    differs_in_meaning as _differs_in_meaning,
+    looks_complete_instruction as _looks_actionable_partial,
+)
 from agent.contracts import Intent, SharedState, now
 
 SAMPLE_RATE = 16_000
@@ -40,6 +43,7 @@ VAD_AGGRESSIVENESS = int(os.getenv("VAD_AGGRESSIVENESS", "3"))
 LOCAL_VAD_HANGOVER_MS = float(os.getenv("LOCAL_VAD_HANGOVER_MS", "160"))
 PARTIAL_STABLE_MS = float(os.getenv("PARTIAL_STABLE_MS", "150"))
 MAX_EARLY_FINAL_WAIT_MS = float(os.getenv("MAX_EARLY_FINAL_WAIT_MS", "50"))
+INCOMPLETE_PAUSE_GRACE_MS = float(os.getenv("INCOMPLETE_PAUSE_GRACE_MS", "700"))
 RMS_SPEECH_THRESHOLD = float(os.getenv("RMS_SPEECH_THRESHOLD", "500"))
 VAD_MIN_RMS = float(os.getenv("VAD_MIN_RMS", "90"))
 
@@ -47,50 +51,6 @@ DEFAULT_STT_MODELS = (
     "gemini-transcribe-live-1",
     "gemini-3.5-transcribe-live",
 )
-
-# Trailing nouns/fillers that clarify a target without changing command meaning.
-_BENIGN_SUFFIX_WORDS = {
-    "button", "btn", "field", "box", "input", "checkbox", "link", "tab",
-    "icon", "item", "option", "menu", "page", "screen", "please", "now", "it",
-}
-
-
-# Trailing words that mean the STT partial probably hasn't received the target yet.
-_INCOMPLETE_ENDINGS = {
-    "a", "an", "the", "to", "on", "in", "at", "for", "of", "with", "and",
-    "or", "by", "from", "into", "onto", "that", "this", "my", "your",
-    "please", "no", "wait", "actually", "instead",
-    "green", "red", "blue", "orange", "yellow", "gray", "grey", "black", "white",
-}
-_STANDALONE_WORDS = {"scroll", "stop", "done", "cancel", "enter", "escape", "back", "refresh"}
-
-
-def _words(text: str) -> list[str]:
-    return re.sub(r"[^\w\s]", "", text.lower()).split()
-
-
-def _looks_actionable_partial(text: str) -> bool:
-    w = _words(text)
-    if not w:
-        return False
-    if len(w) == 1:
-        return w[0] in _STANDALONE_WORDS
-    return w[-1] not in _INCOMPLETE_ENDINGS
-
-
-def _differs_in_meaning(early_text: str, final_text: str) -> bool:
-    """True when server final changed or added meaningful words vs early final."""
-    ew = _words(early_text)
-    fw = _words(final_text)
-    if not fw:
-        return False
-    if ew == fw:
-        return False
-    if len(fw) > len(ew) and fw[: len(ew)] == ew:
-        added = fw[len(ew) :]
-        if len(added) <= 2 and all(w in _BENIGN_SUFFIX_WORDS for w in added):
-            return False
-    return True
 
 
 def _next_version(state: SharedState) -> int:
@@ -169,6 +129,7 @@ class _TranscriptCoordinator:
     hangover_s: float = LOCAL_VAD_HANGOVER_MS / 1000.0
     stable_s: float = PARTIAL_STABLE_MS / 1000.0
     max_wait_s: float = MAX_EARLY_FINAL_WAIT_MS / 1000.0
+    pause_grace_s: float = INCOMPLETE_PAUSE_GRACE_MS / 1000.0
 
     version: int = 0
     utterance_id: int = 0
@@ -185,19 +146,38 @@ class _TranscriptCoordinator:
     speech_end_logged_utt: int = -1
     early_final_utt: int = -1
     early_final_text: str = ""
+    vad_in_speech: bool = False
 
     hangover_handle: Optional[asyncio.TimerHandle] = None
     stability_handle: Optional[asyncio.TimerHandle] = None
+    pause_grace_handle: Optional[asyncio.TimerHandle] = None
 
     def __post_init__(self) -> None:
         self.version = _next_version(self.state) - 1
 
     def cancel_timers(self) -> None:
-        for h in (self.hangover_handle, self.stability_handle):
+        for h in (self.hangover_handle, self.stability_handle, self.pause_grace_handle):
             if h is not None:
                 h.cancel()
         self.hangover_handle = None
         self.stability_handle = None
+        self.pause_grace_handle = None
+
+    def _emit_end_events(self, utt_id: int, source: str, text: str) -> None:
+        if self.audio_end_logged_utt != utt_id and (self.last_voiced_ts > 0 or source == "server_vad"):
+            ts = self.last_voiced_ts if self.last_voiced_ts > 0 else now()
+            with contextlib.suppress(ValueError):
+                self.state.metrics.log_at(ts, "audio_end", source=source, utterance_id=utt_id)
+            self.audio_end_logged_utt = utt_id
+        if self.speech_end_logged_utt != utt_id:
+            with contextlib.suppress(ValueError):
+                self.state.metrics.log(
+                    "speech_end",
+                    source=source,
+                    text=text,
+                    intent_version=max(self.version, 0),
+                )
+            self.speech_end_logged_utt = utt_id
 
     def _emit(self, text: str, final: bool) -> None:
         cleaned = text.strip()
@@ -211,6 +191,16 @@ class _TranscriptCoordinator:
         self.last_final = final
 
     def _begin_utterance(self) -> None:
+        # Cancel any pending incomplete-pause timers so resumed speech merges seamlessly.
+        if self.pause_grace_handle is not None:
+            self.pause_grace_handle.cancel()
+            self.pause_grace_handle = None
+        if self.stability_handle is not None and self.speech_end_logged_utt != self.utterance_id:
+            self.stability_handle.cancel()
+            self.stability_handle = None
+        if self.local_vad_ended_utt == self.utterance_id and self.speech_end_logged_utt != self.utterance_id:
+            self.local_vad_ended_utt = -1
+
         if self.utterance_id == 0 or self.speech_end_logged_utt == self.utterance_id:
             if self.stability_handle is not None:
                 self.stability_handle.cancel()
@@ -229,7 +219,8 @@ class _TranscriptCoordinator:
         last_voiced_ts: float,
         vad: _LocalVad,
     ) -> None:
-        if started_now:
+        self.vad_in_speech = in_speech
+        if started_now or (in_speech and self.pause_grace_handle is not None):
             self._begin_utterance()
         if not in_speech or not chunk_voiced:
             return
@@ -246,25 +237,36 @@ class _TranscriptCoordinator:
         if utt_id != self.utterance_id or self.speech_end_logged_utt == utt_id:
             return
         vad.end_speech()
+        self.vad_in_speech = False
         self.local_vad_ended_utt = utt_id
         self.local_vad_ended_ts = now()
 
-        if self.audio_end_logged_utt != utt_id and self.last_voiced_ts > 0:
-            with contextlib.suppress(ValueError):
-                self.state.metrics.log_at(self.last_voiced_ts, "audio_end", source="local_vad", utterance_id=utt_id)
-            self.audio_end_logged_utt = utt_id
+        text = self.utterance_interim.strip()
+        if text and _looks_actionable_partial(text):
+            self._emit_end_events(utt_id, "local_vad", text)
+            self._try_early_finalize(utt_id)
+            return
 
-        if self.speech_end_logged_utt != utt_id:
-            with contextlib.suppress(ValueError):
-                self.state.metrics.log(
-                    "speech_end",
-                    source="local_vad",
-                    text=self.utterance_interim.strip(),
-                    intent_version=max(self.version, 0),
-                )
-            self.speech_end_logged_utt = utt_id
+        # Half-sentence / empty pause: hold finalization & speech_end until either STT completes
+        # the sentence or pause_grace_s expires (allowing mid-sentence breathing pauses to resume).
+        if self.pause_grace_handle is not None:
+            self.pause_grace_handle.cancel()
+        self.pause_grace_handle = self.loop.call_later(
+            self.pause_grace_s, self._on_pause_grace_expired, utt_id
+        )
 
-        self._try_early_finalize(utt_id)
+    def _on_pause_grace_expired(self, utt_id: int) -> None:
+        self.pause_grace_handle = None
+        if utt_id != self.utterance_id or self.speech_end_logged_utt == utt_id:
+            return
+        text = self.utterance_interim.strip() or " ".join(self.utterance_final_chunks).strip()
+        self._emit_end_events(utt_id, "local_vad", text)
+        if text and self.early_final_utt != utt_id:
+            # User stopped speaking mid-sentence (e.g. "Click the green"): hand final=True to
+            # infer/model so the model returns done() with zero actions.
+            self._emit(text, final=True)
+            self.early_final_utt = utt_id
+            self.early_final_text = text
 
     def _try_early_finalize(self, utt_id: int) -> None:
         if utt_id != self.utterance_id or self.early_final_utt == utt_id:
@@ -274,27 +276,18 @@ class _TranscriptCoordinator:
             self.stability_handle = None
 
         text = self.utterance_interim.strip()
+        if not text or not _looks_actionable_partial(text):
+            return
         elapsed_since_end = now() - self.local_vad_ended_ts
-        if text:
-            since_interim = now() - self.last_interim_ts
-            complete = _looks_actionable_partial(text)
-            if complete and (since_interim >= self.stable_s or elapsed_since_end >= self.max_wait_s):
-                self._emit(text, final=True)
-                self.early_final_utt = utt_id
-                self.early_final_text = text
-                return
-            if complete:
-                wait = min(self.stable_s - since_interim, max(0.0, self.max_wait_s - elapsed_since_end))
-            elif elapsed_since_end < 0.70:
-                # Half-sentence (e.g. "Click the green"): wait up to 700ms instead of acting early.
-                wait = min(0.15, 0.70 - elapsed_since_end)
-            else:
-                return
-        elif elapsed_since_end < self.max_wait_s:
-            wait = self.max_wait_s - elapsed_since_end
-        else:
+        since_interim = now() - self.last_interim_ts
+        if since_interim >= self.stable_s or elapsed_since_end >= self.max_wait_s:
+            self._emit_end_events(utt_id, "local_vad", text)
+            self._emit(text, final=True)
+            self.early_final_utt = utt_id
+            self.early_final_text = text
             return
 
+        wait = min(self.stable_s - since_interim, max(0.0, self.max_wait_s - elapsed_since_end))
         self.stability_handle = self.loop.call_later(wait, self._try_early_finalize, utt_id)
 
     def on_server_vad_start(self) -> None:
@@ -308,14 +301,24 @@ class _TranscriptCoordinator:
             return
         if self.utterance_id == 0:
             self._begin_utterance()
+        if self.utterance_final_chunks:
+            prefix = " ".join(self.utterance_final_chunks).strip()
+            if prefix and not cleaned.lower().startswith(prefix.lower()):
+                cleaned = f"{prefix} {cleaned}".strip()
         if cleaned != self.utterance_interim:
             self.utterance_interim = cleaned
             self.last_interim_ts = now()
 
         utt = self.utterance_id
         if self.local_vad_ended_utt == utt and self.early_final_utt != utt:
-            # Local VAD already ended: wait only briefly for partial stability, then mark final.
-            self._try_early_finalize(utt)
+            if _looks_actionable_partial(cleaned):
+                if self.pause_grace_handle is not None:
+                    self.pause_grace_handle.cancel()
+                    self.pause_grace_handle = None
+                self._emit_end_events(utt, "local_vad", cleaned)
+                self._try_early_finalize(utt)
+            else:
+                self._emit(cleaned, final=False)
         elif self.early_final_utt != utt:
             self._emit(cleaned, final=False)
 
@@ -329,25 +332,26 @@ class _TranscriptCoordinator:
         full_final = " ".join(self.utterance_final_chunks).strip()
         utt = self.utterance_id
 
+        # If this server chunk arrived mid-pause on an incomplete phrase while the user is still
+        # speaking or within the incomplete pause window, hold it so resumption merges cleanly.
+        if (
+            self.speech_end_logged_utt != utt
+            and not _looks_actionable_partial(full_final)
+            and (self.vad_in_speech or self.pause_grace_handle is not None)
+        ):
+            self.utterance_interim = full_final
+            self.last_interim_ts = now()
+            self._emit(full_final, final=False)
+            return
+
+        if self.pause_grace_handle is not None:
+            self.pause_grace_handle.cancel()
+            self.pause_grace_handle = None
         if self.stability_handle is not None:
             self.stability_handle.cancel()
             self.stability_handle = None
 
-        # Fallback if local VAD did not trigger (e.g. quiet audio).
-        if self.speech_end_logged_utt != utt:
-            if self.audio_end_logged_utt != utt:
-                ts = self.last_voiced_ts if self.last_voiced_ts > 0 else now()
-                with contextlib.suppress(ValueError):
-                    self.state.metrics.log_at(ts, "audio_end", source="server_vad", utterance_id=utt)
-                self.audio_end_logged_utt = utt
-            with contextlib.suppress(ValueError):
-                self.state.metrics.log(
-                    "speech_end",
-                    source="server_vad",
-                    text=full_final,
-                    intent_version=max(self.version, 0),
-                )
-            self.speech_end_logged_utt = utt
+        self._emit_end_events(utt, "server_vad", full_final)
 
         if self.early_final_utt == utt:
             if _differs_in_meaning(self.early_final_text, full_final):
@@ -373,20 +377,14 @@ class _TranscriptCoordinator:
         if self.speech_end_logged_utt == utt:
             return
         final_text = " ".join(self.utterance_final_chunks).strip() or self.utterance_interim.strip()
+        if (
+            not _looks_actionable_partial(final_text)
+            and (self.vad_in_speech or self.pause_grace_handle is not None)
+        ):
+            return
         if final_text and not self.last_final:
             self._emit(final_text, final=True)
-        if self.audio_end_logged_utt != utt and self.last_voiced_ts > 0:
-            with contextlib.suppress(ValueError):
-                self.state.metrics.log_at(self.last_voiced_ts, "audio_end", source="server_vad", utterance_id=utt)
-            self.audio_end_logged_utt = utt
-        with contextlib.suppress(ValueError):
-            self.state.metrics.log(
-                "speech_end",
-                source="server_vad",
-                text=final_text,
-                intent_version=max(self.version, 0),
-            )
-        self.speech_end_logged_utt = utt
+        self._emit_end_events(utt, "server_vad", final_text)
 
 
 def _build_stt_config(model: str, use_vad_tuning: bool = True) -> types.LiveConnectConfig:
