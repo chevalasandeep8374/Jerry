@@ -37,8 +37,8 @@ tasks:
     success: {type: click, target: moving}
     wrong: {type: click, target: [discard, remove]}
 
-  # For --compare retarget: the same two tasks with a jump that fits the 400 px
-  # re-target limit (220 CSS px = 275 screen px at 125%; 330 CSS px = 412 px does not).
+  # For --compare retarget: the same two tasks with a shorter jump: 220 CSS px
+  # (275 screen px at 125%) instead of 330 (412 screen px). Limit: 400 logical px.
   - id: moving_near
     text: "Click the orange Moving button."
     move_after_ms: 300

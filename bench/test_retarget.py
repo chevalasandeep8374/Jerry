@@ -7,7 +7,11 @@ click its centre, then changes the screen and checks what retarget() decides:
   lookalike    : same, plus an orange "Remove" button of the same size  -> still the right one
   twin         : same, plus a second identical "Moving" button          -> refuse (not unique)
   gone         : the button disappeared                                  -> refuse
-  too_far      : the button jumped 550 px (more than RETARGET_MAX_PX)  -> refuse
+  too_far      : the button jumped 550 px (over the limit at any scale below) -> refuse
+  scaled_125   : 412 screen px at 125% = 330 logical px, under the limit -> follow it
+  scaled_100   : the same 412 screen px at 100% = 412 logical px         -> refuse
+
+The limit is 400 LOGICAL px. The first five cases run at 100% scaling.
 
 Run:  python -m bench.test_retarget
 """
@@ -45,9 +49,13 @@ CASES = {
              (OLD[0] + 330, OLD[1] + 260, ORANGE, "Moving")],
     "gone": [(OLD[0], OLD[1], RED, "Discard")],
     "too_far": [(OLD[0], 850, ORANGE, "Moving"), (OLD[0], OLD[1], RED, "Discard")],
+    "scaled_125": [(OLD[0] + 412, OLD[1], ORANGE, "Moving"), (OLD[0], OLD[1], RED, "Discard")],
+    "scaled_100": [(OLD[0] + 412, OLD[1], ORANGE, "Moving"), (OLD[0], OLD[1], RED, "Discard")],
 }
+SCALE = {"scaled_125": 1.25}  # display scaling per case, default 1.0
 EXPECT = {"moved": (OLD[0] + 330 + 150, OLD[1] + 115), "lookalike": (OLD[0] + 330 + 150, OLD[1] + 115),
-          "twin": None, "gone": None, "too_far": None}
+          "twin": None, "gone": None, "too_far": None,
+          "scaled_125": (OLD[0] + 412 + 150, OLD[1] + 115), "scaled_100": None}
 
 
 def main() -> None:
@@ -56,12 +64,13 @@ def main() -> None:
     cx, cy = OLD[0] + BUTTON[0] // 2, OLD[1] + BUTTON[1] // 2
     click = Command("click", {"x": cx * 1000 / (W - 1), "y": cy * 1000 / (H - 1)}, frame.id, 1, 0.0)
 
-    real_grab, real_area = observe.grab, execute.work_area
+    real_grab, real_area, real_scale = observe.grab, execute.work_area, execute.display_scale
     execute.work_area = lambda w, h: (0, 0, W, 1020)  # pretend a 60 px taskbar, like the test PC
     failures = 0
     try:
         for name, buttons in CASES.items():
             now = screen(buttons)
+            execute.display_scale = lambda scale=SCALE.get(name, 1.0): scale
             observe.grab = lambda region=None, img=now: img if region is None else img.crop(
                 (region["left"], region["top"], region["left"] + region["width"],
                  region["top"] + region["height"]))
@@ -75,7 +84,7 @@ def main() -> None:
             print(f"{'PASS' if ok else 'FAIL'} {name:12} region changed {change:.2f} -> "
                   f"{'click at ' + str(got) if got else 'drop'}  {info}")
     finally:
-        observe.grab, execute.work_area = real_grab, real_area
+        observe.grab, execute.work_area, execute.display_scale = real_grab, real_area, real_scale
     print("all passed" if not failures else f"{failures} FAILED")
     raise SystemExit(1 if failures else 0)
 

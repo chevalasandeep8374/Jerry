@@ -42,7 +42,9 @@ STALE_THRESHOLD = float(os.getenv("STALE_THRESHOLD", "0.25"))  # fraction of cha
 RETARGET = os.getenv("RETARGET", "1") == "1"
 RETARGET_MIN_CONF = float(os.getenv("RETARGET_MIN_CONF", "0.9"))  # match score needed (0..1)
 RETARGET_MARGIN = float(os.getenv("RETARGET_MARGIN", "0.1"))      # best must beat 2nd best by this
-RETARGET_MAX_PX = int(os.getenv("RETARGET_MAX_PX", "400"))         # never move a click further
+# Never move a click further than this. LOGICAL pixels (what the user sees): at 125%
+# display scaling 400 logical px = 500 screen px. See display_scale().
+RETARGET_MAX_PX = int(os.getenv("RETARGET_MAX_PX", "400"))
 
 pyautogui.FAILSAFE = True  # mouse into a screen corner = emergency stop
 pyautogui.PAUSE = 0.01     # default is 0.1 s after every call: too slow for us
@@ -130,11 +132,23 @@ def outside_work_area(cmd: Command, screen_w: int, screen_h: int) -> bool:
     return not (left <= px < right and top <= py < bottom)
 
 
+def display_scale() -> float:
+    """Windows display scaling: 1.0 = 100%, 1.25 = 125%. Screen px = logical px * scale.
+
+    If this process were not DPI-aware, Windows would report 1.0 here and also give
+    us logical screen coordinates, so the limit would still be right.
+    """
+    if sys.platform == "win32":
+        import ctypes
+        return ctypes.windll.user32.GetDpiForSystem() / 96
+    return 1.0
+
+
 def retarget(cmd: Command) -> tuple[Command | None, dict]:
     """Find where the click target went, without asking the model. Blocking.
 
     Take the patch around the target from the frame the model saw, search for it
-    on the screen now (within RETARGET_MAX_PX), and accept the best match only if
+    on the screen now (within RETARGET_MAX_PX logical pixels), and accept the best match only if
     it is confident (>= RETARGET_MIN_CONF) and unique (beats every other spot by
     RETARGET_MARGIN): a lookalike button makes it ambiguous, and then we drop.
     Returns (moved command or None, details for the log).
@@ -158,7 +172,9 @@ def retarget(cmd: Command) -> tuple[Command | None, dict]:
 
     # 2. The screen now, around the old target, inside the usable area, at frame scale.
     left, top, right, bottom = work_area(w, h)
-    reach = RETARGET_MAX_PX + half
+    scale = display_scale()
+    limit = round(RETARGET_MAX_PX * scale)  # logical -> screen pixels
+    reach = limit + half
     sl, st = max(px - reach, left), max(py - reach, top)
     sr, sb = min(px + reach, right), min(py + reach, bottom)
     shot = observe.grab({"left": sl, "top": st, "width": sr - sl, "height": sb - st}).convert("L")
@@ -175,7 +191,8 @@ def retarget(cmd: Command) -> tuple[Command | None, dict]:
     others = scores.copy()
     others[max(by - ph, 0):by + ph + 1, max(bx - pw, 0):bx + pw + 1] = -1.0
     second = float(others.max())
-    details = {"confidence": round(float(best), 3), "second_best": round(second, 3)}
+    details = {"confidence": round(float(best), 3), "second_best": round(second, 3),
+               "scale": scale, "limit_px": limit}
     if best < RETARGET_MIN_CONF or best - second < RETARGET_MARGIN:
         return None, details  # not sure: let the model look again
 
@@ -183,10 +200,10 @@ def retarget(cmd: Command) -> tuple[Command | None, dict]:
     nx = round(sl + bx / sx + (px - l0 / sx))
     ny = round(st + by / sy + (py - t0 / sy))
     moved = ((nx - px) ** 2 + (ny - py) ** 2) ** 0.5
-    if moved > RETARGET_MAX_PX or not (left <= nx < right and top <= ny < bottom):
+    if moved > limit or not (left <= nx < right and top <= ny < bottom):
         return None, details
     new_args = dict(cmd.args, x=round(nx * 1000 / (w - 1), 1), y=round(ny * 1000 / (h - 1), 1))
-    details.update(distance_px=round(moved), from_px=[px, py], to_px=[nx, ny])
+    details.update(distance_px=round(moved), distance_logical=round(moved / scale), from_px=[px, py], to_px=[nx, ny])
     return Command(kind=cmd.kind, args=new_args, frame_id=cmd.frame_id,
                    intent_version=cmd.intent_version, created_ts=cmd.created_ts), details
 
