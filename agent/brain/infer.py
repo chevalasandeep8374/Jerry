@@ -14,20 +14,22 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import inspect
+import json
 import os
-import re
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
+from agent.brain._text import allows_type_text, looks_complete_instruction, normalize_text
 from agent.contracts import Command, Frame, Intent, SharedState, now
 
-DEFAULT_DEBOUNCE_MS = float(os.getenv("INFER_DEBOUNCE_MS", "200"))
+DEFAULT_DEBOUNCE_MS = float(os.getenv("INFER_DEBOUNCE_MS", "160"))
 MIN_FRAME_CHANGE = float(os.getenv("MIN_FRAME_CHANGE", "0.02"))
 MAX_STEPS_PER_INTENT = int(os.getenv("MAX_STEPS_PER_INTENT", "8"))
 SAME_INTENT_COOLDOWN_S = float(os.getenv("SAME_INTENT_COOLDOWN_S", "0.25"))
 SPECULATIVE_START = os.getenv("SPECULATIVE_START", "1") == "1"
 FRAME_PREFILL = os.getenv("FRAME_PREFILL", "1") == "1"
 VERIFY_DONE = os.getenv("VERIFY_DONE", "1") == "1"
+RESET_BETWEEN_TASKS = os.getenv("LIVE_RESET_BETWEEN_TASKS", "1") == "1"
 _VERIFY_DONE_PROMPT = (
     "Is the task complete? If not, continue. "
     "Inspect the screenshot carefully: if all requested parts are already visible on screen, "
@@ -36,42 +38,12 @@ _VERIFY_DONE_PROMPT = (
     "text already filled in a field) and then call done()."
 )
 
-# Words that usually signal the user hasn't finished saying the target yet.
-_INCOMPLETE_ENDINGS = {
-    "a", "an", "the", "to", "on", "in", "at", "for", "of", "with", "and",
-    "or", "by", "from", "into", "onto", "that", "this", "my", "your",
-    "some", "any", "all", "both", "more", "other", "another",
-    "please", "no", "wait", "actually", "instead",
-    # Trailing modifiers / verbs that almost always precede the UI target noun.
-    "green", "red", "blue", "orange", "yellow", "gray", "grey", "black", "white",
-    "primary", "secondary", "top", "bottom", "left", "right", "upper", "lower",
-    "first", "second", "third", "last", "next", "new",
-    "click", "press", "type", "enter", "open", "close", "select", "double", "move",
-}
-_STANDALONE_COMMANDS = {
-    "scroll", "stop", "done", "cancel", "enter", "escape", "back", "refresh",
-}
-
-
 def _normalize_text(text: str) -> str:
-    cleaned = re.sub(r"[^\w\s]", "", text.lower())
-    return " ".join(cleaned.split())
+    return normalize_text(text)
 
 
 def _same_intent(a: str, b: str) -> bool:
-    return _normalize_text(a) == _normalize_text(b)
-
-
-def looks_complete_instruction(text: str) -> bool:
-    """Heuristic: does a partial (non-final) transcript look actionable already?"""
-    words = _normalize_text(text).split()
-    if not words:
-        return False
-    if len(words) == 1:
-        return words[0] in _STANDALONE_COMMANDS
-    if words[-1] in _INCOMPLETE_ENDINGS:
-        return False
-    return len(" ".join(words)) >= 6
+    return normalize_text(a) == normalize_text(b)
 
 
 def _safe_log(state: SharedState, event: str, **fields: Any) -> None:
@@ -84,6 +56,47 @@ def _request_fresh_frame() -> None:
     with contextlib.suppress(Exception):
         from agent.core import observe
         observe.request_frame()
+
+
+def _latest_blocked_click(
+    metrics_path: Optional[str],
+    intent_version: int,
+    after_ts: float,
+) -> Optional[tuple[float, int, int]]:
+    """Read tail of public Metrics JSONL to find any recent blocked taskbar click."""
+    if not metrics_path:
+        return None
+    try:
+        with open(metrics_path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            f.seek(max(0, size - 8192), os.SEEK_SET)
+            tail = f.read().decode("utf-8", errors="ignore")
+    except OSError:
+        return None
+
+    for line in reversed(tail.splitlines()):
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            rec = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        ts = float(rec.get("t", 0.0) or 0.0)
+        if ts <= after_ts:
+            break
+        if rec.get("event") != "command_blocked":
+            continue
+        if rec.get("reason") != "outside_work_area":
+            continue
+        rec_ver = rec.get("intent_version")
+        if rec_ver is not None and rec_ver != intent_version:
+            continue
+        args = rec.get("args") or {}
+        if "x" in args and "y" in args:
+            return ts, int(args["x"]), int(args["y"])
+    return None
 
 
 def _make_default_client(state: SharedState) -> Any:
@@ -111,6 +124,9 @@ class _ActiveRun:
     deferred_done_cmd: Optional[Command] = None
     scroll_queued_ts: float = 0.0
     pre_scroll_frame_id: int = 0
+    block_actions: bool = False
+    allow_type: bool = True
+    emitted_action: bool = False
     context_note: Optional[str] = None
     task: Optional[asyncio.Task] = None
 
@@ -122,6 +138,17 @@ async def _watch_intent_slot(state: SharedState) -> None:
         await state.intent.get_newer(seen)
         seen = state.intent.seq
         state.state_changed.set()
+
+
+def _command_block_reason(run_ctx: _ActiveRun, cmd: Command) -> Optional[str]:
+    """Return a block reason string if policy forbids executing cmd, else None."""
+    if cmd.kind == "done":
+        return None
+    if run_ctx.block_actions:
+        return "incomplete_instruction"
+    if cmd.kind == "type" and not run_ctx.allow_type:
+        return "type_not_requested"
+    return None
 
 
 async def _stream_worker(
@@ -156,6 +183,20 @@ async def _stream_worker(
         if run_ctx.generation != state.generation:
             return
 
+        block_reason = _command_block_reason(run_ctx, cmd)
+        if block_reason is not None:
+            ver = run_ctx.confirmed_version if run_ctx.confirmed_version is not None else cmd.intent_version
+            _safe_log(
+                state,
+                "command_blocked",
+                reason=block_reason,
+                kind=cmd.kind,
+                args=cmd.args,
+                frame_id=cmd.frame_id,
+                intent_version=ver,
+            )
+            continue
+
         if run_ctx.speculative and run_ctx.confirmed_version is None:
             # Hold speculative commands until final confirms (prevents wrong clicks).
             run_ctx.buffer.append(cmd)
@@ -177,6 +218,7 @@ async def _stream_worker(
             cur = state.latest_frame.get()
             run_ctx.saw_scroll = True
             run_ctx.saw_done = False
+            run_ctx.emitted_action = True
             run_ctx.pre_scroll_frame_id = cur.id if cur is not None else run_ctx.frame.id
             run_ctx.scroll_queued_ts = now()
             await state.actions.put(cmd)
@@ -191,6 +233,7 @@ async def _stream_worker(
             # is logged before --exit-on-done tears down Metrics); real actions still dispatch live.
             run_ctx.deferred_done_cmd = cmd
             continue
+        run_ctx.emitted_action = True
         await state.actions.put(cmd)
 
     if (
@@ -204,6 +247,14 @@ async def _stream_worker(
         if run_ctx.confirmed_version is not None:
             done_cmd.intent_version = run_ctx.confirmed_version
         await state.actions.put(done_cmd)
+    elif (
+        run_ctx.block_actions
+        and not run_ctx.saw_done
+        and run_ctx.generation == state.generation
+    ):
+        await state.actions.put(
+            Command("done", {}, run_ctx.frame.id, run_ctx.intent.version, now())
+        )
 
 
 def _flush_confirmed_buffer(state: SharedState, run_ctx: _ActiveRun, final_intent: Intent) -> None:
@@ -220,6 +271,7 @@ def _flush_confirmed_buffer(state: SharedState, run_ctx: _ActiveRun, final_inten
         cmd.intent_version = final_intent.version
         cmd.created_ts = refresh_ts
         if cmd.kind == "scroll":
+            run_ctx.emitted_action = True
             state.actions.put_nowait(cmd)
             run_ctx.saw_scroll = True
             run_ctx.saw_done = False
@@ -234,6 +286,7 @@ def _flush_confirmed_buffer(state: SharedState, run_ctx: _ActiveRun, final_inten
         if cmd.kind == "done" and stream_still_active:
             run_ctx.deferred_done_cmd = cmd
             continue
+        run_ctx.emitted_action = True
         state.actions.put_nowait(cmd)
     run_ctx.buffer.clear()
 
@@ -265,6 +318,7 @@ async def run(
     debounce_ms: Optional[float] = None,
     frame_prefill: Optional[bool] = None,
     verify_done: Optional[bool] = None,
+    reset_between_tasks: Optional[bool] = None,
 ) -> None:
     """Entry point required by CONTRACT.md: low-latency infer loop."""
     if client is None:
@@ -275,6 +329,7 @@ async def run(
     use_speculative = SPECULATIVE_START if speculative_start is None else speculative_start
     use_prefill = FRAME_PREFILL if frame_prefill is None else frame_prefill
     use_verify_done = VERIFY_DONE if verify_done is None else verify_done
+    use_task_reset = RESET_BETWEEN_TASKS if reset_between_tasks is None else reset_between_tasks
     debounce_s = (DEFAULT_DEBOUNCE_MS if debounce_ms is None else debounce_ms) / 1000.0
 
     # Pre-warm persistent Gemini Live session in background and prefill the initial frame.
@@ -319,6 +374,9 @@ async def run(
     verify_frame_req_ts: float = 0.0
     verified_done_version: Optional[int] = None
     verify_replan: bool = False
+    had_action_intent_version: int = 0
+    completed_task_exists: bool = False
+    last_reported_blocked_ts: float = 0.0
 
     def active_is_running() -> bool:
         return active is not None and active.task is not None and not active.task.done()
@@ -338,7 +396,7 @@ async def run(
         nonlocal done_intent_version, waiting_scroll_after_frame_id
         nonlocal scroll_queued_ts, scroll_intent_version, scrolled_intent_version, scroll_frame_requested
         nonlocal pending_verify_cmd, verify_intent_version, verify_empty_since
-        nonlocal verify_frame_req_id, verify_frame_req_ts
+        nonlocal verify_frame_req_id, verify_frame_req_ts, had_action_intent_version, completed_task_exists
         if run_ctx.generation != state.generation:
             return
         if run_ctx.saw_scroll:
@@ -358,15 +416,27 @@ async def run(
             )
             return
         run_ver = run_ctx.confirmed_version or run_ctx.intent.version
-        if run_ctx.pending_done_cmd is not None and verified_done_version != run_ver:
-            pending_verify_cmd = run_ctx.pending_done_cmd
-            verify_intent_version = run_ver
-            verify_empty_since = now() if state.actions.empty() else 0.0
-            verify_frame_req_id = None
-            verify_frame_req_ts = 0.0
+        if run_ctx.emitted_action:
+            had_action_intent_version = run_ver
+        if run_ctx.pending_done_cmd is not None:
+            if verified_done_version != run_ver and (
+                run_ctx.emitted_action or had_action_intent_version == run_ver
+            ):
+                pending_verify_cmd = run_ctx.pending_done_cmd
+                verify_intent_version = run_ver
+                verify_empty_since = now() if state.actions.empty() else 0.0
+                verify_frame_req_id = None
+                verify_frame_req_ts = 0.0
+                return
+            done_cmd = run_ctx.pending_done_cmd
+            done_cmd.intent_version = run_ver
+            state.actions.put_nowait(done_cmd)
+            done_intent_version = run_ver
+            completed_task_exists = True
             return
         if run_ctx.saw_done and not run_ctx.speculative:
             done_intent_version = run_ver
+            completed_task_exists = True
 
     def harvest_finished_active() -> None:
         nonlocal active
@@ -415,6 +485,9 @@ async def run(
                     wait_changed_task.cancel()
                     with contextlib.suppress(asyncio.CancelledError):
                         await wait_changed_task
+                cur_task = asyncio.current_task()
+                if cur_task is not None and cur_task.cancelling() > 0:
+                    raise asyncio.CancelledError
 
             if state.state_changed.is_set():
                 state.state_changed.clear()
@@ -445,6 +518,7 @@ async def run(
                     last_intent_text = intent.text
                     if was_done and not active.saw_scroll and active.pending_done_cmd is None:
                         done_intent_version = intent.version
+                        completed_task_exists = True
                     if active.task is not None and active.task.done():
                         finish_active_run(active)
                         active = None
@@ -592,6 +666,12 @@ async def run(
             if frame is None or not intent.text.strip():
                 continue
 
+            blocked_hit = _latest_blocked_click(
+                getattr(state.metrics, "path", None),
+                intent.version,
+                last_reported_blocked_ts,
+            )
+
             # Reset per-intent counters when the intent actually changes.
             is_new_intent = intent.version != last_intent_version
             if is_new_intent:
@@ -602,6 +682,19 @@ async def run(
                     continue
                 steps_for_intent = 0
                 if not _same_intent(intent.text, last_intent_text):
+                    if (
+                        use_task_reset
+                        and completed_task_exists
+                        and done_intent_version is not None
+                        and hasattr(client, "reset_session")
+                    ):
+                        # Previous task finished with done(); swap to warm standby (< 1 ms)
+                        # so the new task starts with a clean context window (~784 tokens).
+                        if inspect.signature(client.reset_session).parameters:
+                            await client.reset_session(frame)
+                        else:
+                            await client.reset_session()
+                        completed_task_exists = False
                     done_intent_version = None
                     spec_confirmed_version = None
                     scrolled_intent_version = None
@@ -616,10 +709,11 @@ async def run(
                     state.generation != last_call_generation
                     or replan_after_scroll
                     or verify_replan
+                    or blocked_hit is not None
                 )
                 if done_intent_version == intent.version and not replan:
                     continue
-                if frame.id == last_frame_id and not verify_replan:
+                if frame.id == last_frame_id and not verify_replan and blocked_hit is None:
                     continue
                 if frame.changed_ratio < MIN_FRAME_CHANGE and not replan:
                     continue
@@ -627,7 +721,7 @@ async def run(
                     continue
                 cooldown_left = (
                     0.0
-                    if (replan_after_scroll or verify_replan)
+                    if (replan_after_scroll or verify_replan or blocked_hit is not None)
                     else (SAME_INTENT_COOLDOWN_S - (now() - last_call_ts))
                 )
                 if cooldown_left > 0:
@@ -642,10 +736,15 @@ async def run(
                     if intent.version != last_intent_version:
                         state.state_changed.set()
                         continue
-                    replan = state.generation != last_call_generation
+                    blocked_hit = _latest_blocked_click(
+                        getattr(state.metrics, "path", None),
+                        intent.version,
+                        last_reported_blocked_ts,
+                    )
+                    replan = state.generation != last_call_generation or blocked_hit is not None
                     if (
                         (done_intent_version == intent.version and not replan)
-                        or frame.id == last_frame_id
+                        or (frame.id == last_frame_id and blocked_hit is None)
                         or (frame.changed_ratio < MIN_FRAME_CHANGE and not replan)
                     ):
                         continue
@@ -668,7 +767,14 @@ async def run(
             last_call_generation = state.generation
 
             is_speculative = not intent.final
-            hold_done = use_verify_done and (verified_done_version != intent.version)
+            incomplete_final = intent.final and not looks_complete_instruction(intent.text)
+            if incomplete_final:
+                _safe_log(state, "incomplete_intent", text=intent.text, intent_version=intent.version)
+            hold_done = (
+                use_verify_done
+                and not incomplete_final
+                and (verified_done_version != intent.version)
+            )
             state.metrics.log(
                 "infer_call",
                 call_count=model_calls,
@@ -679,20 +785,37 @@ async def run(
                 verify_done=is_verify_call,
             )
 
-            note: Optional[str] = None
+            note_parts: list[str] = []
             if is_verify_call:
-                note = _VERIFY_DONE_PROMPT
+                note_parts.append(_VERIFY_DONE_PROMPT)
             elif scrolled_intent_version == intent.version:
-                note = (
+                note_parts.append(
                     "A scroll already executed. Inspect this updated screenshot: click the target "
                     "now if it is visible, or scroll again only if it is still off-screen."
                 )
+            if blocked_hit is not None:
+                b_ts, bx, by = blocked_hit
+                last_reported_blocked_ts = b_ts
+                _safe_log(
+                    state,
+                    "blocked_click_feedback",
+                    x=bx,
+                    y=by,
+                    intent_version=intent.version,
+                )
+                note_parts.append(
+                    f"your last click at ({bx}, {by}) was blocked: that area is the taskbar. "
+                    "Aim higher inside the usable screen area above the taskbar."
+                )
+            note: Optional[str] = " ".join(note_parts) if note_parts else None
             run_ctx = _ActiveRun(
                 intent=intent,
                 frame=frame,
                 generation=state.generation,
                 speculative=is_speculative,
                 hold_done=hold_done,
+                block_actions=incomplete_final,
+                allow_type=allows_type_text(intent.text),
                 context_note=note,
             )
             run_ctx.task = asyncio.create_task(_stream_worker(state, client, run_ctx))
