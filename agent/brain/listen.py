@@ -15,7 +15,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
-import json
 import os
 import re
 import sys
@@ -108,20 +107,6 @@ def _publish_intent(
     state.intent.put(intent)
     state.state_changed.set()
     return intent
-
-
-def _log_at_ts(state: SharedState, ts: float, event: str, **fields) -> None:
-    """Log an event stamped at an exact perf_counter time (e.g. last voiced chunk)."""
-    metrics = state.metrics
-    if hasattr(metrics, "_file") and hasattr(metrics, "_lock"):
-        line = {"t": ts, "event": event, **fields}
-        text = json.dumps(line, default=str)
-        with contextlib.suppress(ValueError), metrics._lock:
-            metrics._file.write(text + "\n")
-            metrics._file.flush()
-    else:
-        with contextlib.suppress(ValueError):
-            metrics.log(event, **fields)
 
 
 class _LocalVad:
@@ -255,7 +240,8 @@ class _TranscriptCoordinator:
         self.local_vad_ended_ts = now()
 
         if self.audio_end_logged_utt != utt_id and self.last_voiced_ts > 0:
-            _log_at_ts(self.state, self.last_voiced_ts, "audio_end", source="local_vad", utterance_id=utt_id)
+            with contextlib.suppress(ValueError):
+                self.state.metrics.log_at(self.last_voiced_ts, "audio_end", source="local_vad", utterance_id=utt_id)
             self.audio_end_logged_utt = utt_id
 
         if self.speech_end_logged_utt != utt_id:
@@ -338,7 +324,8 @@ class _TranscriptCoordinator:
         if self.speech_end_logged_utt != utt:
             if self.audio_end_logged_utt != utt:
                 ts = self.last_voiced_ts if self.last_voiced_ts > 0 else now()
-                _log_at_ts(self.state, ts, "audio_end", source="server_vad", utterance_id=utt)
+                with contextlib.suppress(ValueError):
+                    self.state.metrics.log_at(ts, "audio_end", source="server_vad", utterance_id=utt)
                 self.audio_end_logged_utt = utt
             with contextlib.suppress(ValueError):
                 self.state.metrics.log(
@@ -373,7 +360,8 @@ class _TranscriptCoordinator:
         if final_text and not self.last_final:
             self._emit(final_text, final=True)
         if self.audio_end_logged_utt != utt and self.last_voiced_ts > 0:
-            _log_at_ts(self.state, self.last_voiced_ts, "audio_end", source="server_vad", utterance_id=utt)
+            with contextlib.suppress(ValueError):
+                self.state.metrics.log_at(self.last_voiced_ts, "audio_end", source="server_vad", utterance_id=utt)
             self.audio_end_logged_utt = utt
         with contextlib.suppress(ValueError):
             self.state.metrics.log(
