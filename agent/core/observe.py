@@ -35,14 +35,18 @@ KEEP_FRAMES = 30       # how many sent frames to remember (for the executor's st
 # id -> (Frame, grayscale numpy image at JPEG size). Read by execute.py.
 recent_frames: "OrderedDict[int, tuple[Frame, np.ndarray]]" = OrderedDict()
 
-# Set by request_frame(): send the next capture even if it barely changed.
-_send_next = False
+# Set by request_frame(): when a fresh frame was asked for (None = nobody asked).
+_requested_at: float | None = None
 
 
 def request_frame() -> None:
-    """Ask for the next capture to be sent forward (used after a stale-UI drop)."""
-    global _send_next
-    _send_next = True
+    """Ask for a fresh frame even if the screen barely changes (after a stale-UI drop, a scroll...).
+
+    Only a capture that STARTS after this moment counts: one already in flight may
+    still show the old screen.
+    """
+    global _requested_at
+    _requested_at = now()
 
 
 # mss handles are per thread, so every thread gets its own.
@@ -151,7 +155,7 @@ async def run(state: SharedState) -> None:
     stats_t = now()
     total_captured = total_sent = 0
 
-    global _send_next
+    global _requested_at
     try:
         while True:
             start = now()
@@ -163,8 +167,10 @@ async def run(state: SharedState) -> None:
             total_captured += 1
             ratio = changed_ratio(thumb, last_sent_thumb)
 
-            if ratio > CHANGE_THRESHOLD or _send_next:
-                _send_next = False
+            asked = _requested_at is not None and start >= _requested_at
+            if ratio > CHANGE_THRESHOLD or asked:
+                if asked:
+                    _requested_at = None
                 frame_id = state.latest_frame.seq + 1  # so Frame.id == slot.seq
                 frame = await loop.run_in_executor(_pool, make_frame, shot, frame_id, start, ratio)
                 state.latest_frame.put(frame)  # replaces the old frame (dropped, not queued)
