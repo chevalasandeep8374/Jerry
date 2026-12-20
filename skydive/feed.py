@@ -1,0 +1,160 @@
+"""From agent events to what the overlay shows.
+
+Feed  : the channel between the agent's thread and the UI thread. The agent only appends
+        to a deque with a maximum length: that never waits, and when it is full the oldest
+        update is dropped (the same latest-only idea as the frame slot).
+Status: turns events into a state, a transcript and the last actions. No window code, so it
+        can be tested on its own (python -m skydive.test_overlay).
+"""
+from __future__ import annotations
+
+import re
+from collections import deque
+
+from agent.contracts import now
+
+SHOWN_EVENTS = {
+    "agent_started", "agent_stopped", "stt_connected", "stt_error", "audio_end", "speech_end",
+    "transcript", "speech_ignored", "intent_changed", "model_request_sent", "command_executed",
+    "command_retargeted", "command_dropped_stale", "command_blocked", "listening", "not_listening",
+}
+
+
+class Feed:
+    def __init__(self, size: int = 100) -> None:
+        self.events: deque = deque(maxlen=size)
+        self.mic_level = 0.0  # 0..1, only the newest value matters
+
+    def on_event(self, t: float, event: str, fields: dict) -> None:
+        """Metrics subscriber. Runs inside the agent's loop: append and return."""
+        if event in SHOWN_EVENTS:
+            self.events.append((t, event, fields))
+
+    def drain(self) -> list:
+        """Everything new since the last call. Runs in the UI thread."""
+        items = []
+        while self.events:
+            items.append(self.events.popleft())
+        return items
+
+
+REASONS = {  # why a command was not done -> words for the user
+    "outside_work_area": "taskbar is off limits", "overlay": "that is under the overlay",
+    "ui_changed": "screen changed", "old_intent": "you changed your mind", "too_old": "too late",
+    "type_not_requested": "you did not ask to type", "incomplete_instruction": "sentence not finished",
+    "desktop_failed": "Windows refused",
+}
+
+
+def describe(kind: str, args: dict, instruction: str) -> str:
+    """"click" + "Click the green Save button." -> "click green Save"."""
+    if kind in ("click", "double_click"):
+        m = re.match(r"\W*(?:double[ -]?)?(?:click|press|tap|select|choose)(?: on)? (.+)", instruction, re.I)
+        what = re.sub(r"\b(the|button|link|icon|on)\b|[.?!]", "", m[1], flags=re.I) if m else ""
+        what = " ".join(what.split())
+        return f"{kind.replace('_', ' ')} {what or '({x}, {y})'.format(**args)}"
+    if kind == "type":
+        return f"type \"{args.get('text', '')}\""
+    if kind == "key":
+        return "press " + "+".join(args.get("keys", []))
+    if kind == "scroll":
+        return "scroll " + ("up" if args.get("amount", 0) > 0 else "down")
+    if kind == "close":
+        return f"close {args.get('what')} \"{args.get('title')}\""
+    if kind == "volume":
+        return " ".join(f"{k} {v}" for k, v in args.items()).join(("volume ", ""))
+    return f"{kind} {args.get('name') or args.get('title') or args.get('action') or ''}".strip()
+
+
+class Status:
+    """What the overlay shows right now."""
+
+    FALL_BACK_S = {"Acting": 1.2, "Blocked": 1.5, "Thinking": 8.0}  # then back to Listening
+
+    def __init__(self) -> None:
+        self.state, self.since = "Idle", 0.0
+        self.paused = False
+        self.text, self.final, self.text_t = "", True, 0.0
+        self.note = "starting..."          # shown when there is no transcript
+        self.actions: deque = deque(maxlen=3)  # (text, ok?)
+        self.flash_t = -10.0               # last time something was dropped, moved or blocked
+        self.instruction = ""
+        self.asked_t: float | None = None  # when the user stopped speaking (or typed)
+        self.audio_end: float | None = None
+
+    def set(self, state: str) -> None:
+        self.state, self.since = state, now()
+
+    def set_paused(self, paused: bool) -> None:
+        self.paused = paused
+        self.text = ""
+        self.set("Paused" if paused else "Listening")
+
+    def add_action(self, text: str, ok: bool) -> None:
+        self.actions.append((text, ok))
+        if not ok:
+            self.flash_t = now()
+
+    def apply(self, t: float, event: str, f: dict) -> None:
+        if event == "agent_started":
+            self.note = "connecting..."
+        elif event == "agent_stopped":
+            why = {"esc": "stopped", "crash": "stopped: error, see the log"}.get(f.get("reason"), "stopped")
+            self.text, self.note = "", f"{why} - press play to start"
+            self.set("Idle")
+        elif event == "stt_connected" and not self.paused:
+            self.note = "say a command"
+            self.set("Listening")
+        elif event == "stt_error":
+            self.text, self.note = "", "no connection to speech recognition, retrying..."
+            self.set("Idle")
+        elif self.paused:
+            return  # late events of work that was just cancelled
+        elif event == "audio_end":
+            self.audio_end = t
+        elif event == "transcript":
+            self.text, self.final, self.text_t = f.get("text", ""), bool(f.get("final")), now()
+            if self.final:
+                self.instruction = self.text
+        elif event == "speech_end":
+            self.instruction = f.get("text") or self.instruction
+            self.asked_t = t if f.get("source") == "text" else (self.audio_end or t)
+            self.set("Thinking")
+        elif event == "speech_ignored":
+            self.asked_t = None
+            if self.state == "Thinking":
+                self.set("Listening")
+        elif event in ("intent_changed", "model_request_sent"):
+            if f.get("text"):
+                self.instruction = f["text"]
+            if self.state != "Acting":
+                self.set("Thinking")
+        elif event == "command_executed":
+            if f.get("kind") == "done":
+                if self.state == "Thinking":
+                    self.set("Listening")
+                return
+            text = describe(f["kind"], f.get("args") or {}, self.instruction)
+            if self.asked_t is not None:  # only the first action answers "how fast?"
+                text += f" · {(t - self.asked_t) * 1000:,.0f} ms"
+                self.asked_t = None
+            self.add_action(text + (" (dry run)" if f.get("dry_run") else ""), True)
+            self.set("Acting")
+        elif event == "command_retargeted":
+            self.add_action(f"button moved {f.get('distance_px')} px, followed it", False)
+        elif event in ("command_dropped_stale", "command_blocked") and f.get("kind") != "done":
+            why = REASONS.get(f.get("reason"), f.get("reason"))
+            self.add_action(f"{f.get('kind')} stopped: {why}", False)
+            self.set("Blocked")
+        elif event == "not_listening":
+            self.note = "say 'Start listening'"
+            self.set("Paused")
+        elif event == "listening":
+            self.note = "say a command"
+            self.set("Listening")
+
+    def tick(self) -> None:
+        """Old states fall back to Listening by themselves."""
+        limit = self.FALL_BACK_S.get(self.state)
+        if limit and now() - self.since > limit:
+            self.set("Listening")
