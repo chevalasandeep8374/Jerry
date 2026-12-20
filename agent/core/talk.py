@@ -61,8 +61,12 @@ def find_command(text: str) -> str | None:
     return None
 
 
+awake = True  # False after "Stop listening". The SkyDive play button sets it back to True.
+
+
 async def run(heard: LatestSlot[Intent], commands: LatestSlot[Intent], state: SharedState) -> None:
     """Pass on the sentences that are commands; log and forget the rest."""
+    global awake
     awake, seen = True, 0
     while True:
         intent = await heard.get_newer(seen)

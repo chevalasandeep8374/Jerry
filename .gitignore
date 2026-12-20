@@ -2,3 +2,9 @@
 __pycache__/
 bench/logs/live_*.jsonl
 bench/voice/talk_*.wav
+build/
+dist/
+bench/logs/run_*.jsonl
+bench/logs/selftest_*
+bench/voice/selftest_*.wav
+bench/selftest/captured_frame.jpg

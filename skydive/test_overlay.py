@@ -4,10 +4,12 @@ Run:  python -m skydive.test_overlay      (shows the overlay for a few seconds)
 """
 from __future__ import annotations
 
+import asyncio
 import ctypes
 import os
 import subprocess
 import sys
+import tempfile
 import time
 
 from skydive import win
@@ -17,7 +19,7 @@ os.environ["DRY_RUN"] = "1"
 
 import numpy as np  # noqa: E402
 
-from agent.contracts import Command, now  # noqa: E402
+from agent.contracts import Command, Metrics, SharedState, now  # noqa: E402
 from agent.core import execute, observe  # noqa: E402
 from skydive.feed import Feed, Status, describe  # noqa: E402
 from skydive.overlay import HEIGHT, WIDTH, Overlay  # noqa: E402
@@ -64,6 +66,18 @@ def logic() -> None:
     per_event = (time.perf_counter() - start) * 10  # us
     check(f"agent side: {per_event:.2f} us per update, never waits, queue stays at {len(feed.events)}",
           per_event < 20 and len(feed.events) == 100)
+
+
+def refused_by_executor(cmd: Command) -> bool:
+    """Send a click on the overlay through the real execute.handle()."""
+    seen = []
+    state = SharedState(metrics=Metrics("test_overlay", log_dir=tempfile.gettempdir()))
+    state.metrics.subscribe(lambda t, event, f: seen.append((event, f.get("reason"))))
+    frame = observe.capture_frame(1)  # the screen the "model" looked at
+    cmd = Command(cmd.kind, cmd.args, frame.id, 0, now())
+    done = asyncio.run(execute.handle(cmd, state))
+    state.metrics.close()
+    return not done and ("command_blocked", "overlay") in seen and state.generation == 1
 
 
 def window() -> None:
@@ -121,6 +135,7 @@ def window() -> None:
     inside, outside = at(box[0] + 60, box[1] + 20), at(box[0] + 60, box[3] + 40)
     check("click guard: inside refused, outside allowed",
           execute.on_overlay(inside, width, height) and not execute.on_overlay(outside, width, height))
+    check("execute.handle() blocks it and drops the rest of the plan", refused_by_executor(inside))
     o.expand(True)
     check("click guard grows with the hover view", execute.on_overlay(outside, width, height))
     o.set_click_through(True)
@@ -139,7 +154,8 @@ def window() -> None:
     check("hide and show again keeps all properties", hidden_ok and win.user32.IsWindowVisible(o.hwnd)
           and style & win.WS_EX_NOACTIVATE and style & win.WS_EX_TOPMOST
           and not style & win.WS_EX_TRANSPARENT and win.hide_from_capture(o.hwnd))
-    check(f"focus never moved (start, rival, click-through, hide, show: {same_focus})", all(same_focus))
+    who = "" if all(same_focus) else f", now at {win.owner(win.foreground())} (did you switch windows?)"
+    check(f"focus never moved (start, rival, click-through, hide, show: {same_focus}){who}", all(same_focus))
 
     # How much time does one tick of the overlay cost?
     costs = []

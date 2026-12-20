@@ -53,6 +53,17 @@ def foreground() -> int:
     return user32.GetForegroundWindow() or 0
 
 
+def owner(hwnd: int) -> str:
+    """The program a window belongs to, e.g. "chrome.exe"."""
+    import psutil
+    pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(HWND(hwnd), ctypes.byref(pid))
+    try:
+        return psutil.Process(pid.value).name()
+    except psutil.Error:
+        return "?"
+
+
 def top_window(child: int) -> int:
     return user32.GetAncestor(child, 2)  # GA_ROOT
 
@@ -101,21 +112,22 @@ def put_on_top(hwnd: int) -> None:
 
 
 class Hotkeys(threading.Thread):
-    """Global hotkeys (RegisterHotKey) in their own thread. {"S": fn} means Ctrl+Alt+S."""
+    """Global hotkeys (RegisterHotKey) in their own thread. {"S": fn} means Ctrl+Alt+S,
+    or Ctrl+Alt+Shift+S if another program already uses that."""
 
     def __init__(self, keys: dict) -> None:
         super().__init__(daemon=True, name="hotkeys")
         self.keys = keys
-        self.failed: list[str] = []
+        self.names: dict[str, str] = {}  # "S" -> the keys that really work
         self.ready = threading.Event()
 
     def run(self) -> None:
         handlers = {}
         for number, (key, fn) in enumerate(self.keys.items(), 1):
-            if user32.RegisterHotKey(None, number, 0x1 | 0x2 | 0x4000, ord(key)):  # Alt, Ctrl, no repeat
-                handlers[number] = fn
-            else:
-                self.failed.append(key)  # another app already uses it
+            for name, modifiers in ((f"Ctrl+Alt+{key}", 0x1 | 0x2), (f"Ctrl+Alt+Shift+{key}", 0x1 | 0x2 | 0x4)):
+                if user32.RegisterHotKey(None, number, modifiers | 0x4000, ord(key)):  # no repeat
+                    handlers[number], self.names[key] = fn, name
+                    break
         self.ready.set()
         message = wintypes.MSG()
         while user32.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:

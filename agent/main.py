@@ -117,6 +117,7 @@ def build_loops(state: SharedState, args: argparse.Namespace) -> list:
     # listen -> (talk) -> (direct) -> infer: each step reads the slot the step before writes.
     activation = os.getenv("ACTIVATION", "").strip().lower() or "talk"
     heard = dataclasses.replace(state, intent=HeardSlot(state.metrics))
+    state.heard = heard.intent  # so a user interface can also give a typed instruction
     use_talk = activation == "talk" and not args.text
     commands = LatestSlot() if direct.ENABLED else state.intent  # what talk lets through
     steps = []
