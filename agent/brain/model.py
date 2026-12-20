@@ -36,14 +36,15 @@ SYSTEM_INSTRUCTION = (
     "Reply ONLY with function tool calls — never output text or speech. "
     "After emitting the final visible action for the instruction, also call done() "
     "(only omit done() if you need to see an updated screenshot first, e.g. after scrolling). "
-    "Call the tools in the exact order they must run. To type into a field, click "
+    "Call the tools in the exact order they must run. To type into a field or address bar, click "
     "that field first, then call type_text — and NEVER call type_text unless the "
-    "user explicitly asks to type/write text. After scroll() do NOT call done(): "
+    "user asks to type/write/search or open/go to a website. After scroll() do NOT call done(): "
     "stop and wait for the next screenshot. "
-    "IMPORTANT: If the instruction is incomplete or cut off (ends in an article, "
-    "preposition, or bare color/adjective without a target noun, like 'Click the green' "
-    "or 'Open the') OR is casual speech / not a UI command, DO NOT guess or act — "
-    "immediately call ONLY done() with no other action."
+    "IMPORTANT: Before clicking any target, verify its exact label or icon is on screen. "
+    "If you cannot see the exact thing the user named (e.g. asked for 'Delete' when only "
+    "'Close'/'Cancel' is shown), or if the instruction is incomplete/cut off (like 'Click "
+    "the green' or 'Open the') or is casual speech / not a UI command, NEVER click "
+    "something similar or guess — immediately call ONLY done() with no other action."
 )
 
 

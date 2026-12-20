@@ -26,6 +26,7 @@ DEFAULT_DEBOUNCE_MS = float(os.getenv("INFER_DEBOUNCE_MS", "160"))
 MIN_FRAME_CHANGE = float(os.getenv("MIN_FRAME_CHANGE", "0.02"))
 MAX_STEPS_PER_INTENT = int(os.getenv("MAX_STEPS_PER_INTENT", "8"))
 SAME_INTENT_COOLDOWN_S = float(os.getenv("SAME_INTENT_COOLDOWN_S", "0.25"))
+DUPLICATE_CLICK_RADIUS = int(os.getenv("DUPLICATE_CLICK_RADIUS", "20"))
 SPECULATIVE_START = os.getenv("SPECULATIVE_START", "1") == "1"
 FRAME_PREFILL = os.getenv("FRAME_PREFILL", "1") == "1"
 VERIFY_DONE = os.getenv("VERIFY_DONE", "1") == "1"
@@ -127,6 +128,9 @@ class _ActiveRun:
     block_actions: bool = False
     allow_type: bool = True
     emitted_action: bool = False
+    blocked_click_points: tuple[tuple[int, int], ...] = ()
+    emitted_click_points: Optional[list[tuple[int, int]]] = None
+    plan_aborted_on_block: bool = False
     context_note: Optional[str] = None
     task: Optional[asyncio.Task] = None
 
@@ -140,6 +144,29 @@ async def _watch_intent_slot(state: SharedState) -> None:
         state.state_changed.set()
 
 
+def _allows_repeat_click(text: str) -> bool:
+    """Allow repeated identical clicks only when the instruction explicitly asks for them."""
+    words = " ".join(text.lower().replace(".", " ").replace(",", " ").split())
+    padded = f" {words} "
+    return any(
+        tok in padded
+        for tok in (" twice ", " two times ", " 2 times ", " three times ", " 3 times ")
+    )
+
+
+def _record_click_point(run_ctx: _ActiveRun, cmd: Command) -> None:
+    """Track click/double_click coordinates actually queued for execution."""
+    if cmd.kind not in ("click", "double_click"):
+        return
+    x = cmd.args.get("x")
+    y = cmd.args.get("y")
+    if not isinstance(x, (int, float)) or not isinstance(y, (int, float)):
+        return
+    if run_ctx.emitted_click_points is None:
+        run_ctx.emitted_click_points = []
+    run_ctx.emitted_click_points.append((int(round(x)), int(round(y))))
+
+
 def _command_block_reason(run_ctx: _ActiveRun, cmd: Command) -> Optional[str]:
     """Return a block reason string if policy forbids executing cmd, else None."""
     if cmd.kind == "done":
@@ -148,6 +175,16 @@ def _command_block_reason(run_ctx: _ActiveRun, cmd: Command) -> Optional[str]:
         return "incomplete_instruction"
     if cmd.kind == "type" and not run_ctx.allow_type:
         return "type_not_requested"
+    if cmd.kind in ("click", "double_click") and run_ctx.blocked_click_points:
+        x = cmd.args.get("x")
+        y = cmd.args.get("y")
+        if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+            for px, py in run_ctx.blocked_click_points:
+                if (
+                    abs(float(x) - px) <= DUPLICATE_CLICK_RADIUS
+                    and abs(float(y) - py) <= DUPLICATE_CLICK_RADIUS
+                ):
+                    return "duplicate_click"
     return None
 
 
@@ -186,6 +223,7 @@ async def _stream_worker(
         block_reason = _command_block_reason(run_ctx, cmd)
         if block_reason is not None:
             ver = run_ctx.confirmed_version if run_ctx.confirmed_version is not None else cmd.intent_version
+            plan_cancelled = block_reason == "type_not_requested"
             _safe_log(
                 state,
                 "command_blocked",
@@ -194,7 +232,29 @@ async def _stream_worker(
                 args=cmd.args,
                 frame_id=cmd.frame_id,
                 intent_version=ver,
+                plan_cancelled=plan_cancelled,
             )
+            if plan_cancelled:
+                # Abort the rest of this plan (e.g. trailing press_key("enter"))
+                # so nothing after a blocked typing command executes.
+                run_ctx.plan_aborted_on_block = True
+                run_ctx.deferred_done_cmd = None
+                run_ctx.pending_done_cmd = None
+                run_ctx.hold_done = False
+                run_ctx.saw_done = True
+                _safe_log(
+                    state,
+                    "cancelled",
+                    generation=state.generation,
+                    reason=block_reason,
+                    intent_version=ver,
+                )
+                done_cmd = Command("done", {}, cmd.frame_id, ver, now())
+                if run_ctx.speculative and run_ctx.confirmed_version is None:
+                    run_ctx.buffer.append(done_cmd)
+                elif run_ctx.generation == state.generation:
+                    await state.actions.put(done_cmd)
+                return
             continue
 
         if run_ctx.speculative and run_ctx.confirmed_version is None:
@@ -234,6 +294,7 @@ async def _stream_worker(
             run_ctx.deferred_done_cmd = cmd
             continue
         run_ctx.emitted_action = True
+        _record_click_point(run_ctx, cmd)
         await state.actions.put(cmd)
 
     if (
@@ -270,6 +331,30 @@ def _flush_confirmed_buffer(state: SharedState, run_ctx: _ActiveRun, final_inten
     for cmd in run_ctx.buffer:
         cmd.intent_version = final_intent.version
         cmd.created_ts = refresh_ts
+        block_reason = _command_block_reason(run_ctx, cmd)
+        if block_reason is not None:
+            plan_cancelled = block_reason == "type_not_requested"
+            _safe_log(
+                state,
+                "command_blocked",
+                reason=block_reason,
+                kind=cmd.kind,
+                args=cmd.args,
+                frame_id=cmd.frame_id,
+                intent_version=final_intent.version,
+                plan_cancelled=plan_cancelled,
+            )
+            if plan_cancelled:
+                run_ctx.plan_aborted_on_block = True
+                run_ctx.deferred_done_cmd = None
+                run_ctx.pending_done_cmd = None
+                run_ctx.hold_done = False
+                run_ctx.saw_done = True
+                state.actions.put_nowait(
+                    Command("done", {}, cmd.frame_id, final_intent.version, refresh_ts)
+                )
+                break
+            continue
         if cmd.kind == "scroll":
             run_ctx.emitted_action = True
             state.actions.put_nowait(cmd)
@@ -280,13 +365,17 @@ def _flush_confirmed_buffer(state: SharedState, run_ctx: _ActiveRun, final_inten
             run_ctx.pre_scroll_frame_id = cur.id if cur is not None else run_ctx.frame.id
             run_ctx.scroll_queued_ts = refresh_ts
             break
-        if cmd.kind == "done" and run_ctx.hold_done:
-            run_ctx.pending_done_cmd = cmd
-            continue
-        if cmd.kind == "done" and stream_still_active:
-            run_ctx.deferred_done_cmd = cmd
+        if cmd.kind == "done":
+            if run_ctx.hold_done and not run_ctx.plan_aborted_on_block:
+                run_ctx.pending_done_cmd = cmd
+                continue
+            if stream_still_active and not run_ctx.plan_aborted_on_block:
+                run_ctx.deferred_done_cmd = cmd
+                continue
+            state.actions.put_nowait(cmd)
             continue
         run_ctx.emitted_action = True
+        _record_click_point(run_ctx, cmd)
         state.actions.put_nowait(cmd)
     run_ctx.buffer.clear()
 
@@ -378,6 +467,32 @@ async def run(
     completed_task_exists: bool = False
     last_reported_blocked_ts: float = 0.0
 
+    clicked_points_state: dict = {
+        "version": None,
+        "generation": state.generation,
+        "points": [],
+    }
+
+    def record_run_clicks(run_ctx: _ActiveRun) -> None:
+        if run_ctx.saw_scroll:
+            clicked_points_state["points"] = []
+            clicked_points_state["generation"] = state.generation
+            if run_ctx.emitted_click_points:
+                run_ctx.emitted_click_points.clear()
+            return
+        if not run_ctx.emitted_click_points or run_ctx.generation != state.generation:
+            return
+        run_ver = run_ctx.confirmed_version or run_ctx.intent.version
+        if (
+            clicked_points_state["version"] != run_ver
+            or clicked_points_state["generation"] != state.generation
+        ):
+            clicked_points_state["version"] = run_ver
+            clicked_points_state["generation"] = state.generation
+            clicked_points_state["points"] = []
+        clicked_points_state["points"].extend(run_ctx.emitted_click_points)
+        run_ctx.emitted_click_points.clear()
+
     def active_is_running() -> bool:
         return active is not None and active.task is not None and not active.task.done()
 
@@ -399,6 +514,7 @@ async def run(
         nonlocal verify_frame_req_id, verify_frame_req_ts, had_action_intent_version, completed_task_exists
         if run_ctx.generation != state.generation:
             return
+        record_run_clicks(run_ctx)
         if run_ctx.saw_scroll:
             waiting_scroll_after_frame_id = run_ctx.pre_scroll_frame_id or run_ctx.frame.id
             scroll_queued_ts = run_ctx.scroll_queued_ts or now()
@@ -434,7 +550,7 @@ async def run(
             done_intent_version = run_ver
             completed_task_exists = True
             return
-        if run_ctx.saw_done and not run_ctx.speculative:
+        if run_ctx.saw_done and (not run_ctx.speculative or run_ctx.confirmed_version is not None):
             done_intent_version = run_ver
             completed_task_exists = True
 
@@ -507,6 +623,7 @@ async def run(
                     flushed_count = len(active.buffer)
                     was_done = active.saw_done
                     _flush_confirmed_buffer(state, active, intent)
+                    record_run_clicks(active)
                     state.metrics.log(
                         "speculative_confirmed",
                         from_version=active.intent.version,
@@ -785,6 +902,20 @@ async def run(
                 verify_done=is_verify_call,
             )
 
+            if (
+                clicked_points_state["version"] != intent.version
+                or clicked_points_state["generation"] != state.generation
+            ):
+                clicked_points_state["version"] = intent.version
+                clicked_points_state["generation"] = state.generation
+                clicked_points_state["points"] = []
+
+            blocked_clicks: tuple[tuple[int, int], ...] = (
+                ()
+                if _allows_repeat_click(intent.text)
+                else tuple(dict.fromkeys(clicked_points_state["points"]))
+            )
+
             note_parts: list[str] = []
             if is_verify_call:
                 note_parts.append(_VERIFY_DONE_PROMPT)
@@ -792,6 +923,11 @@ async def run(
                 note_parts.append(
                     "A scroll already executed. Inspect this updated screenshot: click the target "
                     "now if it is visible, or scroll again only if it is still off-screen."
+                )
+            if blocked_clicks:
+                pts_str = ", ".join(f"({px}, {py})" for px, py in blocked_clicks)
+                note_parts.append(
+                    f"Already clicked at {pts_str} for this instruction — do NOT repeat that click."
                 )
             if blocked_hit is not None:
                 b_ts, bx, by = blocked_hit
@@ -816,6 +952,7 @@ async def run(
                 hold_done=hold_done,
                 block_actions=incomplete_final,
                 allow_type=allows_type_text(intent.text),
+                blocked_click_points=blocked_clicks,
                 context_note=note,
             )
             run_ctx.task = asyncio.create_task(_stream_worker(state, client, run_ctx))
