@@ -17,6 +17,8 @@ Coordinates arrive normalized 0-1000 and are converted to screen pixels here.
 DRY_RUN=1 logs every command and never touches the mouse or keyboard.
 Safety (not a stale check): a click outside the Windows work area, i.e. on the
 taskbar, is never performed ("command_blocked"): it would open another app.
+The same for a click on the SkyDive overlay: the model cannot see it, so it never
+means it (reason "overlay").
 
 Some extra kinds come only from direct.py, never from the model:
   open : {"name", "target"}         start an app or a website
@@ -138,6 +140,20 @@ def outside_work_area(cmd: Command, screen_w: int, screen_h: int) -> bool:
     px, py = to_pixels(cmd.args["x"], cmd.args["y"], screen_w, screen_h)
     left, top, right, bottom = work_area(screen_w, screen_h)
     return not (left <= px < right and top <= py < bottom)
+
+
+# Set by the SkyDive overlay: its rectangle (left, top, right, bottom) in screen pixels,
+# or None when it is hidden or lets clicks through.
+overlay_rect: tuple[int, int, int, int] | None = None
+
+
+def on_overlay(cmd: Command, screen_w: int, screen_h: int) -> bool:
+    """Safety: never click our own overlay."""
+    if overlay_rect is None or cmd.kind not in ("click", "double_click"):
+        return False
+    px, py = to_pixels(cmd.args["x"], cmd.args["y"], screen_w, screen_h)
+    left, top, right, bottom = overlay_rect
+    return left <= px < right and top <= py < bottom
 
 
 def display_scale() -> float:
@@ -276,6 +292,8 @@ def check_and_perform(cmd: Command, state: SharedState) -> tuple[str | None, dic
             else observe.screen_size()
         if outside_work_area(cmd, screen_w, screen_h):
             return "outside_work_area", details, cmd
+        if on_overlay(cmd, screen_w, screen_h):
+            return "overlay", details, cmd
         try:
             perform(cmd, screen_w, screen_h)
         except (desktop.DesktopError, OSError) as exc:  # e.g. the app does not start
@@ -291,6 +309,7 @@ task_done = asyncio.Event()
 
 async def handle(planned: Command, state: SharedState) -> bool:
     """Check and run ONE command and log the result. True if it was executed."""
+    start = now()
     reason, details, cmd = await asyncio.get_running_loop().run_in_executor(
         _pool, check_and_perform, planned, state)
     if details.get("retargeted"):
@@ -301,7 +320,7 @@ async def handle(planned: Command, state: SharedState) -> bool:
         state.metrics.log("command_blocked", reason=reason, kind=cmd.kind, args=cmd.args,
                           frame_id=cmd.frame_id, intent_version=cmd.intent_version, **details)
         return False
-    if reason == "outside_work_area":  # safety block, not a stale command
+    if reason in ("outside_work_area", "overlay"):  # safety block, not a stale command
         state.metrics.log("command_blocked", reason=reason, kind=cmd.kind, args=cmd.args,
                           frame_id=cmd.frame_id, intent_version=cmd.intent_version)
         # The rest of the plan (often "done") assumed this click happened: drop it
@@ -324,6 +343,7 @@ async def handle(planned: Command, state: SharedState) -> bool:
     state.metrics.log("command_executed", kind=cmd.kind, args=cmd.args,
                       frame_id=cmd.frame_id, intent_version=cmd.intent_version,
                       latency_ms=round((now() - cmd.created_ts) * 1000, 1),
+                      exec_ms=round((now() - start) * 1000, 1),  # checks + action
                       dry_run=dry_run(), **details)
     if cmd.kind == "done":
         task_done.set()

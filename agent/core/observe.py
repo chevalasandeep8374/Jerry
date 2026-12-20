@@ -49,6 +49,16 @@ def request_frame() -> None:
     _requested_at = now()
 
 
+# SkyDive pause: while True, the screen is still watched but nothing is sent to the model.
+paused = False
+
+# Only if Windows cannot hide the SkyDive overlay from screen capture: its rectangle
+# (left, top, right, bottom) in screen pixels, painted grey in everything we capture.
+mask_rect: tuple[int, int, int, int] | None = None
+
+TRACE = os.getenv("TRACE") == "1"  # self-test only: also log every single capture
+
+
 # mss handles are per thread, so every thread gets its own.
 _local = threading.local()
 _pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="capture")
@@ -82,6 +92,19 @@ def to_image(shot) -> Image.Image:
     return Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
 
 
+def _hide_overlay(shot):
+    """Paint mask_rect grey, so the model never sees (or clicks) the overlay."""
+    if mask_rect is None:
+        return shot
+    raw = bytearray(shot.raw)
+    pixels = np.frombuffer(raw, np.uint8).reshape(shot.height, shot.width, 4)
+    left, top, right, bottom = mask_rect
+    pixels[max(top - shot.top, 0):max(bottom - shot.top, 0),
+           max(left - shot.left, 0):max(right - shot.left, 0)] = 128
+    return type(shot)(raw, {"left": shot.left, "top": shot.top,
+                            "width": shot.width, "height": shot.height})
+
+
 def grab(region: dict | None = None) -> Image.Image:
     """Screenshot of the primary monitor (or of a region) as RGB. Blocking."""
     if _remote is not None and _remote.latest() is not None:  # "the screen now" = newest WebRTC frame
@@ -90,7 +113,7 @@ def grab(region: dict | None = None) -> Image.Image:
             img = img.crop((region["left"], region["top"], region["left"] + region["width"],
                             region["top"] + region["height"]))
         return img
-    return to_image(_sct().grab(region or _sct().monitors[1]))
+    return to_image(_hide_overlay(_sct().grab(region or _sct().monitors[1])))
 
 
 def thumbnail(shot) -> np.ndarray:
@@ -143,7 +166,7 @@ def _capture():
         if shot is None:  # the browser has not sent a frame yet
             return None, None
     else:
-        shot = _sct().grab(_sct().monitors[1])
+        shot = _hide_overlay(_sct().grab(_sct().monitors[1]))
     return shot, thumbnail(shot)
 
 
@@ -165,10 +188,12 @@ async def run(state: SharedState) -> None:
                 continue
             captured += 1
             total_captured += 1
+            if TRACE:
+                state.metrics.log_at(start, "capture", ms=round((now() - start) * 1000, 1))
             ratio = changed_ratio(thumb, last_sent_thumb)
 
             asked = _requested_at is not None and start >= _requested_at
-            if ratio > CHANGE_THRESHOLD or asked:
+            if (ratio > CHANGE_THRESHOLD or asked) and not paused:
                 if asked:
                     _requested_at = None
                 frame_id = state.latest_frame.seq + 1  # so Frame.id == slot.seq

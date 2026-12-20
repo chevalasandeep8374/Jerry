@@ -126,6 +126,15 @@ class Metrics:
         self.path = os.path.join(log_dir, f"{self.run}.jsonl")
         self._file = open(self.path, "a", encoding="utf-8")
         self._lock = threading.Lock()
+        self._subscribers: list = []
+
+    def subscribe(self, fn) -> None:
+        """Call fn(t, event, fields) for every event, e.g. to feed a user interface.
+
+        fn runs in the thread that logs, often the agent's event loop: it must only
+        store the event and return. It must never wait.
+        """
+        self._subscribers.append(fn)
 
     def log(self, event: str, **fields) -> None:
         self.log_at(now(), event, **fields)
@@ -137,6 +146,8 @@ class Metrics:
         with self._lock:
             self._file.write(text + "\n")
             self._file.flush()
+        for fn in self._subscribers:
+            fn(t, event, fields)
 
     def close(self) -> None:
         with self._lock:

@@ -93,6 +93,19 @@ def brain_ready(name: str) -> bool:
     return importlib.util.find_spec(f"agent.brain.{name}") is not None
 
 
+class HeardSlot(LatestSlot):
+    """The slot listen writes to. Also logs every partial and final transcript, so a user
+    interface can show the words while the user is still speaking."""
+
+    def __init__(self, metrics: Metrics) -> None:
+        super().__init__()
+        self.metrics = metrics
+
+    def put(self, intent: Intent) -> None:
+        super().put(intent)
+        self.metrics.log("transcript", text=intent.text, final=intent.final, version=intent.version)
+
+
 def build_loops(state: SharedState, args: argparse.Namespace) -> list:
     """The 4 concurrent loops, plus the small talk and direct steps between listen and infer."""
     if args.mock:
@@ -103,14 +116,16 @@ def build_loops(state: SharedState, args: argparse.Namespace) -> list:
 
     # listen -> (talk) -> (direct) -> infer: each step reads the slot the step before writes.
     activation = os.getenv("ACTIVATION", "").strip().lower() or "talk"
-    steps, commands = [], state.intent
-    if direct.ENABLED:
-        commands = LatestSlot()
-        steps.append(direct.run(commands, state, loading))
-    heard = dataclasses.replace(state, intent=commands)
-    if activation == "talk" and not args.text:
-        heard = dataclasses.replace(state, intent=LatestSlot())
+    heard = dataclasses.replace(state, intent=HeardSlot(state.metrics))
+    use_talk = activation == "talk" and not args.text
+    commands = LatestSlot() if direct.ENABLED else state.intent  # what talk lets through
+    steps = []
+    if use_talk:
         steps.append(talk.run(heard.intent, commands, state))
+    if direct.ENABLED:
+        steps.append(direct.run(commands if use_talk else heard.intent, state, loading))
+    if not steps:  # nothing in between: listen talks to infer
+        state.intent = heard.intent
 
     if args.text:
         listen_loop = typed_listen(heard, args.text, args.change_to, args.change_after,
@@ -138,7 +153,7 @@ def build_loops(state: SharedState, args: argparse.Namespace) -> list:
 
 
 def start_kill_switch(loop: asyncio.AbstractEventLoop) -> asyncio.Event:
-    """Esc (pressed anywhere) sets the returned event. pynput listens in its own thread.
+    """Esc (pressed anywhere) sets the returned event (event.listener.stop() ends it). pynput listens in its own thread.
 
     Note: if the agent itself presses Esc, it also stops. That is the safe side.
     """
@@ -153,6 +168,7 @@ def start_kill_switch(loop: asyncio.AbstractEventLoop) -> asyncio.Event:
     listener = keyboard.Listener(on_press=on_press)
     listener.daemon = True
     listener.start()
+    esc_pressed.listener = listener
     return esc_pressed
 
 
@@ -172,15 +188,19 @@ async def start_remote(state: SharedState, args: argparse.Namespace):
     return runner
 
 
-async def main(args: argparse.Namespace) -> None:
+async def main(args: argparse.Namespace, on_start=None) -> None:
+    """Run the agent until it is stopped. on_start(state, stop_event) lets the SkyDive app
+    listen to the events and stop the agent like the Esc key does."""
     state = SharedState(metrics=Metrics(args.run))
+    esc_pressed = start_kill_switch(asyncio.get_running_loop())
+    if on_start is not None:
+        on_start(state, esc_pressed)
     state.metrics.log("agent_started", mode="concurrent", mock=args.mock,
                       dry_run=execute.dry_run(), text=args.text)
     print(f"logging to {state.metrics.path}  (Esc = stop)", file=sys.stderr)
     remote = await start_remote(state, args) if args.remote else None
 
     agent = asyncio.gather(*build_loops(state, args))
-    esc_pressed = start_kill_switch(asyncio.get_running_loop())
 
     # Stop on whichever comes first: a loop crashes, Esc, "done", or the timeout.
     stoppers = [asyncio.ensure_future(esc_pressed.wait())]
@@ -213,6 +233,7 @@ async def main(args: argparse.Namespace) -> None:
         if remote is not None:
             await remote.cleanup()
     finally:
+        esc_pressed.listener.stop()
         state.metrics.close()
 
 
