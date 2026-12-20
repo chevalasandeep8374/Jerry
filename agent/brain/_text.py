@@ -186,7 +186,11 @@ def strip_leftover_prefix(text: str, previous_texts: list[str] | tuple[str, ...]
         if words[: len(pw)] == pw:
             cut = spans[len(pw) - 1][2]
             rest = cleaned[cut:].lstrip(" ,:.-!;।")
-            if rest:
+            if rest and (
+                prev.rstrip()[-1:] in ".?!।"
+                or extract_wake_command(rest) is not None
+                or rest[0].isupper()
+            ):
                 return rest
 
     # Also catch partial tail leftover from the end of a previous utterance immediately
@@ -280,3 +284,71 @@ def differs_in_meaning(early_text: str, final_text: str) -> bool:
         if len(added) <= 2 and all(w in BENIGN_SUFFIX_WORDS for w in added):
             return False
     return True
+
+
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.?!।])\s+")
+REPEAT_SENTENCE_WINDOW_S = 1.2
+_ASR_FILLER_WORDS = frozenset({"the", "a", "an", "is", "are", "was", "were"})
+
+
+def split_sentences(text: str) -> list[str]:
+    """Split text at sentence-ending punctuation (. ? ! ।) while preserving order."""
+    return [s.strip() for s in _SENTENCE_SPLIT_RE.split((text or "").strip()) if s.strip()]
+
+
+def _sentence_matches(prev_sent: str, curr_sent: str, *, allow_loose: bool) -> bool:
+    """True if curr_sent repeats or merely refines previously finished prev_sent."""
+    pw = normalize_words(prev_sent)
+    cw = normalize_words(curr_sent)
+    if not pw or not cw:
+        return False
+    # Never treat a lone wake word/starter as a finished multi-word sentence to drop.
+    if len(pw) == 1 and (pw[0] in _WAKE_LEAD_WORDS or _is_fuzzy_agent_token(pw[0], pw[0])):
+        return False
+    if pw == cw or not differs_in_meaning(prev_sent, curr_sent):
+        return True
+    if not allow_loose:
+        return False
+    if cw[: len(pw)] == pw or (len(cw) >= 2 and pw[: len(cw)] == cw):
+        return True
+    if len(cw) <= 2 and all(w in BENIGN_SUFFIX_WORDS or w in pw for w in cw):
+        return True
+    pw_core = [w for w in pw if w not in _ASR_FILLER_WORDS]
+    cw_core = [w for w in cw if w not in _ASR_FILLER_WORDS]
+    if len(pw_core) >= 2 and (pw_core == cw_core or (len(cw_core) >= len(pw_core) and cw_core[: len(pw_core)] == pw_core)):
+        return True
+    if len(pw) >= 2 and len(cw) >= 2:
+        p_set, c_set = set(pw), set(cw)
+        if len(p_set & c_set) / max(len(p_set), len(c_set)) >= 0.7:
+            return True
+    return False
+
+
+def strip_finished_sentences(
+    text: str,
+    finished_entries: list[tuple[str, float]] | tuple[tuple[str, float], ...],
+    now_ts: float,
+) -> str:
+    """Return only NEW text after any already-finished sentence in cumulative STT output."""
+    cleaned = (text or "").strip()
+    if not cleaned or not finished_entries:
+        return cleaned
+
+    sents = split_sentences(cleaned)
+    # Reverse-scan so the rightmost finished sentence wins when STT strings several together.
+    if len(sents) >= 2:
+        for i in range(len(sents) - 1, -1, -1):
+            is_last = i == len(sents) - 1
+            for prev_sent, prev_ts in finished_entries:
+                if is_last and (now_ts - prev_ts) > REPEAT_SENTENCE_WINDOW_S:
+                    continue
+                if _sentence_matches(prev_sent, sents[i], allow_loose=not is_last):
+                    return "" if is_last else " ".join(sents[i + 1 :]).strip()
+    elif len(sents) == 1:
+        for prev_sent, prev_ts in finished_entries:
+            if (now_ts - prev_ts) <= REPEAT_SENTENCE_WINDOW_S and _sentence_matches(
+                prev_sent, sents[0], allow_loose=False
+            ):
+                return ""
+
+    return strip_leftover_prefix(cleaned, [p for p, _ in finished_entries])

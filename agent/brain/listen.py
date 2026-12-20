@@ -31,6 +31,8 @@ from agent.brain._text import (
     extract_wake_command,
     looks_complete_instruction as _looks_actionable_partial,
     normalize_words as _normalize_words,
+    split_sentences as _split_sentences,
+    strip_finished_sentences as _strip_finished_sentences,
     strip_leftover_prefix as _strip_leftover_prefix,
 )
 from agent.contracts import Intent, SharedState, now
@@ -59,6 +61,8 @@ STT_CUSTOM_VOCABULARY = [
     for w in os.getenv("STT_CUSTOM_VOCABULARY", "Agent,Hey Agent,OK Agent,Okay Agent").split(",")
     if w.strip()
 ]
+STT_CONNECT_TIMEOUT_S = float(os.getenv("STT_CONNECT_TIMEOUT_S", "5.0"))
+STT_SEND_TIMEOUT_S = float(os.getenv("STT_SEND_TIMEOUT_S", "3.0"))
 
 
 def _normalize_activation(mode: Optional[str]) -> str:
@@ -186,7 +190,7 @@ class _TranscriptCoordinator:
     ptt_used_in_utt: bool = False
     wake_armed_until: float = 0.0
     utterance_wake_armed: bool = False
-    prev_utterance_texts: list[tuple[int, str]] = field(default_factory=list)
+    prev_utterance_texts: list[tuple[int, str, float]] = field(default_factory=list)
     unfinalized_closed: Optional[tuple[int, str, float]] = None
 
     hangover_handle: Optional[asyncio.TimerHandle] = None
@@ -208,21 +212,56 @@ class _TranscriptCoordinator:
         self.disarm_handle = None
 
     def _record_prev_utterance(self, utt_id: int, raw_text: str, cmd_text: Optional[str] = None) -> None:
-        """Remember recent finalized/ignored utterances so leftover STT prefixes can be stripped."""
+        """Remember recent finished/ignored sentences so cumulative STT starts fresh afterwards."""
+        ts = now()
+        parts: list[str] = []
         for txt in (raw_text, cmd_text or ""):
             t = txt.strip()
-            if t and _normalize_words(t):
+            if not t:
+                continue
+            parts.append(t)
+            for s in _split_sentences(t):
+                if s != t:
+                    parts.append(s)
+        for t in parts:
+            if _normalize_words(t):
                 self.prev_utterance_texts = [
-                    (uid, s) for uid, s in self.prev_utterance_texts if s != t
+                    (uid, s, prev_ts) for uid, s, prev_ts in self.prev_utterance_texts if s != t
                 ]
-                self.prev_utterance_texts.append((utt_id, t))
-        if len(self.prev_utterance_texts) > 8:
-            self.prev_utterance_texts = self.prev_utterance_texts[-8:]
+                self.prev_utterance_texts.append((utt_id, t, ts))
+        if len(self.prev_utterance_texts) > 16:
+            self.prev_utterance_texts = self.prev_utterance_texts[-16:]
 
-    def _clean_leftovers(self, raw_text: str) -> str:
-        # Never strip text belonging to the active utterance itself (e.g. its own early final).
-        prevs = [s for uid, s in self.prev_utterance_texts if uid < self.utterance_id]
-        return _strip_leftover_prefix(raw_text, prevs)
+    def _clean_leftovers(self, raw_text: str, now_ts: Optional[float] = None) -> str:
+        ts = now() if now_ts is None else now_ts
+        # Once the active utterance has closed (utterance_closed_utt == utterance_id),
+        # its finished sentence(s) must also be stripped before starting the next text.
+        cutoff_uid = (
+            self.utterance_id
+            if self.utterance_closed_utt == self.utterance_id
+            else self.utterance_id - 1
+        )
+        prevs = [
+            (s, prev_ts)
+            for uid, s, prev_ts in self.prev_utterance_texts
+            if uid <= cutoff_uid
+        ]
+        return _strip_finished_sentences(raw_text, prevs, ts)
+
+    def reset_on_reconnect(self) -> None:
+        """Close any half-open utterance state when STT reconnects so speech starts fresh."""
+        self.cancel_timers()
+        self.vad_in_speech = False
+        self.ptt_used_in_utt = False
+        if self.utterance_id > 0:
+            partial = self.utterance_interim.strip() or " ".join(self.utterance_final_chunks).strip()
+            if partial and self.utterance_closed_utt != self.utterance_id:
+                self._record_prev_utterance(self.utterance_id, partial)
+            self.utterance_closed_utt = self.utterance_id
+            self.server_vad_ended_utt = self.utterance_id
+        self.utterance_interim = ""
+        self.last_interim_ts = 0.0
+        self.utterance_final_chunks.clear()
 
     def _disarm_wake(self, utt_id: Optional[int] = None, *, keep_current_utterance: bool = False) -> None:
         if utt_id is not None and now() < self.wake_armed_until - 0.01:
@@ -264,9 +303,11 @@ class _TranscriptCoordinator:
         with contextlib.suppress(ValueError):
             self.state.metrics.log("wake_disarmed", utterance_id=utt_id)
 
-    def _apply_activation(self, raw_text: str) -> tuple[Optional[str], Optional[str], str]:
+    def _apply_activation(
+        self, raw_text: str, *, clean_leftovers: bool = True
+    ) -> tuple[Optional[str], Optional[str], str]:
         """Strip leftover previous text, gate/strip by ACTIVATION -> (cmd, reason, cleaned_raw)."""
-        cleaned = self._clean_leftovers(raw_text)
+        cleaned = self._clean_leftovers(raw_text) if clean_leftovers else raw_text.strip()
         if not cleaned:
             return None, "empty", ""
         if self.activation == "always":
@@ -279,6 +320,16 @@ class _TranscriptCoordinator:
         stripped = extract_wake_command(cleaned, self.wake_phrases)
         if stripped is not None:
             return stripped, None, cleaned
+        # If multiple sentences arrived in one chunk after a skipped/casual lead sentence,
+        # start at the first sentence that explicitly opens with a wake phrase.
+        sents = _split_sentences(cleaned)
+        if len(sents) >= 2:
+            for idx, sent in enumerate(sents[1:], start=1):
+                sub = extract_wake_command(sent, self.wake_phrases)
+                if sub is not None:
+                    rem = " ".join([sub, *sents[idx + 1 :]]).strip() if sub else ""
+                    tail = " ".join(sents[idx:]).strip()
+                    return rem, None, tail
         if self.utterance_wake_armed or now() <= self.wake_armed_until:
             self.utterance_wake_armed = True
             return cleaned, None, cleaned
@@ -374,7 +425,14 @@ class _TranscriptCoordinator:
         vad: _LocalVad,
     ) -> None:
         self.vad_in_speech = in_speech
-        if started_now or (in_speech and self.pause_grace_handle is not None):
+        if started_now or (
+            chunk_voiced
+            and (
+                self.utterance_id == 0
+                or self.utterance_closed_utt == self.utterance_id
+                or self.pause_grace_handle is not None
+            )
+        ):
             self._begin_utterance()
         if in_speech and self.ptt_active is not None and self.ptt_active():
             self.ptt_used_in_utt = True
@@ -446,7 +504,7 @@ class _TranscriptCoordinator:
             self.stability_handle = None
 
         raw_text = self.utterance_interim.strip()
-        cmd_text, ignore_reason, _ = self._apply_activation(raw_text)
+        cmd_text, ignore_reason, _ = self._apply_activation(raw_text, clean_leftovers=False)
         if ignore_reason is not None or not cmd_text or not _looks_actionable_partial(cmd_text):
             return
         elapsed_since_end = now() - self.local_vad_ended_ts
@@ -468,10 +526,17 @@ class _TranscriptCoordinator:
             self._begin_utterance()
 
     def on_interim(self, text: str) -> None:
-        cleaned = self._clean_leftovers(text)
+        cur_ts = now()
+        cleaned = self._clean_leftovers(text, cur_ts)
         if not cleaned:
             return
-        if self.utterance_id == 0:
+        if self.utterance_id == 0 or self.utterance_closed_utt == self.utterance_id:
+            if (
+                self.early_final_utt == self.utterance_id
+                and not _differs_in_meaning(self.early_final_text, cleaned)
+                and (cur_ts - self.local_vad_ended_ts) <= 1.2
+            ):
+                return
             self._begin_utterance()
         if self.utterance_final_chunks:
             prefix = " ".join(self.utterance_final_chunks).strip()
@@ -505,32 +570,57 @@ class _TranscriptCoordinator:
         if self.utterance_id == 0:
             self._begin_utterance()
 
+        cur_ts = now()
+        resolving_early_utt = False
         # Catch delayed final chunk belonging to the just-closed previous utterance so it
-        # never prepends leftover words onto a new utterance's wake-word check.
+        # never prepends leftover words onto a new utterance's check, while preserving
+        # intent_corrected when server meaning differs or splitting multi-sentence continuations.
         if self.unfinalized_closed is not None:
             closed_id, closed_raw, closed_ts = self.unfinalized_closed
+            sents = _split_sentences(raw_chunk)
             if self.utterance_id == closed_id:
                 self.unfinalized_closed = None
+                if len(sents) >= 2:
+                    self._record_prev_utterance(closed_id, sents[0])
+                    raw_chunk = " ".join(sents[1:]).strip()
+                    if not raw_chunk:
+                        return
+                else:
+                    resolving_early_utt = True
             elif (
                 self.utterance_id > closed_id
                 and not self.utterance_interim
-                and (now() - closed_ts) < 1.2
+                and (cur_ts - closed_ts) < 1.2
             ):
                 cw = _normalize_words(closed_raw)
                 nw = _normalize_words(raw_chunk)
-                if nw and cw and (nw[: len(cw)] == cw or cw[: len(nw)] == nw or len(nw) <= len(cw) + 2):
+                if len(sents) >= 2 and cw and nw[: len(cw)] == cw:
+                    self.unfinalized_closed = None
+                    self._record_prev_utterance(closed_id, sents[0])
+                    raw_chunk = " ".join(sents[1:]).strip()
+                    if not raw_chunk:
+                        return
+                elif nw and cw and (nw[: len(cw)] == cw or cw[: len(nw)] == nw or len(nw) <= len(cw) + 2):
                     self.unfinalized_closed = None
                     self._record_prev_utterance(closed_id, raw_chunk)
                     return
 
-        chunk = self._clean_leftovers(raw_chunk)
-        if not chunk:
-            return
+        if resolving_early_utt:
+            chunk = raw_chunk
+            self.utterance_final_chunks.clear()
+        else:
+            chunk = self._clean_leftovers(raw_chunk, cur_ts)
+            if not chunk:
+                return
+            if self.utterance_closed_utt == self.utterance_id:
+                self._begin_utterance()
         self.utterance_final_chunks.append(chunk)
         full_final = " ".join(self.utterance_final_chunks).strip()
         utt = self.utterance_id
 
-        cmd_text, ignore_reason, cleaned_final = self._apply_activation(full_final)
+        cmd_text, ignore_reason, cleaned_final = self._apply_activation(
+            full_final, clean_leftovers=False
+        )
         if ignore_reason is not None:
             if self.early_final_utt != utt:
                 if self.pause_grace_handle is not None:
@@ -579,6 +669,7 @@ class _TranscriptCoordinator:
         self._emit_end_events(utt, "server_vad", cmd_text)
 
         if self.early_final_utt == utt:
+            self._record_prev_utterance(utt, cleaned_final, cmd_text)
             if _differs_in_meaning(self.early_final_text, cmd_text):
                 prev_version = self.version
                 self._emit(cmd_text, final=True)
@@ -699,8 +790,11 @@ async def _send_audio_loop(
         if vad is not None and coord is not None:
             started_now, chunk_voiced, in_speech, last_voiced_ts = vad.process_chunk(chunk_ts, pcm)
             coord.on_vad_activity(started_now, chunk_voiced, in_speech, last_voiced_ts, vad)
-        await session.send_realtime_input(
-            audio=types.Blob(data=pcm, mime_type=mime)
+        await asyncio.wait_for(
+            session.send_realtime_input(
+                audio=types.Blob(data=pcm, mime_type=mime)
+            ),
+            timeout=STT_SEND_TIMEOUT_S,
         )
 
 
@@ -744,6 +838,10 @@ async def _receive_transcripts_loop(
 
             if vad_end:
                 coord.on_server_vad_end()
+            if getattr(msg, "go_away", None) is not None:
+                with contextlib.suppress(ValueError):
+                    state.metrics.log("stt_go_away")
+                return
         if not got_any:
             return
 
@@ -823,7 +921,10 @@ async def _run_voice_mode(
     if mode == "ptt" and ptt_active is None:
         ptt_active, stop_ptt = _start_ptt_listener(PTT_KEY, state)
 
-    client = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
+    def make_client():
+        return genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
+
+    client = make_client()
     loop = asyncio.get_running_loop()
     audio_q: asyncio.Queue[tuple[float, bytes]] = asyncio.Queue(maxsize=32)
     vad = _LocalVad()
@@ -845,10 +946,15 @@ async def _run_voice_mode(
     vocab_mode = "custom_vocabulary"
     use_language = True
     backoff = 0.25
+    consecutive_errors = 0
     stream_cm = None
 
     def ensure_mic_open() -> None:
         nonlocal stream_cm
+        if stream_cm is not None and not getattr(stream_cm, "active", True):
+            with contextlib.suppress(Exception):
+                stream_cm.__exit__(None, None, None)
+            stream_cm = None
         if stream_cm is None:
             stream_cm = sd.InputStream(
                 samplerate=SAMPLE_RATE,
@@ -869,47 +975,61 @@ async def _run_voice_mode(
                 vocab_mode=vocab_mode,
                 use_language=use_language,
             )
+            cm = client.aio.live.connect(model=model, config=config)
+            entered = False
             try:
-                async with client.aio.live.connect(model=model, config=config) as session:
-                    backoff = 0.25
-                    state.metrics.log(
-                        "stt_connected",
-                        model=model,
-                        language_codes=STT_LANGUAGE_CODES if use_language else [],
-                        vocab_mode=vocab_mode,
+                session = await asyncio.wait_for(cm.__aenter__(), timeout=STT_CONNECT_TIMEOUT_S)
+                entered = True
+                backoff = 0.25
+                consecutive_errors = 0
+                state.metrics.log(
+                    "stt_connected",
+                    model=model,
+                    language_codes=STT_LANGUAGE_CODES if use_language else [],
+                    vocab_mode=vocab_mode,
+                )
+                # Flush any stale audio chunks and reset half-open utterance state
+                # so speech always starts fresh after an STT reconnect.
+                while not audio_q.empty():
+                    with contextlib.suppress(asyncio.QueueEmpty):
+                        audio_q.get_nowait()
+                vad.end_speech()
+                coord.reset_on_reconnect()
+                # Open mic AFTER the first STT connection is ready so startup
+                # handshake time never fills audio_q with pre-speech backlog.
+                ensure_mic_open()
+                sender = asyncio.create_task(_send_audio_loop(session, audio_q, vad=vad, coord=coord))
+                receiver = asyncio.create_task(_receive_transcripts_loop(session, state, coord=coord))
+                try:
+                    done, pending = await asyncio.wait(
+                        [sender, receiver],
+                        return_when=asyncio.FIRST_COMPLETED,
                     )
-                    # Flush any stale audio chunks from a prior disconnected window.
-                    while not audio_q.empty():
-                        with contextlib.suppress(asyncio.QueueEmpty):
-                            audio_q.get_nowait()
-                    vad.end_speech()
-                    # Open mic AFTER the first STT connection is ready so startup
-                    # handshake time never fills audio_q with pre-speech backlog.
-                    ensure_mic_open()
-                    sender = asyncio.create_task(_send_audio_loop(session, audio_q, vad=vad, coord=coord))
-                    receiver = asyncio.create_task(_receive_transcripts_loop(session, state, coord=coord))
-                    try:
-                        done, pending = await asyncio.wait(
-                            [sender, receiver],
-                            return_when=asyncio.FIRST_COMPLETED,
-                        )
-                        for task in pending:
-                            task.cancel()
-                        for task in done:
-                            exc = task.exception()
-                            if exc is not None:
-                                raise exc
-                    finally:
-                        sender.cancel()
-                        receiver.cancel()
-                        with contextlib.suppress(asyncio.CancelledError):
-                            await asyncio.gather(sender, receiver, return_exceptions=True)
+                    for task in pending:
+                        task.cancel()
+                    for task in done:
+                        exc = task.exception()
+                        if exc is not None:
+                            raise exc
+                finally:
+                    sender.cancel()
+                    receiver.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await asyncio.gather(sender, receiver, return_exceptions=True)
+                with contextlib.suppress(ValueError):
+                    state.metrics.log("stt_reconnect", model=model, reason="stream_ended")
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                msg = str(exc)
+                msg = str(exc) or type(exc).__name__
+                consecutive_errors += 1
                 with contextlib.suppress(ValueError):
-                    state.metrics.log("stt_error", model=model, error=msg[:200])
+                    state.metrics.log(
+                        "stt_error",
+                        model=model,
+                        error=msg[:200],
+                        attempt=consecutive_errors,
+                    )
                 if use_vad_tuning and ("1007" in msg or "INVALID_ARGUMENT" in msg):
                     use_vad_tuning = False
                     continue
@@ -923,14 +1043,28 @@ async def _run_voice_mode(
                     if use_language:
                         use_language = False
                         continue
-                if model_idx + 1 < len(models) and ("1007" in msg or "1008" in msg or "NOT_FOUND" in msg):
-                    model_idx += 1
+                # Refresh the GenAI client after transport/timeout failures so stale
+                # sockets or pools cannot strand subsequent reconnect attempts.
+                with contextlib.suppress(Exception):
+                    client = make_client()
+                if len(models) > 1 and (
+                    consecutive_errors >= 2
+                    or "1007" in msg
+                    or "1008" in msg
+                    or "NOT_FOUND" in msg
+                ):
+                    model_idx = (model_idx + 1) % len(models)
                     use_vad_tuning = True
                     vocab_mode = "custom_vocabulary"
                     use_language = True
+                    await asyncio.sleep(0.15)
                     continue
                 await asyncio.sleep(backoff)
-                backoff = min(backoff * 2.0, 4.0)
+                backoff = min(backoff * 2.0, 2.0)
+            finally:
+                if entered:
+                    with contextlib.suppress(Exception, asyncio.TimeoutError):
+                        await asyncio.wait_for(cm.__aexit__(None, None, None), timeout=2.0)
     finally:
         coord.cancel_timers()
         stop_ptt()

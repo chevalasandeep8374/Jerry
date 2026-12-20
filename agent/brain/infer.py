@@ -63,8 +63,8 @@ def _latest_blocked_click(
     metrics_path: Optional[str],
     intent_version: int,
     after_ts: float,
-) -> Optional[tuple[float, int, int]]:
-    """Read tail of public Metrics JSONL to find any recent blocked taskbar click."""
+) -> Optional[tuple[float, int, int, str]]:
+    """Read tail of public Metrics JSONL to find any recent blocked taskbar or overlay click."""
     if not metrics_path:
         return None
     try:
@@ -89,14 +89,15 @@ def _latest_blocked_click(
             break
         if rec.get("event") != "command_blocked":
             continue
-        if rec.get("reason") != "outside_work_area":
+        reason = rec.get("reason")
+        if reason not in ("outside_work_area", "overlay"):
             continue
         rec_ver = rec.get("intent_version")
         if rec_ver is not None and rec_ver != intent_version:
             continue
         args = rec.get("args") or {}
         if "x" in args and "y" in args:
-            return ts, int(args["x"]), int(args["y"])
+            return ts, int(args["x"]), int(args["y"]), str(reason)
     return None
 
 
@@ -440,7 +441,9 @@ async def run(
 
     active: Optional[_ActiveRun] = None
     bg_prefill_task: Optional[asyncio.Task] = None
+    bg_refresh_task: Optional[asyncio.Task] = None
     last_prefilled_id = 0
+    last_standby_refresh_id = 0
     model_calls = 0
     last_intent_version = 0
     last_intent_text = ""
@@ -506,6 +509,21 @@ async def run(
             return
         last_prefilled_id = f.id
         bg_prefill_task = asyncio.create_task(client.prefill_frame(f))
+
+    def schedule_bg_refresh(f: Optional[Frame]) -> None:
+        nonlocal bg_refresh_task, last_standby_refresh_id
+        if not use_prefill or f is None:
+            return
+        if f.id == last_standby_refresh_id:
+            return
+        if bg_refresh_task is not None and not bg_refresh_task.done():
+            return
+        if hasattr(client, "refresh_standby"):
+            last_standby_refresh_id = f.id
+            bg_refresh_task = asyncio.create_task(client.refresh_standby(f))
+        elif hasattr(client, "prefill_frame"):
+            last_standby_refresh_id = f.id
+            bg_refresh_task = asyncio.create_task(client.prefill_frame(f))
 
     def finish_active_run(run_ctx: _ActiveRun) -> None:
         nonlocal done_intent_version, waiting_scroll_after_frame_id
@@ -829,6 +847,7 @@ async def run(
                     or blocked_hit is not None
                 )
                 if done_intent_version == intent.version and not replan:
+                    schedule_bg_refresh(frame)
                     continue
                 if frame.id == last_frame_id and not verify_replan and blocked_hit is None:
                     continue
@@ -864,6 +883,8 @@ async def run(
                         or (frame.id == last_frame_id and blocked_hit is None)
                         or (frame.changed_ratio < MIN_FRAME_CHANGE and not replan)
                     ):
+                        if done_intent_version == intent.version and not replan:
+                            schedule_bg_refresh(frame)
                         continue
 
             # If a finished unconfirmed speculative buffer is superseded by a new intent:
@@ -930,19 +951,26 @@ async def run(
                     f"Already clicked at {pts_str} for this instruction — do NOT repeat that click."
                 )
             if blocked_hit is not None:
-                b_ts, bx, by = blocked_hit
+                b_ts, bx, by, b_reason = blocked_hit
                 last_reported_blocked_ts = b_ts
                 _safe_log(
                     state,
                     "blocked_click_feedback",
+                    reason=b_reason,
                     x=bx,
                     y=by,
                     intent_version=intent.version,
                 )
-                note_parts.append(
-                    f"your last click at ({bx}, {by}) was blocked: that area is the taskbar. "
-                    "Aim higher inside the usable screen area above the taskbar."
-                )
+                if b_reason == "overlay":
+                    note_parts.append(
+                        f"your last click at ({bx}, {by}) was blocked: that area is the SkyDive overlay. "
+                        "Aim at a different spot on the target away from that area (or call done() if covered)."
+                    )
+                else:
+                    note_parts.append(
+                        f"your last click at ({bx}, {by}) was blocked: that area is the taskbar. "
+                        "Aim higher inside the usable screen area above the taskbar."
+                    )
             note: Optional[str] = " ".join(note_parts) if note_parts else None
             run_ctx = _ActiveRun(
                 intent=intent,
@@ -959,10 +987,10 @@ async def run(
             active = run_ctx
 
     finally:
-        for t in (prewarm_task, bg_prefill_task):
+        for t in (prewarm_task, bg_prefill_task, bg_refresh_task):
             if t is not None and not t.done():
                 t.cancel()
-        for t in (prewarm_task, bg_prefill_task):
+        for t in (prewarm_task, bg_prefill_task, bg_refresh_task):
             if t is not None:
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await t

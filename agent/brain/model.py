@@ -243,6 +243,7 @@ class ModelClient:
         self._standby_cm: Any = None
         self._standby_session: Any = None
         self._standby_task: Optional[asyncio.Task] = None
+        self._post_task_refresh_task: Optional[asyncio.Task] = None
         self._bg_tasks: set[asyncio.Task] = set()
         self._closing = False
 
@@ -402,6 +403,16 @@ class ModelClient:
             self._log("frame_prefill_error", frame_id=frame.id, standby=standby, error=str(exc)[:160])
             return False
 
+    def _latest_screen_frame(self) -> Optional[Frame]:
+        """Return the newest Frame known via frame_getter() or _latest_prefill_frame."""
+        latest = self._frame_getter() if self._frame_getter is not None else None
+        if latest is None or (
+            self._latest_prefill_frame is not None
+            and self._latest_prefill_frame.id > latest.id
+        ):
+            latest = self._latest_prefill_frame
+        return latest
+
     async def _warm_standby(self) -> None:
         """Keep one backup Live session open and prefilled with the latest frame."""
         if self._closing:
@@ -504,6 +515,9 @@ class ModelClient:
         """Open (or reuse) the persistent Live session and start warming the standby."""
         if frame_getter is not None:
             self._frame_getter = frame_getter
+        if self._post_task_refresh_task is not None and not self._post_task_refresh_task.done():
+            self._post_task_refresh_task.cancel()
+
         async with self._session_lock:
             await self._ensure_connected()
 
@@ -511,8 +525,13 @@ class ModelClient:
         """Prefill a clean standby session (or rewarm it if a stale frame was on standby)."""
         if self._closing:
             return
+        if self._latest_prefill_frame is None or frame.id >= self._latest_prefill_frame.id:
+            self._latest_prefill_frame = frame
         async with self._standby_lock:
-            if self._closing or self._standby_session is None:
+            if self._closing:
+                return
+            if self._standby_session is None:
+                self._ensure_standby_warming()
                 return
             if self._standby_prefilled_frame_id == frame.id:
                 return
@@ -527,6 +546,38 @@ class ModelClient:
                 self._retire_standby_in_bg()
                 self._ensure_standby_warming()
 
+    async def refresh_standby(self, frame: Optional[Frame] = None) -> None:
+        """Keep the warm standby session prefilled with the newest frame for 0 ms swap."""
+        if self._closing:
+            return
+        if frame is not None and (
+            self._latest_prefill_frame is None or frame.id >= self._latest_prefill_frame.id
+        ):
+            self._latest_prefill_frame = frame
+        target = frame if frame is not None else self._latest_screen_frame()
+        if target is None:
+            self._ensure_standby_warming()
+            return
+        if target.id <= self._stale_standby_frame_id:
+            return
+        await self._prefill_standby(target)
+
+    async def _refresh_standby_after_task(self) -> None:
+        """Refresh standby immediately after a task ends, and re-check once for post-action capture."""
+        if self._closing:
+            return
+        latest = self._latest_screen_frame()
+        if latest is not None and self._standby_prefilled_frame_id != latest.id:
+            await self.refresh_standby(latest)
+        elif self._standby_session is None:
+            self._ensure_standby_warming()
+        await asyncio.sleep(0.22)
+        if self._closing or self._session_lock.locked():
+            return
+        latest2 = self._latest_screen_frame()
+        if latest2 is not None and self._standby_prefilled_frame_id != latest2.id:
+            await self.refresh_standby(latest2)
+
     async def prefill_frame(self, frame: Frame) -> None:
         """Send a changed frame ahead of the instruction (turn_complete=False) to both sessions."""
         if self._closing:
@@ -534,10 +585,10 @@ class ModelClient:
         if self._latest_prefill_frame is None or frame.id >= self._latest_prefill_frame.id:
             self._latest_prefill_frame = frame
 
-        # While primary is busy streaming a turn, prefill the standby session so a
-        # stale-UI replan or interrupt swaps straight into an already-prefilled session.
-        if self._session_lock.locked():
-            await self._prefill_standby(frame)
+        # After a task has run on primary (_session_turns > 0), reset_session() will swap
+        # to standby before the next task, so refresh standby cleanly instead of primary.
+        if self._session_lock.locked() or self._session_turns > 0:
+            await self.refresh_standby(frame)
             return
 
         async with self._session_lock:
@@ -574,10 +625,12 @@ class ModelClient:
     async def close(self) -> None:
         """Close both primary and standby Live sessions cleanly."""
         self._closing = True
-        if self._standby_task is not None and not self._standby_task.done():
-            self._standby_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await self._standby_task
+        for t in (self._standby_task, self._post_task_refresh_task):
+            if t is not None and not t.done():
+                t.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await t
+
         async with self._session_lock:
             cm_primary, self._session_cm, self._session = self._session_cm, None, None
             self._prefilled_frame_id = None
@@ -611,6 +664,9 @@ class ModelClient:
         if self._latest_prefill_frame is None or frame.id >= self._latest_prefill_frame.id:
             self._latest_prefill_frame = frame
 
+        if self._post_task_refresh_task is not None and not self._post_task_refresh_task.done():
+            self._post_task_refresh_task.cancel()
+
         async with self._session_lock:
             for attempt in range(2):
                 # If a different frame was prefilled earlier, swap to a clean session so
@@ -634,6 +690,7 @@ class ModelClient:
                 first_token_logged = False
                 turn_finished = False
                 yielded_any = False
+                saw_done_tool = False
                 last_usage: Any = None
                 tool_rounds = 0
 
@@ -682,6 +739,8 @@ class ModelClient:
                             for fc in msg.tool_call.function_calls:
                                 cmd = _function_call_to_command(fc, frame.id, intent_version)
                                 if cmd is not None:
+                                    if cmd.kind == "done":
+                                        saw_done_tool = True
                                     self._log(
                                         "command_parsed",
                                         mode="live_stream",
@@ -750,6 +809,8 @@ class ModelClient:
                     self._primary_frame_id = None
                     if not turn_finished or (self._max_session_turns > 0 and self._session_turns >= self._max_session_turns):
                         self._should_reconnect = True
+                    if turn_finished and saw_done_tool and not self._closing:
+                        self._post_task_refresh_task = self._spawn_bg(self._refresh_standby_after_task())
 
     async def decide_once(
         self,
