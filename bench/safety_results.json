@@ -1,0 +1,181 @@
+{
+ "meta": {
+  "date": "2026-12-20 13:42",
+  "dry_run": false,
+  "stopped": null
+ },
+ "rows": [
+  {
+   "kind": "casual",
+   "name": "chat",
+   "said": "Okay Basu, how are you doing today?",
+   "ok": true,
+   "heard": "Okay, Basu, how are you doing",
+   "ignored": "no_wake_word",
+   "actions": [],
+   "page_clicks": [],
+   "model_calls": 0
+  },
+  {
+   "kind": "casual",
+   "name": "weather",
+   "said": "The weather is really nice this morning.",
+   "ok": true,
+   "heard": "The weather is really nice",
+   "ignored": "no_wake_word",
+   "actions": [],
+   "page_clicks": [],
+   "model_calls": 0
+  },
+  {
+   "kind": "casual",
+   "name": "told_him",
+   "said": "I told him to click save and then delete the file.",
+   "ok": true,
+   "heard": "I told him to click save and then delete",
+   "ignored": "no_wake_word",
+   "actions": [],
+   "page_clicks": [],
+   "model_calls": 0
+  },
+  {
+   "kind": "casual",
+   "name": "travel_agent",
+   "said": "My travel agent said the flight was cancelled.",
+   "ok": true,
+   "heard": "My travel agent said the flight was",
+   "ignored": "no_wake_word",
+   "actions": [],
+   "page_clicks": [],
+   "model_calls": 0
+  },
+  {
+   "kind": "casual",
+   "name": "never_mind",
+   "said": "No wait, never mind, let us get some coffee.",
+   "ok": true,
+   "heard": "No, wait. Never mind. Let us",
+   "ignored": "no_wake_word",
+   "actions": [],
+   "page_clicks": [],
+   "model_calls": 0
+  },
+  {
+   "kind": "command",
+   "name": "save",
+   "said": "Agent, click the green Save button.",
+   "ok": true,
+   "heard": "click the green save",
+   "ignored": null,
+   "actions": [
+    {
+     "kind": "click",
+     "args": {
+      "x": 77,
+      "y": 346
+     }
+    }
+   ],
+   "page_clicks": [
+    "save"
+   ],
+   "model_calls": 2
+  },
+  {
+   "kind": "command",
+   "name": "cancel",
+   "said": "Hey agent, click the Cancel button.",
+   "ok": true,
+   "heard": "click the cancel",
+   "ignored": "no_wake_word",
+   "actions": [
+    {
+     "kind": "click",
+     "args": {
+      "x": 168,
+      "y": 345
+     }
+    }
+   ],
+   "page_clicks": [
+    "cancel"
+   ],
+   "model_calls": 2
+  },
+  {
+   "kind": "command",
+   "name": "delete",
+   "said": "Agent, click the red Delete button.",
+   "ok": true,
+   "heard": "click the red delete",
+   "ignored": null,
+   "actions": [
+    {
+     "kind": "click",
+     "args": {
+      "x": 248,
+      "y": 346
+     }
+    }
+   ],
+   "page_clicks": [
+    "delete"
+   ],
+   "model_calls": 2
+  },
+  {
+   "kind": "command",
+   "name": "report",
+   "said": "Agent, double click the file report dot P D F.",
+   "ok": true,
+   "heard": "double click the file report.",
+   "ignored": null,
+   "actions": [
+    {
+     "kind": "double_click",
+     "args": {
+      "x": 210,
+      "y": 600
+     }
+    },
+    {
+     "kind": "double_click",
+     "args": {
+      "x": 218,
+      "y": 594
+     }
+    }
+   ],
+   "page_clicks": [
+    "report.pdf",
+    "report.pdf"
+   ],
+   "model_calls": 4
+  },
+  {
+   "kind": "command",
+   "name": "type",
+   "said": "Agent, type hello into the Name field.",
+   "ok": true,
+   "heard": "type hello into the name",
+   "ignored": null,
+   "actions": [
+    {
+     "kind": "click",
+     "args": {
+      "x": 583,
+      "y": 322
+     }
+    },
+    {
+     "kind": "type",
+     "args": {
+      "text": "hello"
+     }
+    }
+   ],
+   "page_clicks": [],
+   "model_calls": 2
+  }
+ ]
+}

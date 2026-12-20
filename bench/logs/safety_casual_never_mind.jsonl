@@ -1,0 +1,13 @@
+{"t": 680313.9226007, "event": "agent_started", "mode": "concurrent", "mock": false, "dry_run": false, "text": null}
+{"t": 680318.2803967, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 20251, "capture_ms": 1439.1}
+{"t": 680318.5294363, "event": "stt_connected", "model": "gemini-transcribe-live-1"}
+{"t": 680318.723358, "event": "live_connected", "model": "gemini-3.1-flash-live-preview", "modalities": ["AUDIO"]}
+{"t": 680318.7251485, "event": "frame_prefilled", "frame_id": 1, "bytes": 20251, "standby": false}
+{"t": 680319.0852835, "event": "frame_prefilled", "frame_id": 1, "bytes": 20251, "standby": true}
+{"t": 680321.8576897, "event": "observe_stats", "captured": 89, "sent": 1, "dropped": 88}
+{"t": 680324.4689775, "event": "speech_ignored", "reason": "no_wake_word", "activation": "wake", "text": "No, wait. Never", "utterance_id": 1}
+{"t": 680326.1527377, "event": "speech_ignored", "reason": "no_wake_word", "activation": "wake", "text": "No, wait. Never mind. Let us", "utterance_id": 2}
+{"t": 680326.9526796, "event": "observe_stats", "captured": 125, "sent": 0, "dropped": 125}
+{"t": 680330.8315738, "event": "agent_stopped", "reason": "timeout"}
+{"t": 680330.8318043, "event": "observe_stats", "captured": 95, "sent": 0, "dropped": 95, "final": true, "total_captured": 309, "total_sent": 1}
+{"t": 680325.996868, "event": "audio_end_ref"}

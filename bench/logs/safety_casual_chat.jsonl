@@ -1,0 +1,13 @@
+{"t": 680238.4321891, "event": "agent_started", "mode": "concurrent", "mock": false, "dry_run": false, "text": null}
+{"t": 680242.8507955, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 20229, "capture_ms": 1451.8}
+{"t": 680243.1019414, "event": "stt_connected", "model": "gemini-transcribe-live-1"}
+{"t": 680243.2916377, "event": "live_connected", "model": "gemini-3.1-flash-live-preview", "modalities": ["AUDIO"]}
+{"t": 680243.2953433, "event": "frame_prefilled", "frame_id": 1, "bytes": 20229, "standby": false}
+{"t": 680243.7305625, "event": "frame_prefilled", "frame_id": 1, "bytes": 20229, "standby": true}
+{"t": 680246.4144847, "event": "observe_stats", "captured": 89, "sent": 1, "dropped": 88}
+{"t": 680248.2605412, "event": "speech_ignored", "reason": "no_wake_word", "activation": "wake", "text": "Okay,", "utterance_id": 1}
+{"t": 680249.7748776, "event": "speech_ignored", "reason": "no_wake_word", "activation": "wake", "text": "Okay, Basu, how are you doing", "utterance_id": 2}
+{"t": 680251.4375905, "event": "observe_stats", "captured": 123, "sent": 0, "dropped": 123}
+{"t": 680255.3883134, "event": "agent_stopped", "reason": "timeout"}
+{"t": 680255.3884112, "event": "observe_stats", "captured": 97, "sent": 0, "dropped": 97, "final": true, "total_captured": 309, "total_sent": 1}
+{"t": 680249.6140148999, "event": "audio_end_ref"}

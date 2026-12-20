@@ -1,0 +1,18 @@
+{"t": 679168.0179428, "event": "agent_started", "mode": "baseline", "mock": false, "call": "stream_collected", "dry_run": false, "text": "Type Ada Lovelace into the Name field, tick the 'I agree to the terms' checkbox, then click the green Save button."}
+{"t": 679168.4159014, "event": "speech_end", "source": "text", "text": "Type Ada Lovelace into the Name field, tick the 'I agree to the terms' checkbox, then click the green Save button.", "intent_version": 1}
+{"t": 679168.5235325, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 20304, "capture_ms": 104.2}
+{"t": 679168.5237183, "event": "model_request_sent", "frame_id": 1, "intent_version": 1}
+{"t": 679169.3987002, "event": "model_first_token", "intent_version": 1}
+{"t": 679169.3988662, "event": "command_parsed", "kind": "click", "args": {"x": 593, "y": 333}}
+{"t": 679169.4025927, "event": "command_parsed", "kind": "type", "args": {"text": "Ada Lovelace"}}
+{"t": 679169.4030528, "event": "command_parsed", "kind": "click", "args": {"x": 462, "y": 446}}
+{"t": 679169.4032046, "event": "command_parsed", "kind": "click", "args": {"x": 78, "y": 345}}
+{"t": 679169.4032847, "event": "command_parsed", "kind": "done", "args": {}}
+{"t": 679170.4254543, "event": "model_usage", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 1, "intent_version": 1, "input_tokens": 890, "output_tokens": 4, "cached_tokens": 0}
+{"t": 679170.4255183, "event": "model_turn_complete", "intent_version": 1, "commands": 5}
+{"t": 679170.4430467, "event": "command_executed", "kind": "click", "args": {"x": 593, "y": 333}, "frame_id": 1, "intent_version": 1, "latency_ms": 1044.3, "dry_run": false}
+{"t": 679170.5025344, "event": "command_executed", "kind": "type", "args": {"text": "Ada Lovelace"}, "frame_id": 1, "intent_version": 1, "latency_ms": 1099.9, "dry_run": false}
+{"t": 679170.5144634, "event": "command_executed", "kind": "click", "args": {"x": 462, "y": 446}, "frame_id": 1, "intent_version": 1, "latency_ms": 1111.4, "dry_run": false}
+{"t": 679170.5266479, "event": "command_executed", "kind": "click", "args": {"x": 78, "y": 345}, "frame_id": 1, "intent_version": 1, "latency_ms": 1123.4, "dry_run": false}
+{"t": 679170.5268016, "event": "command_executed", "kind": "done", "args": {}, "frame_id": 1, "intent_version": 1, "latency_ms": 1123.5, "dry_run": false}
+{"t": 679170.5858482, "event": "agent_stopped", "reason": "done"}

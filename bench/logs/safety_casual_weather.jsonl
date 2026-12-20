@@ -1,0 +1,12 @@
+{"t": 680257.2742066, "event": "agent_started", "mode": "concurrent", "mock": false, "dry_run": false, "text": null}
+{"t": 680261.6974031, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 20241, "capture_ms": 1449.4}
+{"t": 680262.0005337, "event": "stt_connected", "model": "gemini-transcribe-live-1"}
+{"t": 680262.0019906, "event": "live_connected", "model": "gemini-3.1-flash-live-preview", "modalities": ["AUDIO"]}
+{"t": 680262.0048111, "event": "frame_prefilled", "frame_id": 1, "bytes": 20241, "standby": false}
+{"t": 680262.3116129, "event": "frame_prefilled", "frame_id": 1, "bytes": 20241, "standby": true}
+{"t": 680265.2767485, "event": "observe_stats", "captured": 89, "sent": 1, "dropped": 88}
+{"t": 680268.0963696, "event": "speech_ignored", "reason": "no_wake_word", "activation": "wake", "text": "The weather is really nice", "utterance_id": 1}
+{"t": 680270.3028753, "event": "observe_stats", "captured": 122, "sent": 0, "dropped": 122}
+{"t": 680274.2434693, "event": "agent_stopped", "reason": "timeout"}
+{"t": 680274.2437368, "event": "observe_stats", "captured": 97, "sent": 0, "dropped": 97, "final": true, "total_captured": 308, "total_sent": 1}
+{"t": 680267.9082083, "event": "audio_end_ref"}

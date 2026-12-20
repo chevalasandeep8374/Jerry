@@ -1,0 +1,23 @@
+{"t": 679645.0260661, "event": "agent_started", "mode": "concurrent", "mock": false, "dry_run": false, "text": "Open the file report.pdf by double-clicking it."}
+{"t": 679648.5887823, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 20324, "capture_ms": 165.8}
+{"t": 679648.8455684, "event": "live_connected", "model": "gemini-3.1-flash-live-preview", "modalities": ["AUDIO"]}
+{"t": 679648.8472895, "event": "frame_prefilled", "frame_id": 1, "bytes": 20324, "standby": false}
+{"t": 679649.16337, "event": "frame_prefilled", "frame_id": 1, "bytes": 20324, "standby": true}
+{"t": 679651.431786, "event": "speech_end", "source": "text", "text": "Open the file report.pdf by double-clicking it.", "intent_version": 1}
+{"t": 679651.4624146, "event": "infer_call", "call_count": 1, "frame_id": 1, "intent_version": 1, "speculative": false, "changed_ratio": 1.0, "verify_done": false}
+{"t": 679651.4731504, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 1, "intent_version": 1, "intent_text": "Open the file report.pdf by double-clicking it.", "prefilled": true}
+{"t": 679652.2438044, "event": "model_first_token", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 1, "intent_version": 1}
+{"t": 679652.2439953, "event": "command_parsed", "mode": "live_stream", "kind": "double_click", "args": {"x": 217, "y": 600}, "frame_id": 1, "intent_version": 1}
+{"t": 679652.2486096, "event": "command_parsed", "mode": "live_stream", "kind": "done", "args": {}, "frame_id": 1, "intent_version": 1}
+{"t": 679652.2829245, "event": "command_executed", "kind": "double_click", "args": {"x": 217, "y": 600}, "frame_id": 1, "intent_version": 1, "latency_ms": 38.9, "dry_run": false, "region_change": 0.042}
+{"t": 679652.9900767, "event": "model_usage", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 1, "intent_version": 1, "input_tokens": 875, "output_tokens": 4, "cached_tokens": 0}
+{"t": 679653.2319174, "event": "frame_captured", "frame_id": 2, "changed_ratio": 0.0052, "bytes": 20933, "capture_ms": 81.1}
+{"t": 679653.2393613, "event": "infer_call", "call_count": 2, "frame_id": 2, "intent_version": 1, "speculative": false, "changed_ratio": 0.0052, "verify_done": true}
+{"t": 679653.2401076, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 2, "intent_version": 1, "intent_text": "Open the file report.pdf by double-clicking it.", "prefilled": false}
+{"t": 679653.4627132, "event": "observe_stats", "captured": 120, "sent": 2, "dropped": 118}
+{"t": 679654.348032, "event": "model_first_token", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 2, "intent_version": 1}
+{"t": 679654.348168, "event": "command_parsed", "mode": "live_stream", "kind": "done", "args": {}, "frame_id": 2, "intent_version": 1}
+{"t": 679655.4304731, "event": "model_usage", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 2, "intent_version": 1, "input_tokens": 1097, "output_tokens": 4, "cached_tokens": 0}
+{"t": 679655.4332489, "event": "command_executed", "kind": "done", "args": {}, "frame_id": 2, "intent_version": 1, "latency_ms": 1085.1, "dry_run": false}
+{"t": 679655.445223, "event": "agent_stopped", "reason": "done"}
+{"t": 679655.4454055, "event": "observe_stats", "captured": 49, "sent": 0, "dropped": 49, "final": true, "total_captured": 169, "total_sent": 2}

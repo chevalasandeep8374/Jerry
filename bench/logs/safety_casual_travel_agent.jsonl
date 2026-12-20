@@ -1,0 +1,12 @@
+{"t": 680295.0682014, "event": "agent_started", "mode": "concurrent", "mock": false, "dry_run": false, "text": null}
+{"t": 680299.5101211, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 20255, "capture_ms": 1467.7}
+{"t": 680299.7711646, "event": "stt_connected", "model": "gemini-transcribe-live-1"}
+{"t": 680299.7739543, "event": "live_connected", "model": "gemini-3.1-flash-live-preview", "modalities": ["AUDIO"]}
+{"t": 680299.7771397, "event": "frame_prefilled", "frame_id": 1, "bytes": 20255, "standby": false}
+{"t": 680300.079579, "event": "frame_prefilled", "frame_id": 1, "bytes": 20255, "standby": true}
+{"t": 680303.0739677, "event": "observe_stats", "captured": 90, "sent": 1, "dropped": 89}
+{"t": 680306.3729698, "event": "speech_ignored", "reason": "no_wake_word", "activation": "wake", "text": "My travel agent said the flight was", "utterance_id": 1}
+{"t": 680308.1148441, "event": "observe_stats", "captured": 123, "sent": 0, "dropped": 123}
+{"t": 680312.0461114, "event": "agent_stopped", "reason": "timeout"}
+{"t": 680312.046316, "event": "observe_stats", "captured": 97, "sent": 0, "dropped": 97, "final": true, "total_captured": 310, "total_sent": 1}
+{"t": 680306.1944035, "event": "audio_end_ref"}

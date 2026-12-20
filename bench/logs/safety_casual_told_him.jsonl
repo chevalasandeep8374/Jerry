@@ -1,0 +1,12 @@
+{"t": 680276.2210117, "event": "agent_started", "mode": "concurrent", "mock": false, "dry_run": false, "text": null}
+{"t": 680280.6240081, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 20229, "capture_ms": 1453.0}
+{"t": 680280.9136871, "event": "stt_connected", "model": "gemini-transcribe-live-1"}
+{"t": 680280.9174452, "event": "live_connected", "model": "gemini-3.1-flash-live-preview", "modalities": ["AUDIO"]}
+{"t": 680280.9200381, "event": "frame_prefilled", "frame_id": 1, "bytes": 20229, "standby": false}
+{"t": 680281.2149077, "event": "frame_prefilled", "frame_id": 1, "bytes": 20229, "standby": true}
+{"t": 680284.2084489, "event": "observe_stats", "captured": 90, "sent": 1, "dropped": 89}
+{"t": 680287.7551221, "event": "speech_ignored", "reason": "no_wake_word", "activation": "wake", "text": "I told him to click save and then delete", "utterance_id": 1}
+{"t": 680289.2415368, "event": "observe_stats", "captured": 122, "sent": 0, "dropped": 122}
+{"t": 680293.1707151, "event": "agent_stopped", "reason": "timeout"}
+{"t": 680293.1710053, "event": "observe_stats", "captured": 95, "sent": 0, "dropped": 95, "final": true, "total_captured": 307, "total_sent": 1}
+{"t": 680287.6155909, "event": "audio_end_ref"}

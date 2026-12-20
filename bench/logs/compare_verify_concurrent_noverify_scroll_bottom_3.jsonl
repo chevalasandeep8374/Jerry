@@ -1,0 +1,50 @@
+{"t": 681155.0519256, "event": "agent_started", "mode": "concurrent", "mock": false, "dry_run": false, "text": "Scroll down to the bottom of the page and click the 'Back to top' button."}
+{"t": 681158.0894702, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 20415, "capture_ms": 161.1}
+{"t": 681158.2959609, "event": "live_connected", "model": "gemini-3.1-flash-live-preview", "modalities": ["AUDIO"]}
+{"t": 681158.2994725, "event": "frame_prefilled", "frame_id": 1, "bytes": 20415, "standby": false}
+{"t": 681158.5979246, "event": "frame_prefilled", "frame_id": 1, "bytes": 20415, "standby": true}
+{"t": 681160.9497497, "event": "speech_end", "source": "text", "text": "Scroll down to the bottom of the page and click the 'Back to top' button.", "intent_version": 1}
+{"t": 681160.9711247, "event": "infer_call", "call_count": 1, "frame_id": 1, "intent_version": 1, "speculative": false, "changed_ratio": 1.0, "verify_done": false}
+{"t": 681160.971307, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 1, "intent_version": 1, "intent_text": "Scroll down to the bottom of the page and click the 'Back to top' button.", "prefilled": true}
+{"t": 681162.4884404, "event": "model_first_token", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 1, "intent_version": 1}
+{"t": 681162.4886127, "event": "command_parsed", "mode": "live_stream", "kind": "scroll", "args": {"x": 500, "y": 500, "amount": -1000}, "frame_id": 1, "intent_version": 1}
+{"t": 681162.4898433, "event": "cancelled", "generation": 0, "reason": "scroll_replan", "after_frame_id": 1}
+{"t": 681162.5027067, "event": "command_executed", "kind": "scroll", "args": {"x": 500, "y": 500, "amount": -1000}, "frame_id": 1, "intent_version": 1, "latency_ms": 14.1, "dry_run": false}
+{"t": 681162.5886552, "event": "frame_captured", "frame_id": 2, "changed_ratio": 0.0985, "bytes": 20292, "capture_ms": 86.1}
+{"t": 681162.6652707, "event": "frame_captured", "frame_id": 3, "changed_ratio": 0.0859, "bytes": 11705, "capture_ms": 76.4}
+{"t": 681162.6722652, "event": "infer_call", "call_count": 2, "frame_id": 3, "intent_version": 1, "speculative": false, "changed_ratio": 0.0859, "verify_done": false}
+{"t": 681162.74268, "event": "frame_captured", "frame_id": 4, "changed_ratio": 0.0, "bytes": 11705, "capture_ms": 77.2}
+{"t": 681162.9538312, "event": "observe_stats", "captured": 118, "sent": 4, "dropped": 114}
+{"t": 681162.9750318, "event": "live_connected", "model": "gemini-3.1-flash-live-preview", "modalities": ["AUDIO"]}
+{"t": 681162.9751957, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 3, "intent_version": 1, "intent_text": "Scroll down to the bottom of the page and click the 'Back to top' button.", "prefilled": false}
+{"t": 681163.2674976, "event": "frame_prefilled", "frame_id": 4, "bytes": 11705, "standby": true}
+{"t": 681163.7283986, "event": "model_first_token", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 3, "intent_version": 1}
+{"t": 681163.7286933, "event": "command_parsed", "mode": "live_stream", "kind": "scroll", "args": {"x": 500, "y": 500, "amount": -1000}, "frame_id": 3, "intent_version": 1}
+{"t": 681163.730965, "event": "cancelled", "generation": 0, "reason": "scroll_replan", "after_frame_id": 4}
+{"t": 681163.7416543, "event": "command_executed", "kind": "scroll", "args": {"x": 500, "y": 500, "amount": -1000}, "frame_id": 3, "intent_version": 1, "latency_ms": 13.0, "dry_run": false}
+{"t": 681163.9376592, "event": "frame_captured", "frame_id": 5, "changed_ratio": 0.0078, "bytes": 11865, "capture_ms": 82.8}
+{"t": 681163.9466334, "event": "infer_call", "call_count": 3, "frame_id": 5, "intent_version": 1, "speculative": false, "changed_ratio": 0.0078, "verify_done": false}
+{"t": 681164.3491529, "event": "live_connected", "model": "gemini-3.1-flash-live-preview", "modalities": ["AUDIO"]}
+{"t": 681164.3492924, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 5, "intent_version": 1, "intent_text": "Scroll down to the bottom of the page and click the 'Back to top' button.", "prefilled": false}
+{"t": 681164.607615, "event": "frame_prefilled", "frame_id": 5, "bytes": 11865, "standby": true}
+{"t": 681165.1058071, "event": "model_first_token", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 5, "intent_version": 1}
+{"t": 681165.1059224, "event": "command_parsed", "mode": "live_stream", "kind": "scroll", "args": {"x": 500, "y": 500, "amount": -1000}, "frame_id": 5, "intent_version": 1}
+{"t": 681165.1081686, "event": "cancelled", "generation": 0, "reason": "scroll_replan", "after_frame_id": 5}
+{"t": 681165.1212746, "event": "command_executed", "kind": "scroll", "args": {"x": 500, "y": 500, "amount": -1000}, "frame_id": 5, "intent_version": 1, "latency_ms": 15.3, "dry_run": false}
+{"t": 681165.2977429, "event": "frame_captured", "frame_id": 6, "changed_ratio": 0.0135, "bytes": 13028, "capture_ms": 76.7}
+{"t": 681165.3049764, "event": "infer_call", "call_count": 4, "frame_id": 6, "intent_version": 1, "speculative": false, "changed_ratio": 0.0135, "verify_done": false}
+{"t": 681165.3786616, "event": "frame_captured", "frame_id": 7, "changed_ratio": 0.0174, "bytes": 13567, "capture_ms": 80.7}
+{"t": 681165.6257797, "event": "live_connected", "model": "gemini-3.1-flash-live-preview", "modalities": ["AUDIO"]}
+{"t": 681165.6269028, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 6, "intent_version": 1, "intent_text": "Scroll down to the bottom of the page and click the 'Back to top' button.", "prefilled": false}
+{"t": 681165.9091898, "event": "frame_prefilled", "frame_id": 7, "bytes": 13567, "standby": true}
+{"t": 681166.7511118, "event": "model_first_token", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 6, "intent_version": 1}
+{"t": 681166.7598752, "event": "command_parsed", "mode": "live_stream", "kind": "click", "args": {"x": 83, "y": 903}, "frame_id": 6, "intent_version": 1}
+{"t": 681166.7643791, "event": "command_parsed", "mode": "live_stream", "kind": "done", "args": {}, "frame_id": 6, "intent_version": 1}
+{"t": 681166.8590124, "event": "command_retargeted", "kind": "click", "from_args": {"x": 83, "y": 903}, "args": {"x": 82.9, "y": 848.9}, "frame_id": 6, "intent_version": 1, "region_change": 0.917, "confidence": 0.966, "second_best": 0.775, "scale": 1.25, "limit_px": 500, "distance_px": 58, "distance_logical": 46, "from_px": [159, 974], "to_px": [159, 916], "retargeted": true}
+{"t": 681166.8591719, "event": "command_executed", "kind": "click", "args": {"x": 82.9, "y": 848.9}, "frame_id": 6, "intent_version": 1, "latency_ms": 99.3, "dry_run": false, "region_change": 0.917, "confidence": 0.966, "second_best": 0.775, "scale": 1.25, "limit_px": 500, "distance_px": 58, "distance_logical": 46, "from_px": [159, 974], "to_px": [159, 916], "retargeted": true}
+{"t": 681166.9254573, "event": "frame_captured", "frame_id": 8, "changed_ratio": 0.1033, "bytes": 20763, "capture_ms": 74.4}
+{"t": 681167.2000346, "event": "frame_prefilled", "frame_id": 8, "bytes": 20763, "standby": true}
+{"t": 681167.8223449, "event": "model_usage", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 6, "intent_version": 1, "input_tokens": 915, "output_tokens": 4, "cached_tokens": 0}
+{"t": 681167.8497742, "event": "command_executed", "kind": "done", "args": {}, "frame_id": 6, "intent_version": 1, "latency_ms": 1085.4, "dry_run": false}
+{"t": 681167.8500853, "event": "agent_stopped", "reason": "done"}
+{"t": 681167.8503477, "event": "observe_stats", "captured": 115, "sent": 4, "dropped": 111, "final": true, "total_captured": 233, "total_sent": 8}
