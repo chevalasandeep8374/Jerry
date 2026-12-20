@@ -271,6 +271,7 @@ DRY_RUN=1 python -m agent.main --mock --text "click the Save button"
 
 # 2. Real model, voice: say "Agent, click the Save button" (wake word)
 python -m agent.main
+python -m bench.live                   # the same on the test page, showing what it heard, did and the ms
 
 # 3. Real model, typed instruction (the benchmark uses this)
 python -m agent.main --text "click the Save button" --exit-on-done
