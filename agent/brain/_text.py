@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 
 # Trailing nouns/fillers that clarify a target without changing command meaning.
 BENIGN_SUFFIX_WORDS = {
@@ -50,49 +51,200 @@ DEFAULT_WAKE_PHRASES = (
     "agent",
 )
 
+# Optional polite/attention lead-ins that may precede a wake word.
+_WAKE_LEAD_WORDS = {"hey", "ok", "okay", "हे", "ओके"}
+
+# Explicit close STT transliterations / mishearings of "agent".
+_CLOSE_WAKE_WORDS = {
+    "agent", "agente", "agenta", "agents", "aigent", "ajent", "ejent",
+    "egent", "adgent", "agant", "ajant", "agint", "agend", "agnt", "agen", "aygent",
+    "एजेंट", "एजंट", "एजन्ट", "एजेन्ट", "एजट",
+}
+
+# Common English words that look superficially close in edit distance and must NOT wake.
+_WAKE_FALSE_POSITIVES = {
+    "isnt", "isn't", "arent", "aren't", "wont", "won't", "dont", "don't",
+    "cant", "can't", "didnt", "didn't", "against", "urgent", "legend",
+    "recent", "present", "parent", "student", "instant", "incident",
+    "accent", "ancient", "agree", "agreed", "again", "around", "about",
+    "event", "enter", "enjoy", "eight", "apart", "abort", "adapt",
+    "adopt", "adult", "alert", "allot", "asset", "audit", "await",
+    "giant", "grant", "meant", "saint", "scent", "spent", "went", "sent",
+}
+
+_TRAILING_WORD_PUNCT_RE = r"[\s,:\.\-!;।]*"
+
 _TYPE_INTENT_RE = re.compile(
-    r"\b(?:type|typing|write|writing|dictate|dictating|fill\s+(?:in|out)|enter\s+text|spell\s+out)\b",
+    r"(?:"
+    r"\b(?:type|typing|write|writing|dictate|dictating|fill\s+(?:in|out)|enter\s+text|spell\s+out|search)\b"
+    r"|\b(?:open|go\s+to|goto|visit|navigate\s+to)\s+(?:the\s+|a\s+)?"
+    r"(?:(?:https?://|www\.)\S+"
+    r"|localhost\b\S*"
+    r"|[a-z0-9-]+(?:\s+dot\s+|\.)(?:com|org|net|io|in|co|ai|dev|edu|gov|app|xyz|me|tv|uk)\b"
+    r"|\S*\b(?:website|site|web\s+page|webpage|url)\b"
+    r"|(?:google|youtube|gmail|github|wikipedia|reddit|chatgpt|amazon|linkedin|twitter|facebook|instagram|netflix|spotify|notion|figma|bing|yahoo)\b)"
+    r")",
     re.IGNORECASE,
 )
+
+
+def _strip_edge_punct(token: str) -> str:
+    """Strip leading/trailing Unicode punctuation & symbols while keeping combining marks."""
+    start = 0
+    end = len(token)
+    while start < end and unicodedata.category(token[start]).startswith(("P", "S")):
+        start += 1
+    while end > start and unicodedata.category(token[end - 1]).startswith(("P", "S")):
+        end -= 1
+    return token[start:end]
+
+
+def _word_spans(text: str) -> list[tuple[str, int, int]]:
+    """Return [(clean_lowercased_word, start_idx, end_idx), ...] preserving Unicode letters/marks."""
+    out: list[tuple[str, int, int]] = []
+    for m in re.finditer(r"\S+", text):
+        cleaned = _strip_edge_punct(m.group(0))
+        cleaned = "".join(
+            ch for ch in cleaned if not unicodedata.category(ch).startswith(("P", "S"))
+        ).lower()
+        if cleaned:
+            out.append((cleaned, m.start(), m.end()))
+    return out
+
+
+def normalize_words(text: str) -> list[str]:
+    """Return lowercased Unicode-safe word tokens without punctuation."""
+    return [w for w, _, _ in _word_spans(text)]
+
+
+def normalize_text(text: str) -> str:
+    """Return space-joined normalized words."""
+    return " ".join(normalize_words(text))
+
+
+def _edit_distance(a: str, b: str) -> int:
+    if a == b:
+        return 0
+    if not a:
+        return len(b)
+    if not b:
+        return len(a)
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        curr = [i]
+        for j, cb in enumerate(b, 1):
+            cost = 0 if ca == cb else 1
+            curr.append(min(curr[-1] + 1, prev[j] + 1, prev[j - 1] + cost))
+        prev = curr
+    return prev[-1]
+
+
+def _is_fuzzy_agent_token(raw_tok: str, clean_tok: str) -> bool:
+    """True when token is 'agent' or a safe close transliteration/mishearing (not 'isn't')."""
+    edge = _strip_edge_punct(raw_tok).lower()
+    if not clean_tok:
+        return False
+    if edge in _WAKE_FALSE_POSITIVES or clean_tok in _WAKE_FALSE_POSITIVES:
+        return False
+    if edge in _CLOSE_WAKE_WORDS or clean_tok in _CLOSE_WAKE_WORDS:
+        return True
+    # Only allow 1-edit ASCII variations that look genuinely phonetically like "agent".
+    if (
+        clean_tok.isascii()
+        and 4 <= len(clean_tok) <= 7
+        and clean_tok[0] in ("a", "e")
+        and ("g" in clean_tok or "j" in clean_tok)
+        and _edit_distance(clean_tok, "agent") <= 1
+    ):
+        return True
+    return False
+
+
+def strip_leftover_prefix(text: str, previous_texts: list[str] | tuple[str, ...]) -> str:
+    """Remove stale prior-utterance text prepended by cumulative server STT before wake checks."""
+    cleaned = text.strip()
+    if not cleaned or not previous_texts:
+        return cleaned
+    spans = _word_spans(cleaned)
+    if not spans:
+        return cleaned
+    words = [w for w, _, _ in spans]
+
+    # Try longest previous phrases first so full prior utterances strip before partial chunks.
+    candidates = sorted(
+        {p.strip() for p in previous_texts if p and p.strip()},
+        key=lambda p: len(normalize_words(p)),
+        reverse=True,
+    )
+    for prev in candidates:
+        pw = normalize_words(prev)
+        if not pw or len(words) <= len(pw):
+            continue
+        # Never strip a bare single wake word/starter off the front of a command.
+        if len(pw) == 1 and (pw[0] in _WAKE_LEAD_WORDS or _is_fuzzy_agent_token(pw[0], pw[0])):
+            continue
+        if words[: len(pw)] == pw:
+            cut = spans[len(pw) - 1][2]
+            rest = cleaned[cut:].lstrip(" ,:.-!;।")
+            if rest:
+                return rest
+
+    # Also catch partial tail leftover from the end of a previous utterance immediately
+    # followed by a wake word (e.g. "save button. Agent, scroll down").
+    for prev in candidates:
+        pw = normalize_words(prev)
+        if len(pw) < 2:
+            continue
+        max_k = min(len(pw), len(words) - 1)
+        for k in range(max_k, 1, -1):
+            if words[:k] == pw[-k:]:
+                tail_str = cleaned[spans[k][1] :].strip()
+                if extract_wake_command(tail_str) is not None:
+                    return tail_str
+    return cleaned
 
 
 def extract_wake_command(
     text: str,
     wake_phrases: tuple[str, ...] = DEFAULT_WAKE_PHRASES,
 ) -> str | None:
-    """Return command body if text starts with a wake word, '' if wake-only, else None."""
+    """Return command body if text starts with a wake word (or close match), '' if wake-only, else None."""
     cleaned = text.strip()
     if not cleaned:
         return None
     phrases = sorted((p.strip() for p in wake_phrases if p.strip()), key=len, reverse=True)
-    # Match optional comma/space inside multi-word wake phrases like "OK, agent".
-    alternatives = []
-    for phrase in phrases:
-        parts = [re.escape(w) for w in phrase.split()]
-        alternatives.append(r"[\s,]+".join(parts))
-    if not alternatives:
-        return None
-    pattern = rf"^(?:{'|'.join(alternatives)})\b(?:[\s,:\.\-!;]+(.*))?$"
-    m = re.match(pattern, cleaned, re.IGNORECASE | re.DOTALL)
-    if m is None:
-        return None
-    body = (m.group(1) or "").strip()
-    return body
+    # 1. Exact configured wake phrases first (supports custom WAKE_WORDS env overrides).
+    alternatives = [r"[\s,]+".join(re.escape(w) for w in phrase.split()) for phrase in phrases]
+    if alternatives:
+        pattern = rf"^(?:{'|'.join(alternatives)})\b(?:{_TRAILING_WORD_PUNCT_RE}(.*))?$"
+        m = re.match(pattern, cleaned, re.IGNORECASE | re.DOTALL)
+        if m is not None:
+            return (m.group(1) or "").strip()
+
+    # 2. Safe fuzzy/multilingual wake matching when default "agent" wake mode is enabled.
+    if any("agent" in p.lower() for p in phrases):
+        spans = _word_spans(cleaned)
+        if not spans:
+            return None
+        w0, s0, e0 = spans[0]
+        raw0 = cleaned[s0:e0]
+        idx_after_wake = None
+        if _is_fuzzy_agent_token(raw0, w0):
+            idx_after_wake = e0
+        elif w0 in _WAKE_LEAD_WORDS and len(spans) >= 2:
+            w1, s1, e1 = spans[1]
+            raw1 = cleaned[s1:e1]
+            if _is_fuzzy_agent_token(raw1, w1):
+                idx_after_wake = e1
+        if idx_after_wake is not None:
+            rest = re.sub(rf"^{_TRAILING_WORD_PUNCT_RE}", "", cleaned[idx_after_wake:])
+            return rest.strip()
+    return None
 
 
 def allows_type_text(instruction: str) -> bool:
-    """True only when the instruction explicitly asks to type/write/dictate text."""
+    """True when the instruction asks to type, write, search, or open/go to a website."""
     return bool(_TYPE_INTENT_RE.search(instruction or ""))
-
-
-def normalize_words(text: str) -> list[str]:
-    """Return lowercased alphanumeric word tokens without punctuation."""
-    return re.sub(r"[^\w\s]", "", text.lower()).split()
-
-
-def normalize_text(text: str) -> str:
-    """Return space-joined normalized words."""
-    return " ".join(normalize_words(text))
 
 
 def looks_complete_instruction(text: str) -> bool:
