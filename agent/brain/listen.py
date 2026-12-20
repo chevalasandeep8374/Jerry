@@ -53,8 +53,12 @@ RMS_SPEECH_THRESHOLD = float(os.getenv("RMS_SPEECH_THRESHOLD", "500"))
 VAD_MIN_RMS = float(os.getenv("VAD_MIN_RMS", "90"))
 ACTIVATION = os.getenv("ACTIVATION", "wake").strip().lower() or "wake"
 PTT_KEY = os.getenv("PTT_KEY", "ctrl_r").strip().lower() or "ctrl_r"
-STT_LANGUAGE_CODES = [c.strip() for c in os.getenv("STT_LANGUAGE_CODES", "en-IN").split(",") if c.strip()]
-STT_CUSTOM_VOCABULARY = [w.strip() for w in os.getenv("STT_CUSTOM_VOCABULARY", "Agent").split(",") if w.strip()]
+STT_LANGUAGE_CODES = [c.strip() for c in os.getenv("STT_LANGUAGE_CODES", "en-IN,en-US").split(",") if c.strip()]
+STT_CUSTOM_VOCABULARY = [
+    w.strip()
+    for w in os.getenv("STT_CUSTOM_VOCABULARY", "Agent,Hey Agent,OK Agent,Okay Agent").split(",")
+    if w.strip()
+]
 
 
 def _normalize_activation(mode: Optional[str]) -> str:
@@ -174,6 +178,7 @@ class _TranscriptCoordinator:
     audio_end_logged_utt: int = -1
     speech_end_logged_utt: int = -1
     utterance_closed_utt: int = -1
+    server_vad_ended_utt: int = -1
     ignored_logged_utt: int = -1
     early_final_utt: int = -1
     early_final_text: str = ""
@@ -457,8 +462,9 @@ class _TranscriptCoordinator:
         self.stability_handle = self.loop.call_later(wait, self._try_early_finalize, utt_id)
 
     def on_server_vad_start(self) -> None:
-        # Ignore delayed server ACTIVITY_START belonging to the utterance we just local-VAD-ended.
-        if self.utterance_id == 0:
+        # Ignore delayed server ACTIVITY_START belonging to the utterance we just local-VAD-ended,
+        # but advance to a new utterance once the previous server-VAD turn has ended.
+        if self.utterance_id == 0 or self.server_vad_ended_utt == self.utterance_id:
             self._begin_utterance()
 
     def on_interim(self, text: str) -> None:
@@ -593,6 +599,7 @@ class _TranscriptCoordinator:
 
     def on_server_vad_end(self) -> None:
         utt = self.utterance_id
+        self.server_vad_ended_utt = utt
         if self.utterance_closed_utt == utt:
             return
         raw_final = " ".join(self.utterance_final_chunks).strip() or self.utterance_interim.strip()
@@ -706,34 +713,39 @@ async def _receive_transcripts_loop(
     if coord is None:
         coord = _TranscriptCoordinator(state=state, loop=asyncio.get_running_loop())
 
-    async for msg in session.receive():
-        vad_start = False
-        vad_end = False
-        if msg.voice_activity is not None:
-            vtype = msg.voice_activity.voice_activity_type
-            if vtype == types.VoiceActivityType.ACTIVITY_START:
-                vad_start = True
-            elif vtype == types.VoiceActivityType.ACTIVITY_END:
-                vad_end = True
-        if msg.voice_activity_detection_signal is not None:
-            stype = msg.voice_activity_detection_signal.vad_signal_type
-            if stype == types.VadSignalType.VAD_SIGNAL_TYPE_SOS:
-                vad_start = True
-            elif stype == types.VadSignalType.VAD_SIGNAL_TYPE_EOS:
-                vad_end = True
+    while True:
+        got_any = False
+        async for msg in session.receive():
+            got_any = True
+            vad_start = False
+            vad_end = False
+            if msg.voice_activity is not None:
+                vtype = msg.voice_activity.voice_activity_type
+                if vtype == types.VoiceActivityType.ACTIVITY_START:
+                    vad_start = True
+                elif vtype == types.VoiceActivityType.ACTIVITY_END:
+                    vad_end = True
+            if msg.voice_activity_detection_signal is not None:
+                stype = msg.voice_activity_detection_signal.vad_signal_type
+                if stype == types.VadSignalType.VAD_SIGNAL_TYPE_SOS:
+                    vad_start = True
+                elif stype == types.VadSignalType.VAD_SIGNAL_TYPE_EOS:
+                    vad_end = True
 
-        if vad_start:
-            coord.on_server_vad_start()
+            if vad_start:
+                coord.on_server_vad_start()
 
-        sc = msg.server_content
-        if sc is not None:
-            if sc.interim_input_transcription and sc.interim_input_transcription.text:
-                coord.on_interim(sc.interim_input_transcription.text)
-            if sc.input_transcription and sc.input_transcription.text:
-                coord.on_server_final(sc.input_transcription.text)
+            sc = msg.server_content
+            if sc is not None:
+                if sc.interim_input_transcription and sc.interim_input_transcription.text:
+                    coord.on_interim(sc.interim_input_transcription.text)
+                if sc.input_transcription and sc.input_transcription.text:
+                    coord.on_server_final(sc.input_transcription.text)
 
-        if vad_end:
-            coord.on_server_vad_end()
+            if vad_end:
+                coord.on_server_vad_end()
+        if not got_any:
+            return
 
 
 def _candidate_stt_models(explicit_model: Optional[str]) -> list[str]:
@@ -879,7 +891,7 @@ async def _run_voice_mode(
                     try:
                         done, pending = await asyncio.wait(
                             [sender, receiver],
-                            return_when=asyncio.FIRST_EXCEPTION,
+                            return_when=asyncio.FIRST_COMPLETED,
                         )
                         for task in pending:
                             task.cancel()

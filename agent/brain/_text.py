@@ -17,7 +17,7 @@ _TRAILING_POLITE_WORDS = {"please", "now", "instead"}
 # Words at the end of a phrase that strongly indicate the user isn't done speaking.
 INCOMPLETE_ENDINGS = {
     "a", "an", "the", "to", "on", "in", "at", "for", "of", "with", "and",
-    "or", "by", "from", "into", "onto", "that", "this", "my", "your",
+    "or", "by", "from", "into", "onto", "my", "your",
     "his", "her", "its", "our", "their", "some", "any", "all", "both",
     "more", "no", "wait", "actually", "uh", "um",
     # Trailing adjectives/colors/modifiers before a UI noun:

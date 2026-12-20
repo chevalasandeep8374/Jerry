@@ -40,10 +40,11 @@ SYSTEM_INSTRUCTION = (
     "that field first, then call type_text — and NEVER call type_text unless the "
     "user asks to type/write/search or open/go to a website. After scroll() do NOT call done(): "
     "stop and wait for the next screenshot. "
-    "IMPORTANT: If the instruction is incomplete or cut off (ends in an article, "
-    "preposition, or bare color/adjective without a target noun, like 'Click the green' "
-    "or 'Open the') OR is casual speech / not a UI command, DO NOT guess or act — "
-    "immediately call ONLY done() with no other action."
+    "IMPORTANT: Before clicking any target, verify its exact label or icon is on screen. "
+    "If you cannot see the exact thing the user named (e.g. asked for 'Delete' when only "
+    "'Close'/'Cancel' is shown), or if the instruction is incomplete/cut off (like 'Click "
+    "the green' or 'Open the') or is casual speech / not a UI command, NEVER click "
+    "something similar or guess — immediately call ONLY done() with no other action."
 )
 
 
