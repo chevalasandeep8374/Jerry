@@ -240,6 +240,9 @@ class Block:
             return np.asarray(observe.grab(area), dtype=int)
 
         differs = lambda a, b: round(float((np.abs(a - b).max(axis=2) > 8).mean()) * 100, 2)
+        frame = list(observe.recent_frames.values())[-1][0]
+        with open(os.path.join("bench", "selftest", "captured_frame.jpg"), "wb") as f:
+            f.write(frame.jpeg)  # exactly what the model got (before the protection is switched off)
         shown = picture()
         self.in_ui(lambda: overlay.show(False))
         behind = picture()
@@ -247,9 +250,6 @@ class Block:
         self.in_ui(lambda: win.hide_from_capture(overlay.hwnd, False))
         control = picture()  # now it must be visible, else this test proves nothing
         self.in_ui(lambda: win.hide_from_capture(overlay.hwnd, True))
-        frame = list(observe.recent_frames.values())[-1][0]
-        with open(os.path.join("bench", "selftest", "captured_frame.jpg"), "wb") as f:
-            f.write(frame.jpeg)  # exactly what the model got
         self.out["capture"] = {"method": overlay.capture_method, "differs_pct": differs(shown, behind),
                                "control_pct": differs(control, behind)}
 

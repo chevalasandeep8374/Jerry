@@ -30,6 +30,7 @@ from skydive.selftest_child import CHAT, COMMANDS
 from skydive.selftest_child import main as child  # noqa: F401  (used by __main__)
 
 FOLDER = os.path.join(rb.BENCH, "selftest")
+SAVED = os.path.join(rb.LOGS, "selftest_last.json")  # the last run, with what the page saw
 PORT = 8765
 URL = f"http://127.0.0.1:{PORT}/test_page.html"
 FOUR = ("observe", "listen", "infer", "execute")
@@ -104,7 +105,7 @@ def analyse(block: dict) -> None:
         c["ms"] = round((click["t"] - c["end_t"]) * 1000)
         act = (click["t"] - click.get("exec_ms", 0) / 1000, click["t"])
         c["act"], c["sent_t"], c["stream_end"] = act, sent[-1] if sent else None, usage[0] if usage else None
-        c["correct"] = next((target for t, target in block["page"] if t >= c["begin"]), None) == c["target"]
+        c["correct"] = next((target for t, target in block["page"] if c["begin"] <= t <= c["until"]), None) == c["target"]
         # What did the other loops do around the click? A click takes a few ms, so look one beat
         # further on both sides (BEAT_S): new audio arrives every 60 ms, a capture every 33 ms.
         during = {name for t, d, name in block["turns"] if t + d >= act[0] - BEAT_S and t <= act[1] + BEAT_S}
@@ -141,6 +142,7 @@ def table(head: list[str], rows: list[list]) -> str:
 
 
 def report(blocks: list[dict]) -> str:
+    when = time.strftime("%Y-%m-%d %H:%M", time.localtime(os.path.getmtime(SAVED)))  # end of the run
     for block in blocks:
         analyse(block)
     on = [b for b in blocks if b["overlay"]]
@@ -219,8 +221,8 @@ def report(blocks: list[dict]) -> str:
             add(f"f. {label} → first action, p95 < {TARGET_MS:,} ms", p(t, 95) < TARGET_MS and len(t) == len(asked),
                 f"{p(t, 95):,.0f} ms, slowest {max(t, default=float('nan')):,.0f} ms")
         if real:
-            right = [c.get("correct") for c in every]
-            add("f. The right button was clicked", all(right), f"{sum(map(bool, right))} of {len(right)}")
+            right = [bool(c.get("correct")) for b in blocks for c in b["commands"]]
+            add("f. The right button was clicked (all blocks)", all(right), f"{sum(right)} of {len(right)}")
 
     rows = []
     for name, group in (("ON", on), ("OFF", off)):
@@ -246,7 +248,7 @@ def report(blocks: list[dict]) -> str:
 
     passed = sum(ok for _, ok, _ in checks)
     main_table = table(["", "check", "measured"], [["PASS" if ok else "**FAIL**", n, t] for n, ok, t in checks])
-    head = (f"# SkyDive self-test\n\n{time.strftime('%Y-%m-%d %H:%M')} · "
+    head = (f"# SkyDive self-test\n\n{when} · "
             f"{'real clicks' if real else 'DRY RUN (no real clicks)'} · blocks: "
             f"{', '.join('ON' if b['overlay'] else 'OFF' for b in blocks)} · synthetic voice (Windows "
             f"text-to-speech) instead of a microphone · real model\n\n**{passed} of {len(checks)} checks passed.**\n")
@@ -336,9 +338,8 @@ def main(argv: list[str]) -> None:
     a.add_argument("--report-only", action="store_true", help="analyse the last run again")
     args = a.parse_args(argv)
     sys.stdout.reconfigure(errors="replace")
-    saved = os.path.join(rb.LOGS, "selftest_last.json")  # the blocks with what the page saw
     if args.report_only:
-        with open(saved, encoding="utf-8") as f:
+        with open(SAVED, encoding="utf-8") as f:
             report(json.load(f))
         return
 
@@ -358,6 +359,6 @@ def main(argv: list[str]) -> None:
         sys.exit(f"\nSELF-TEST NOT FINISHED: {exc}. No report was written.")
     finally:
         server.shutdown()
-    with open(saved, "w", encoding="utf-8") as f:
+    with open(SAVED, "w", encoding="utf-8") as f:
         json.dump(blocks, f)
     report(blocks)
