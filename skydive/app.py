@@ -59,7 +59,7 @@ class AgentThread:
             self.thread.start()
 
     def _run(self) -> None:
-        win.fine_timers()
+        win.full_speed()
         try:
             mic.install(self.feed, lambda: self.paused)
             with asyncio.Runner(loop_factory=self.loop_factory) as runner:

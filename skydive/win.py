@@ -37,15 +37,15 @@ def make_dpi_aware() -> None:
         ctypes.windll.shcore.SetProcessDpiAwareness(2)
 
 
-def fine_timers() -> None:
-    """Let timers fire every 1 ms instead of every 15.6 ms.
+def full_speed() -> None:
+    """Let timers fire every 1 ms instead of every 15.6 ms, and keep the normal CPU speed.
 
-    Windows 11 may ignore this for a program without a visible window (our overlay can be
-    hidden), unless the program says that it always needs it: that is the second call.
+    Windows 11 slows down a program without a visible window (our overlay can be hidden):
+    screen captures took 54 ms instead of 24. The second call switches both savings off.
     """
     ctypes.windll.winmm.timeBeginPeriod(1)
-    ignore_timer_resolution = 4  # PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION: switch it off
-    state = (wintypes.ULONG * 3)(1, ignore_timer_resolution, 0)  # version, which setting, value
+    slow_cpu, ignore_timer_resolution = 1, 4  # PROCESS_POWER_THROTTLING_... flags
+    state = (wintypes.ULONG * 3)(1, slow_cpu | ignore_timer_resolution, 0)  # version, which settings, value: off
     kernel32.GetCurrentProcess.restype = wintypes.HANDLE
     kernel32.SetProcessInformation.argtypes = [wintypes.HANDLE, INT, ctypes.c_void_p, wintypes.DWORD]
     kernel32.SetProcessInformation(kernel32.GetCurrentProcess(), 4, ctypes.byref(state), ctypes.sizeof(state))
