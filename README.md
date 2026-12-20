@@ -29,15 +29,16 @@ merge; WebRTC rows: 2026-12-19, before it). Timings are p50 / p95 in ms. **Not m
 | Drop stale frames | Size-1 slot: `put()` overwrites. The WebRTC receiver skips straight to the newest decoded frame. Old commands are dropped (older intent, older than 1.5 s, UI changed) | [contracts.py](agent/contracts.py), [server.py](agent/remote/server.py), [execute.py](agent/core/execute.py) | 6 drops in 35 runs: 1 click in `scroll_bottom` (the page was still moving) and 5 `done` commands older than 1.5 s; 0 wrong clicks |
 | Execute as soon as streamed | Each tool call becomes a `Command` at once, and the executor runs it while the model is still answering (the baseline waits for the whole turn) | [model.py](agent/brain/model.py), [infer.py](agent/brain/infer.py), [execute.py](agent/core/execute.py) | Command parsed → executed: 69 / 153 (concurrent) vs 699 / 1,176 (baseline waits for the end of the turn) |
 | Always-visible overlay (like Sky) | [SkyDive](#skydive-the-desktop-app): a 420×56 px pill at the top of the screen with state, live words, mic level and the last action with its ms. `HWND_TOPMOST`, checked again every 0.5 s | [overlay.py](skydive/overlay.py), [app.py](skydive/app.py) | [test_overlay.py](skydive/test_overlay.py) 20/20 (it comes back on top after another always-on-top window covers it), [test_app.py](skydive/test_app.py) 21/21 |
-| Overlay adds no latency (lag + A/B numbers) | Own thread; the loops only append to a small `deque` (0.5 µs per update) and never wait for the window | [feed.py](skydive/feed.py), [selftest.py](skydive/selftest.py) | Dry run\*: event-loop lag 0.46 / 1.35 ms with overlay, 0.45 / 1.31 ms without. Model time with − without overlay: +1 ms (95% interval −226 to +258, N=33 each) |
+| Overlay adds no latency (lag + A/B numbers) | Own thread; the loops only append to a small `deque` (0.5 µs per update) and never wait for the window | [feed.py](skydive/feed.py), [selftest.py](skydive/selftest.py) | Real clicks: event-loop lag 0.52 / 2.16 ms with the overlay (target: p95 < 10). On vs off, dry run\*: lag 0.46 / 1.35 vs 0.45 / 1.31 ms, model time +1 ms (95% interval −226 to +258, N=33 each) |
 | Overlay excluded from capture | `WDA_EXCLUDEFROMCAPTURE`; if Windows cannot do it, `observe.py` paints the area grey. The method used is logged (`overlay_started`) | [win.py](skydive/win.py), [observe.py](agent/core/observe.py) | 0.0% of the overlay's area differs from the window behind it in our captures; with the protection off the same test finds it (98%) |
-| Overlay never steals focus | `WS_EX_NOACTIVATE` + `WS_EX_TOOLWINDOW`, and the foreground is locked while the window is created. The executor refuses clicks on the overlay | [win.py](skydive/win.py), [execute.py](agent/core/execute.py) | Dry run\*: 0 focus changes in 5,706 overlay updates and 6 (simulated) button presses |
+| Overlay never steals focus | `WS_EX_NOACTIVATE` + `WS_EX_TOOLWINDOW`, and the foreground is locked while the window is created. The executor refuses clicks on the overlay | [win.py](skydive/win.py), [execute.py](agent/core/execute.py) | Real clicks: 0 focus changes in 4,684 overlay updates and 6 button presses |
 | GitHub repository | **Not done**: no remote is set up yet | — | — |
 | Demo | **Not done**: script ready ([60-second demo](#60-second-demo)), video not recorded | — | — |
 | Findings | [Reading the results honestly](#reading-the-results-honestly): what is still over 1 s and why (model time vs our pipeline) | this README, [results.md](bench/results.md) | Final run, 2026-12-20 |
 
 \* Dry run of the [self-test](#self-test-do-the-four-loops-really-work-together) on 2026-12-20: real model and speech-to-text,
-but a still picture of the test page as the screen and no real clicks. The real-click run is still to be done.
+a still picture of the test page as the screen, no real clicks. The overlay OFF half of the real-click run
+is not a fair comparison, because Windows slowed it down (explained in that section).
 
 ## Architecture: 4 loops running at the same time
 
@@ -187,20 +188,31 @@ without the overlay, plus commands during which the user simply goes on talking.
 often each loop gets a turn, how late a 10 ms timer fires, checks captures and focus, and writes
 `bench/selftest/report.md` and `timeline.png`.
 
-Dry run, 2026-12-20 (a still picture of the test page as the screen; **the real-click run is still to be done**):
+Real clicks, 2026-12-20 ([report.md](bench/selftest/report.md), [timeline.png](bench/selftest/timeline.png)):
 
 | Check | Result |
 |---|---|
 | New audio, a new capture and a still streaming model, all within 60 ms of the click | 22 of 22 clicks |
-| Event-loop lag, p50 / p95 | 0.46 / 1.35 ms with overlay, 0.45 / 1.31 ms without (target: p95 < 10) |
-| Back pressure | 29.3 captures per second; 26 of 5,604 sent |
-| User stops speaking → first action, overlay ON | 1,052 / 2,069 ms, **not under 1 s** (without overlay: 1,396 / 2,916) |
-| Typed instruction → first action, overlay ON | 1,329 / 2,183 ms, **not under 1 s** (without: 1,423 / 2,873) |
+| Event-loop lag with the overlay, p50 / p95 | 0.52 / 2.16 ms (target: p95 < 10) |
+| Back pressure | 29.4 captures per second; 26 of 4,697 sent |
+| User stops speaking → first action, overlay ON | 996 / 1,088 ms (N=10): p50 under 1 s, **p95 not** |
+| Typed instruction → first action, overlay ON | 714 / 880 ms (N=10): under 1 s |
+| The right button was clicked | **33 of 44** (overlay ON 20 of 22, OFF 13 of 22) |
 
-**Why not under 1 s:** noticing the end of speech takes 166 ms and sending the request 60 ms more; check
-and action take about 10 ms. The rest, about 1 s (median, N=66), is the model, and it varies from 0.7 to
-over 2 s. Typed commands also wait about 300 ms for a new model session: the one kept ready holds an
-older screenshot by then.
+![All four loops during one command](bench/selftest/timeline.png)
+
+**Where the time goes (voice, medians):** 172 ms to notice the end of speech, about 50 ms to send the
+request, about 750 ms for the model, about 25 ms to check and click.
+
+**The 11 missed clicks:** the model answered y ≈ 396 instead of 346 (0–1000 scale), which is just below
+the buttons, although the picture had not changed. All 11 hit an empty part of the page. Its check
+afterwards still said "done", so nothing corrected them. The times above count these clicks too
+(2 of the 20 commands). **Not solved yet.**
+
+**Overlay ON vs OFF is not a fair comparison in this run.** Windows 11 slows down a program without a
+visible window, so the OFF blocks captured half as fast (42 instead of 21 ms) and had a lag p95 of
+12.49 ms. `full_speed()` in [win.py](skydive/win.py) now switches that off. Measured separately, without
+the model: capture 54 → 24 ms, lag p95 about 12 → 2 ms. The self-test has not been repeated since.
 
 **What the test found:** if the user went on talking right after a command, the command was lost.
 Speech-to-text keeps the old sentence in front ("Click Cancel. The weather is…"), so every new word
@@ -743,7 +755,7 @@ parts separately and cut the start-up.
 | 50–60 s | The benchmark: 892 vs 1,995 ms, 34/35 vs 14/35, 0 vs 14 wrong clicks | [bench/results.md](bench/results.md) |
 
 Say the honest number: the pill shows the ms of *this* take. If it is under a second, add "the
-median with voice is a bit over one second, and the model is most of it."
+median with voice is just under one second, the slowest takes are a bit over, and the model is most of it."
 The self-test uses a synthetic voice, so also keep one take with your own.
 
 ## Project layout
