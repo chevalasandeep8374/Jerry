@@ -22,7 +22,7 @@ COMMAND_WORDS = (
     "open launch start close quit exit click double-click double tap press select choose "
     "type write enter fill clear delete remove save cancel undo redo copy paste "
     "search find google scroll page go visit switch minimize minimise maximize maximise restore "
-    "play pause resume mute unmute increase decrease raise lower turn set zoom "
+    "play pause resume mute unmute volume increase decrease reduce raise lower turn set zoom "
     "refresh reload tick untick uncheck drag move send submit download"
 ).split()
 
@@ -30,7 +30,10 @@ COMMAND_WORDS = (
 _FILLER = re.compile(
     r"^(?:(?:hey |ok |okay )?agents?|please|okay|ok|hey|now|just|and|then|so|also|no|wait|actually|"
     r"(?:can|could|will|would) you|i want you to)\b[\s,.:;!-]*", re.IGNORECASE)
-_COMMAND = re.compile(rf"(?:{'|'.join(COMMAND_WORDS)})\b", re.IGNORECASE)
+_MEDIA = r"(?:the|this|my) (?:video|song|music|movie)"
+_COMMAND = re.compile(rf"(?:{'|'.join(COMMAND_WORDS)}|stop {_MEDIA})\b", re.IGNORECASE)
+# Speech-to-text often writes "pass the video" for "pause the video".
+_PAUSE_MISHEARD = re.compile(rf"^pass(?:ed)?(?= {_MEDIA}\b)", re.IGNORECASE)
 _STOP = re.compile(r"(?:stop|stop it|stop that|never mind)", re.IGNORECASE)
 _SLEEP = re.compile(r"(?:stop listening|go to sleep)", re.IGNORECASE)
 _WAKE = re.compile(r"(?:start listening|wake up)", re.IGNORECASE)
@@ -52,7 +55,7 @@ def find_command(text: str) -> str | None:
     """
     sentences = re.split(r"(?<=[.?!])\s+", text.strip())
     for i, sentence in enumerate(sentences):
-        sentence = strip_filler(sentence)
+        sentence = _PAUSE_MISHEARD.sub("pause", strip_filler(sentence))
         if _COMMAND.match(sentence):
             return " ".join([sentence, *sentences[i + 1:]])
     return None

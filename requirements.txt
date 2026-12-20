@@ -8,6 +8,11 @@ opencv-python-headless>=4.8   # local re-target of a stale click (template match
 pynput>=1.7
 python-dotenv>=1.0
 psutil>=5.9                   # direct commands: which program a window belongs to
+pycaw; sys_platform == "win32"                      # direct commands: exact volume
+winrt-runtime; sys_platform == "win32"              # direct commands: pause / play
+winrt-Windows.Media.Control; sys_platform == "win32"
+winrt-Windows.Foundation; sys_platform == "win32"
+winrt-Windows.Foundation.Collections; sys_platform == "win32"
 
 # optional WebRTC input (--remote, agent/remote/) and its latency benchmark
 aiortc>=1.9

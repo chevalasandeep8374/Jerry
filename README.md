@@ -311,7 +311,8 @@ halfway), `--timeout 20`, `--run NAME` (log file name). Environment:
 command, wake word, push-to-talk key, or obey everything), `RETARGET=0/1`, `VERIFY_DONE=0/1`, `DIRECT=0/1` (direct commands).
 
 Direct commands: "open <app or website>", "close this / this tab / this window / <name>",
-"search <words> [on YouTube]", "scroll up / down". Offline test: `python -m bench.test_direct`.
+"search <words> [on YouTube]", "scroll up / down", "minimize this / <name>",
+"pause / play the video", "increase / decrease the volume", "set the volume to 60", "mute". Offline test: `python -m bench.test_direct`.
 Talk mode test: `python -m bench.test_talk` (`--voice`: a spoken conversation, dry run).
 
 ### Safety
@@ -643,6 +644,7 @@ agent/core/execute.py   stale checks, local re-target (OpenCV), taskbar guard, p
 agent/core/talk.py      talk mode: which sentences are commands (no wake word)
 agent/core/direct.py    direct commands (open, close, search, scroll) without the model
 agent/core/desktop.py   Windows helpers: Start menu apps, open windows
+agent/core/media.py     Windows sound: exact volume, pause / play (not a toggle)
 agent/remote/           optional WebRTC input: page.html (screen + mic) and server.py (aiortc)
 agent/brain/model.py    Gemini Live client (streaming) + decide_once (request/response)
 agent/brain/infer.py    inference loop: interrupts, speculative start, cost gates

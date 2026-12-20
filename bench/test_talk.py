@@ -28,6 +28,8 @@ SENTENCES = {
     "open YouTube.": "open YouTube.", "Can you please close the tab?": "close the tab?",
     "Okay, now type my name Sandeep": "type my name Sandeep", "Please minimize this": "minimize this",
     "Agent, scroll down.": "scroll down.", "No wait, click the Cancel button.": "click the Cancel button.",
+    "Pass the video.": "pause the video.", "stop the music": "stop the music",
+    "decrease the volume": "decrease the volume", "pass me the salt": None,
     "first link. Scroll down.": "Scroll down.",  # rest of the previous sentence in front
     # heard in live sessions, not meant for the agent
     "Isn't": None, "what can": None, "The": None, "Yeah.": None, "Hello.": None, "stimmt": None,

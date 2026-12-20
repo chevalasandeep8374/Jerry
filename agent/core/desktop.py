@@ -11,6 +11,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 
 BROWSERS = {"chrome", "msedge", "brave", "firefox", "opera", "vivaldi"}
@@ -100,6 +101,7 @@ def _user32():
         f.restype = wintypes.HWND
     for f in (u.IsWindowVisible, u.IsIconic, u.IsWindow, u.SetForegroundWindow, u.GetTopWindow):
         f.argtypes = [wintypes.HWND]
+    u.ShowWindowAsync.argtypes = [wintypes.HWND, ctypes.c_int]
     u.GetAncestor.argtypes = u.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
     u.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
     u.GetWindowTextW.argtypes = u.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
@@ -174,11 +176,12 @@ def list_windows() -> list[Window]:
 
 def find_window(name: str, windows: list[Window]) -> tuple[Window, str] | None:
     """The window (or browser tab) the user calls `name` -> (window, "tab" or "window")."""
-    said, wanted = words(name), squash(name)
+    full_name = ALIASES.get(" ".join(words(name)), name)  # "cmd" -> "Command Prompt"
+    said, wanted = words(full_name), squash(full_name)
     for win in windows:
         # An app window is called after its program: "notes.txt - Notepad".
         app_name = re.split(r" [-–—] ", win.title)[-1]
-        if wanted in (win.exe, squash(app_name)) or said == words(app_name)[-len(said):]:
+        if win.exe in (wanted, squash(name)) or wanted == squash(app_name) or said == words(app_name)[-len(said):]:
             return win, "window"
         in_title = words(win.title)
         if win.is_browser and any(in_title[i:i + len(said)] == said for i in range(len(in_title))):
@@ -191,10 +194,18 @@ def close_window(hwnd: int) -> None:
     _user32().PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE
 
 
+def minimize_window(hwnd: int) -> None:
+    u = _user32()
+    u.ShowWindowAsync(hwnd, 6)  # SW_MINIMIZE
+    for _ in range(50):
+        if u.IsIconic(hwnd):
+            return
+        time.sleep(0.01)
+    raise DesktopError("the window did not minimize")
+
+
 def focus_window(hwnd: int) -> bool:
     """Bring a window to the front. True only if it really is in front now."""
-    import time
-
     import pyautogui
     u = _user32()
     if u.GetForegroundWindow() != hwnd:

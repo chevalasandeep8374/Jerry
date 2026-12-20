@@ -65,7 +65,8 @@ def describe(e: dict, last: dict) -> str | None:
         if e["kind"] == "done":
             return "done.\n"
         a = e.get("args") or {}
-        what = {"open": a.get("name"), "close": f"{a.get('what')} \"{a.get('title')}\""}.get(e["kind"], a)
+        what = {"open": a.get("name"), "close": f"{a.get('what')} \"{a.get('title')}\"",
+                "minimize": a.get("title"), "media": a.get("action")}.get(e["kind"], a)
         line = f"ACTION: {e['kind']} {what}" + (" (dry run)" if e.get("dry_run") else "")
         if last.pop("first", False):  # only the first action after you stopped talking
             line += f"\n  >> {(e['t'] - last['audio_end']) * 1000:,.0f} ms after you stopped talking"

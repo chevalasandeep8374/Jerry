@@ -4,6 +4,7 @@
     "close this tab"         -> Ctrl+W        "close this window" -> closes the window
     "search cats on YouTube" -> opens the search results
     "scroll down"            -> one scroll
+    "minimize this window", "pause the video", "increase the volume", "set the volume to 60"
 
 Why: the model only sees a picture. Asked to "open YouTube" it clicked the desktop icon
 that looked most like it and opened something else. Windows knows exactly which apps and
@@ -22,7 +23,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from urllib.parse import quote_plus
 
 from agent.contracts import Command, Intent, LatestSlot, SharedState, now
-from agent.core import desktop, execute
+from agent.core import desktop, execute, media
 
 ENABLED = os.getenv("DIRECT", "1") == "1"
 # Speech-to-text often sends "open anti" first and "open anti-gravity" ~0.5 s later. If a
@@ -45,6 +46,11 @@ SITES = {
 }
 SEARCH = {"google": "https://www.google.com/search?q=",
           "youtube": "https://www.youtube.com/results?search_query="}
+# "the video", "this song", "it"
+_MEDIA = r"(?:(?:the |this |my )?(?:video|song|music|movie)|it|this)"
+_VOLUME = r"(?:(?:the|my|system|laptop|computer) )*(?:volume|sound)"
+_A_BIT = r"(?: (?:a )?(?:little bit|little|bit|lot|more))*"
+LEVELS = {"full": 100, "max": 100, "maximum": 100, "half": 50, "zero": 0}
 THIS = {"", "this", "it", "that"}  # "close", "close this", ...
 
 
@@ -53,7 +59,7 @@ def clean(text: str) -> str:
     text = re.sub(r"[,!?;:\"]+", " ", text.lower())
     text = re.sub(r"\s+", " ", text).strip(" .")
     text = re.sub(r"^((please|just|now|actually|no|wait|ok|okay|can you|could you) )+", "", text)
-    return re.sub(r"( (please|now|again|for me))+$", "", text)
+    return re.sub(r"( (please|now|again|also|too|for me))+$", "", text)
 
 
 def resolve_open(name: str, sites_only: bool = False) -> dict | None:
@@ -72,8 +78,8 @@ def resolve_open(name: str, sites_only: bool = False) -> dict | None:
     return None
 
 
-def resolve_close(name: str) -> dict | None:
-    """Which window or tab to close. None = no such window."""
+def resolve_window(name: str) -> dict | None:
+    """Which window (or browser tab) is meant: "this", "the window", "YouTube". None = not found."""
     windows = desktop.list_windows()
     name = re.sub(r"^(the |my |current )+|( (app|application|website|site))+$", "", name)
     this = re.fullmatch(r"(?:(?:this|that|the|current) )*(tab|window|app|browser|)", name)
@@ -92,6 +98,26 @@ def resolve_close(name: str) -> dict | None:
             return None
         win, what = found
     return {"what": what, "title": win.title, "hwnd": win.hwnd}
+
+
+def resolve_volume(text: str) -> dict | None:
+    """"increase the volume" -> {"change": 10}, "set the volume to 60" -> {"level": 60}"""
+    if m := re.fullmatch(rf"(mute|unmute)(?: (?:{_VOLUME}|it|this|the laptop|the computer))?", text):
+        return {"mute": m[1] == "mute"}
+    m = (re.fullmatch(rf"(?P<verb>set|change|put|increase|raise|decrease|lower|reduce|turn up|turn down|turn) "
+                      rf"{_VOLUME}(?P<way> up| down)?(?P<rest>.*)", text)
+         or re.fullmatch(r"(?P<verb>volume)(?P<way> up| down)?(?P<rest>.*)", text))
+    if not m:
+        return None
+    number = re.fullmatch(r" (?:(to|at|by) )?(\d+|full|max|maximum|half|zero)(?: ?%| percent)?", m["rest"])
+    if number and number[1] != "by":
+        return {"level": min(LEVELS.get(number[2]) if number[2] in LEVELS else int(number[2]), 100)}
+    up = m["verb"] in ("increase", "raise", "turn up") or m["way"] == " up"
+    down = m["verb"] in ("decrease", "lower", "reduce", "turn down") or m["way"] == " down"
+    if up == down or not (number or re.fullmatch(_A_BIT, m["rest"])):
+        return None  # no direction, or words we do not understand
+    step = int(number[2]) if number and number[2].isdigit() else media.VOLUME_STEP
+    return {"change": step if up else -step}
 
 
 def resolve(text: str) -> tuple[str, dict] | None:
@@ -116,15 +142,28 @@ def resolve(text: str) -> tuple[str, dict] | None:
         return ("open", args) if args else None
 
     if m := re.fullmatch(r"(?:close|quit|exit)(?: (.+))?", text):
-        args = resolve_close(m[1] or "")
+        args = resolve_window(m[1] or "")
         return ("close", args) if args else None
-    return None
+
+    if m := re.fullmatch(r"minimi[sz]e(?: (.+))?", text):
+        if re.fullmatch(r"(all|everything)( the)?( windows| apps)?", m[1] or ""):
+            return "key", {"keys": ["win", "m"]}
+        args = resolve_window(m[1] or "")
+        return ("minimize", {"title": args["title"], "hwnd": args["hwnd"]}) if args else None
+
+    if re.fullmatch(rf"pause(?: {_MEDIA})?|stop {_MEDIA}", text) and media.has_media():
+        return "media", {"action": "pause"}
+    if re.fullmatch(rf"(play|resume)(?: {_MEDIA})?", text) and media.has_media():
+        return "media", {"action": "play"}  # nothing to resume: the model finds the video
+
+    args = resolve_volume(text)
+    return ("volume", args) if args else None
 
 
 def may_continue(text: str) -> bool:
     """True if the sentence could be the first half of another command."""
     text = clean(text)
-    if text == "scroll" or re.match(r"(search|google|open google and|open youtube and)\b", text):
+    if text in ("scroll", "play", "minimize", "minimise") or re.match(r"(search|google|open google and|open youtube and)\b", text):
         return True  # free text: more words can always follow
     if m := re.fullmatch(r"close(?: (.+))?", text):
         return (m[1] or "") in THIS  # "close this" ... "tab"
@@ -141,6 +180,8 @@ def start_loading(state: SharedState) -> Future:
         try:
             desktop.load_apps()
             desktop.list_windows()  # warm up: the first call is slow
+            media.has_media()
+            media.get_volume()
         except Exception as exc:  # websites, close and scroll still work
             state.metrics.log("direct_error", error=f"no app list: {exc}"[:200])
         state.metrics.log("direct_ready", apps=len(desktop.apps))

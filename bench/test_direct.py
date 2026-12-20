@@ -18,7 +18,7 @@ import yaml
 os.environ["DRY_RUN"] = "1"
 
 from agent.contracts import Command, Intent, LatestSlot, Metrics, SharedState, now  # noqa: E402
-from agent.core import desktop, direct  # noqa: E402
+from agent.core import desktop, direct, media  # noqa: E402
 from bench import run_bench as rb  # noqa: E402
 
 APPS = {"YouTube": "web", "Antigravity": "a", "Google Chrome": "c", "Notepad": "n", "Docker Desktop": "d",
@@ -40,6 +40,15 @@ SENTENCES = {
     "close YouTube": ("tab", 1),  # the browser tab, not the editor with youtube.py open
     "close notepad": ("window", 2), "close chrome": ("window", 1), "close the popup": "model",
     "scroll down.": -direct.SCROLL_AMOUNT, "scroll up a little": direct.SCROLL_AMOUNT,
+    "minimize this window.": 1, "minimize the tab": 1, "minimize notepad": 2, "minimize": 1,
+    "minimize everything": ["win", "m"], "minimize the popup": "model",
+    "pause the video.": "pause", "pause": "pause", "stop the music": "pause", "play the video": "play",
+    "resume": "play", "play the second video": "model",  # that needs the picture
+    "increase the volume": {"change": 10}, "decrease the system volume.": {"change": -10},
+    "turn the volume down a little": {"change": -10}, "volume up": {"change": 10},
+    "increase the system volume to 60": {"level": 60}, "set the volume to 25%": {"level": 25},
+    "decrease the volume by 20": {"change": -20}, "mute": {"mute": True}, "unmute the sound": {"mute": False},
+    "set the volume": "model", "increase the brightness": "model",
     "click on back to top.": "model", "type Sandeep": "model",
 }
 
@@ -49,7 +58,8 @@ def outcome(text: str):
     if action is None:
         return "model"
     kind, a = action
-    return {"open": a.get("target"), "close": (a.get("what"), a.get("hwnd")), "scroll": a.get("amount")}[kind]
+    return {"open": a.get("target"), "close": (a.get("what"), a.get("hwnd")), "scroll": a.get("amount"),
+            "minimize": a.get("hwnd"), "key": a.get("keys"), "media": a.get("action"), "volume": a}[kind]
 
 
 async def play(*said: tuple[float, str, bool]) -> tuple[list, list, SharedState]:
@@ -90,6 +100,7 @@ def main() -> None:
     desktop.load_apps = lambda: desktop.apps.update(APPS)
     desktop.list_windows = lambda: [BROWSER, NOTEPAD, EDITOR]
     desktop.load_apps()
+    media.has_media = lambda: True
     results = [(f"{text!r} -> {outcome(text)}", outcome(text) == want) for text, want in SENTENCES.items()]
     with open(os.path.join(rb.BENCH, "tasks.yaml"), encoding="utf-8") as f:
         for task in yaml.safe_load(f)["tasks"]:  # the benchmark must keep measuring the model

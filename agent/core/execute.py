@@ -18,9 +18,12 @@ DRY_RUN=1 logs every command and never touches the mouse or keyboard.
 Safety (not a stale check): a click outside the Windows work area, i.e. on the
 taskbar, is never performed ("command_blocked"): it would open another app.
 
-Two extra kinds, "open" and "close", come only from direct.py, never from the model:
+Some extra kinds come only from direct.py, never from the model:
   open : {"name", "target"}         start an app or a website
   close: {"what", "title", "hwnd"}  close a tab (Ctrl+W) or a window
+  minimize: {"title", "hwnd"}
+  media : {"action"}                "pause" or "play" what is playing
+  volume: {"level"} or {"change"} or {"mute"}
 """
 from __future__ import annotations
 
@@ -35,8 +38,9 @@ import pyautogui
 from PIL import Image
 
 from agent.contracts import Command, SharedState, now
-from agent.core import desktop, observe
+from agent.core import desktop, media, observe
 
+DIRECT_KINDS = ("open", "close", "minimize", "media", "volume")
 MAX_AGE_MS = float(os.getenv("MAX_COMMAND_AGE_MS", "1500"))
 STALE_REGION_PX = 60   # size of the square we compare around a click target
 STALE_PIXEL_DIFF = 40  # a pixel "changed" if its gray value moved more than this
@@ -237,6 +241,12 @@ def perform(cmd: Command, screen_w: int, screen_h: int) -> None:
         pyautogui.scroll(int(a["amount"]), x=x, y=y)
     elif cmd.kind == "open":
         desktop.open_target(a["target"])
+    elif cmd.kind == "minimize":
+        desktop.minimize_window(a["hwnd"])
+    elif cmd.kind == "media":
+        media.control(a["action"])
+    elif cmd.kind == "volume":
+        media.set_volume(**a)
     elif cmd.kind == "close" and a["what"] == "window":
         desktop.close_window(a["hwnd"])
     elif cmd.kind == "close":
@@ -269,7 +279,7 @@ def check_and_perform(cmd: Command, state: SharedState) -> tuple[str | None, dic
         try:
             perform(cmd, screen_w, screen_h)
         except (desktop.DesktopError, OSError) as exc:  # e.g. the app does not start
-            if cmd.kind not in ("open", "close"):
+            if cmd.kind not in DIRECT_KINDS:
                 raise
             return "desktop_failed", {"error": str(exc)[:150]}, cmd
     return reason, details, cmd
@@ -287,7 +297,7 @@ async def handle(planned: Command, state: SharedState) -> bool:
         state.metrics.log("command_retargeted", kind=cmd.kind, from_args=planned.args,
                           args=cmd.args, frame_id=cmd.frame_id,
                           intent_version=cmd.intent_version, **details)
-    if reason == "desktop_failed":  # a direct "open"/"close" that Windows refused
+    if reason == "desktop_failed":  # a direct command that Windows refused
         state.metrics.log("command_blocked", reason=reason, kind=cmd.kind, args=cmd.args,
                           frame_id=cmd.frame_id, intent_version=cmd.intent_version, **details)
         return False
