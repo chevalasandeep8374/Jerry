@@ -28,9 +28,16 @@ merge; WebRTC rows: 2026-12-19, before it). Timings are p50 / p95 in ms. **Not m
 | Fast model, minimal reasoning | `gemini-3.1-flash-live-preview`, `thinking_budget=0`, low media resolution, temperature 0 | [model.py](agent/brain/model.py) | Model time, request sent → first tool call: 777 / 1,411 (concurrent, prefilled frame) vs 1,126 / 1,668 (baseline) |
 | Drop stale frames | Size-1 slot: `put()` overwrites. The WebRTC receiver skips straight to the newest decoded frame. Old commands are dropped (older intent, older than 1.5 s, UI changed) | [contracts.py](agent/contracts.py), [server.py](agent/remote/server.py), [execute.py](agent/core/execute.py) | 6 drops in 35 runs: 1 click in `scroll_bottom` (the page was still moving) and 5 `done` commands older than 1.5 s; 0 wrong clicks |
 | Execute as soon as streamed | Each tool call becomes a `Command` at once, and the executor runs it while the model is still answering (the baseline waits for the whole turn) | [model.py](agent/brain/model.py), [infer.py](agent/brain/infer.py), [execute.py](agent/core/execute.py) | Command parsed → executed: 69 / 153 (concurrent) vs 699 / 1,176 (baseline waits for the end of the turn) |
+| Always-visible overlay (like Sky) | [SkyDive](#skydive-the-desktop-app): a 420×56 px pill at the top of the screen with state, live words, mic level and the last action with its ms. `HWND_TOPMOST`, checked again every 0.5 s | [overlay.py](skydive/overlay.py), [app.py](skydive/app.py) | [test_overlay.py](skydive/test_overlay.py) 20/20 (it comes back on top after another always-on-top window covers it), [test_app.py](skydive/test_app.py) 21/21 |
+| Overlay adds no latency (lag + A/B numbers) | Own thread; the loops only append to a small `deque` (0.5 µs per update) and never wait for the window | [feed.py](skydive/feed.py), [selftest.py](skydive/selftest.py) | Dry run\*: event-loop lag 0.46 / 1.35 ms with overlay, 0.45 / 1.31 ms without. Model time with − without overlay: +1 ms (95% interval −226 to +258, N=33 each) |
+| Overlay excluded from capture | `WDA_EXCLUDEFROMCAPTURE`; if Windows cannot do it, `observe.py` paints the area grey. The method used is logged (`overlay_started`) | [win.py](skydive/win.py), [observe.py](agent/core/observe.py) | 0.0% of the overlay's area differs from the window behind it in our captures; with the protection off the same test finds it (98%) |
+| Overlay never steals focus | `WS_EX_NOACTIVATE` + `WS_EX_TOOLWINDOW`, and the foreground is locked while the window is created. The executor refuses clicks on the overlay | [win.py](skydive/win.py), [execute.py](agent/core/execute.py) | Dry run\*: 0 focus changes in 5,706 overlay updates and 6 (simulated) button presses |
 | GitHub repository | **Not done**: no remote is set up yet | — | — |
 | Demo | **Not done**: script ready ([60-second demo](#60-second-demo)), video not recorded | — | — |
 | Findings | [Reading the results honestly](#reading-the-results-honestly): what is still over 1 s and why (model time vs our pipeline) | this README, [results.md](bench/results.md) | Final run, 2026-12-20 |
+
+\* Dry run of the [self-test](#self-test-do-the-four-loops-really-work-together) on 2026-12-20: real model and speech-to-text,
+but a still picture of the test page as the screen and no real clicks. The real-click run is still to be done.
 
 ## Architecture: 4 loops running at the same time
 
@@ -79,6 +86,25 @@ captured when the user stops talking. The model session is already open.
 Commands start running while the model is still streaming its answer. A new
 screen or a new instruction takes effect immediately.
 
+### From the pseudocode in the post to this code
+
+| In the post | Here | What it does |
+|---|---|---|
+| `observe()` | [observe.py](agent/core/observe.py) `run()` | capture loop, up to 30 per second |
+| `frame.changed()` | [observe.py](agent/core/observe.py) `changed_ratio()` | compares a 64×36 thumbnail with the last frame sent |
+| `latest_frame.replace()` | [contracts.py](agent/contracts.py) `LatestSlot.put()` | size-1 slot: the new frame replaces the old one, there is no queue |
+| `listen()` | [listen.py](agent/brain/listen.py) `run()` | microphone loop |
+| `streaming_stt` | [listen.py](agent/brain/listen.py) `_send_audio_loop()`, `_receive_transcripts_loop()` | sends audio and receives words at the same time |
+| `infer()` | [infer.py](agent/brain/infer.py) `run()` | one decision loop with interrupts |
+| `state_changed()` | [contracts.py](agent/contracts.py) `SharedState.state_changed` | an `asyncio.Event`, set by a new frame or new words; infer sleeps until then |
+| `model.stream()` | [model.py](agent/brain/model.py) `ModelClient.stream()` | frame + instruction in, commands out, over an open Live session |
+| `complete_commands()` | [model.py](agent/brain/model.py) `_function_call_to_command()`, called inside `stream()` | each finished tool call becomes a `Command` at once, while the model goes on |
+| `execute()` | [execute.py](agent/core/execute.py) `run()`, `handle()` | takes commands from the queue |
+| `valid(cmd)` | [execute.py](agent/core/execute.py) `outside_work_area()`, `on_overlay()`; [infer.py](agent/brain/infer.py) `_command_block_reason()` | not on the taskbar, not on the overlay, typing only if asked |
+| `stale(cmd)` | [execute.py](agent/core/execute.py) `drop_reason()`, then `retarget()` | older instruction, too old, or the screen around the target changed |
+| `run(cmd)` | [execute.py](agent/core/execute.py) `perform()` | the real click, key press or scroll |
+| `gather(...)` | [main.py](agent/main.py) `main()` | `asyncio.gather(*build_loops(...))`: all loops in one event loop |
+
 ### The model side (`agent/brain/`)
 - **Persistent Gemini Live session** (`model.py`). One WebSocket session is
   opened at startup and reused for every turn. Opening a new one costs about
@@ -114,6 +140,71 @@ screen or a new instruction takes effect immediately.
   because the UI changed and cancels the plan, infer notices the new
   `state.generation` and asks the model again on the fresh frame, even if the
   old plan had already said `done`.
+
+## SkyDive: the desktop app
+
+`python -m skydive` starts the agent with a small overlay at the top of the screen, always
+visible above other windows, and an icon in the system tray.
+
+- **Shows**: the state (Idle, Listening, Thinking, Acting, Blocked, Paused), the microphone
+  level, your words while you speak, and the last action with its time ("click green Save ·
+  742 ms"). A red flash means a click was stopped (screen changed, you changed your mind, or a
+  safety rule) or moved to where the button went. Hover to see the last 3 actions.
+- **Buttons**: Pause / Resume (the microphone sends silence, no frames leave, the current task is
+  cancelled) and Stop (the same as Esc; play starts the agent again).
+- **Keys**: Ctrl+Alt+S show / hide, Ctrl+Alt+P pause, Ctrl+Alt+T let clicks pass through. If
+  another program already uses one, SkyDive takes Ctrl+Alt+Shift+… and the tray menu shows it.
+- **Tray**: show / hide, pause, activation mode, dry run, logs, start with Windows (off by
+  default: one shortcut in your Startup folder), quit.
+
+```
+ main thread                            agent thread (asyncio)
+┌──────────────────────┐   Feed        ┌────────────────────────────────────┐
+│ overlay (tkinter),   │ ◀─(deque of ─ │ observe · listen · infer · execute │
+│ every 33 ms: take    │    100, drops │ every Metrics event is appended,   │
+│ what is new, redraw  │    the oldest)│ nobody waits                       │
+│ only what changed    │ ─────────────▶│                                    │
+└──────────────────────┘ call_soon_    └────────────────────────────────────┘
+                         threadsafe (pause, stop)
+```
+
+**Why tkinter and not PySide6:** it comes with Python (PySide6 adds more than 100 MB), one
+canvas is enough for a pill, and both need the main thread anyway, so the agent runs in a
+background thread. The window reads a queue; the four loops never call it.
+
+**Timers.** asyncio on Windows (Python 3.12) reads a clock that moves every 15.6 ms. SkyDive uses
+the same event loop with the precise clock (`PreciseLoop` in [app.py](skydive/app.py)). A 10 ms timer is then late by 0.4 / 1.6 ms instead of 5.9 / 6.7 ms (p50 / p95, idle loop, 8 runs each).
+`python -m agent.main` and the benchmark still use the normal one.
+
+**Recording it:** Windows hides the overlay from *every* recorder, not only from our agent. For a
+video, start `python -m skydive --recordable`: recorders see it, and the agent paints the area grey.
+
+### Self-test: do the four loops really work together?
+
+`python -m skydive --selftest` runs the real agent on `bench/test_page.html` with a synthetic
+voice, in four blocks (overlay ON, OFF, OFF, ON): 10 spoken and 10 typed commands with and 10 + 10
+without the overlay, plus commands during which the user simply goes on talking. It counts how
+often each loop gets a turn, how late a 10 ms timer fires, checks captures and focus, and writes
+`bench/selftest/report.md` and `timeline.png`.
+
+Dry run, 2026-12-20 (a still picture of the test page as the screen; **the real-click run is still to be done**):
+
+| Check | Result |
+|---|---|
+| New audio, a new capture and a still streaming model, all within 60 ms of the click | 22 of 22 clicks |
+| Event-loop lag, p50 / p95 | 0.46 / 1.35 ms with overlay, 0.45 / 1.31 ms without (target: p95 < 10) |
+| Back pressure | 29.3 captures per second; 26 of 5,604 sent |
+| User stops speaking → first action, overlay ON | 1,052 / 2,069 ms, **not under 1 s** (without overlay: 1,396 / 2,916) |
+| Typed instruction → first action, overlay ON | 1,329 / 2,183 ms, **not under 1 s** (without: 1,423 / 2,873) |
+
+**Why not under 1 s:** noticing the end of speech takes 166 ms and sending the request 60 ms more; check
+and action take about 10 ms. The rest, about 1 s (median, N=66), is the model, and it varies from 0.7 to
+over 2 s. Typed commands also wait about 300 ms for a new model session: the one kept ready holds an
+older screenshot by then.
+
+**What the test found:** if the user went on talking right after a command, the command was lost.
+Speech-to-text keeps the old sentence in front ("Click Cancel. The weather is…"), so every new word
+looked like a changed instruction and cancelled the click. [talk.py](agent/core/talk.py) now passes on only what is new.
 
 ## The four hard problems
 
@@ -288,6 +379,12 @@ DRY_RUN=1 python -m agent.main --mock --text "click the Save button"
 python -m agent.main
 python -m bench.live                   # the same on the test page, showing what it heard, did and the ms
 
+# 2b. The desktop app: overlay + tray icon + agent
+python -m skydive                      # --dry: nothing is clicked; --recordable: visible in screen recordings
+python -m skydive --selftest           # four loops together, with numbers (real clicks: don't touch the PC)
+python -m skydive.test_overlay         # overlay: always on top, no focus, not captured (no clicks)
+python -m skydive.test_app             # start, pause, stop, hotkeys, tray (fake model, no clicks)
+
 # 3. Real model, typed instruction (the benchmark uses this)
 python -m agent.main --text "click the Save button" --exit-on-done
 
@@ -315,6 +412,18 @@ Direct commands: "open <app or website>", "close this / this tab / this window /
 "pause / play the video", "increase / decrease the volume", "set the volume to 60", "mute". Offline test: `python -m bench.test_direct`.
 Talk mode test: `python -m bench.test_talk` (`--voice`: a spoken conversation, dry run).
 
+### SkyDive.exe (optional)
+
+```bash
+pip install pyinstaller
+python -m skydive.build_exe            # about 3 minutes -> dist/SkyDive.exe, one file, 97 MB
+```
+
+The API key is never put into the exe: the build searches the finished file for the key and for
+`.env` files, and deletes the exe if it finds one. The exe reads `GEMINI_API_KEY` from your
+environment, or from `%APPDATA%\SkyDive\config.env` (same format as `.env`; also put the other settings
+like `LIVE_MODEL` there). Logs go to `%APPDATA%\SkyDive\bench\logs`. The self-test needs the source.
+
 ### Safety
 - `DRY_RUN=1`: every action is logged, the mouse and keyboard are never touched.
 - **Esc** (pressed anywhere) stops all loops immediately (pynput kill switch).
@@ -328,6 +437,8 @@ Talk mode test: `python -m bench.test_talk` (`--voice`: a spoken conversation, d
   listening" first, or use `ACTIVATION=wake`, which is stricter.
 - Clicks outside the Windows work area (on the taskbar) are never performed,
   in both agents (`command_blocked`). A guessed click there opens another app.
+- Clicks on SkyDive's own overlay are refused too (`command_blocked`, reason `overlay`), unless you
+  let clicks pass through it.
 - "Close" never picks the agent's own terminal, closes one tab or window at a time, and
   closes windows politely: the app can still ask to save. (Un)installers are never opened.
 
@@ -618,21 +729,22 @@ check, not a proof.
 
 ## 60-second demo
 
-Real clicks: set `DRY_RUN=0`, keep the test page in front, then don't touch the mouse
-(Esc stops everything). Each command needs ~8 s to start, so record the parts
-separately and cut the start-up.
+Real clicks: set `DRY_RUN=0`, open the test page, and start `python -m skydive --recordable`
+(without `--recordable` the overlay is missing in the video). Esc stops everything. Record the
+parts separately and cut the start-up.
 
-| Time | Show | Command / what to say |
+| Time | Show | Do / say |
 |---|---|---|
-| 0–8 s | The requirements table at the top of this README | "Every requirement, how it's solved, and the measured number, including the ones not met." |
-| 8–25 s | First casual talk: nothing happens. Then the command: Save is clicked | `python -m agent.main`. Say "I told him to click save." Wait. Then "Click the green Save button." |
-| 25–37 s | Change of mind: Cancel is clicked, never Delete | `python -m bench.run_bench --runs 1 --agents concurrent --tasks change_mind --out demo.json` |
-| 37–50 s | The button jumps, the click follows it (`command_retargeted`, 412 px) | `python -m bench.run_bench --runs 1 --agents concurrent --tasks moving_button --out demo.json` |
-| 50–60 s | The results: 892 vs 1,995 ms, 34/35 vs 14/35, 0 vs 14 wrong clicks | [bench/results.md](bench/results.md) |
+| 0–7 s | Start SkyDive; the pill appears over a normal app | Start `SkyDive.exe --recordable` (or the command). "This is SkyDive. It always floats on top and never takes the focus." |
+| 7–20 s | Listening → Thinking → Acting, with the ms in the pill | First "I told him to click save": nothing happens. Then "Click the green Save button." |
+| 20–32 s | Change of mind: Cancel is clicked, never Delete | "Click the red Delete button... no wait, click the gray Cancel button." |
+| 32–38 s | Hover: the last 3 actions. Then Pause and Resume | "It shows everything it did, and I can stop it at any time." |
+| 38–50 s | The self-test table and the timeline chart | `bench/selftest/report.md`, `timeline.png`. "Four loops at the same time: it still hears and sees while the model answers and the click happens. The overlay adds no measurable delay." |
+| 50–60 s | The benchmark: 892 vs 1,995 ms, 34/35 vs 14/35, 0 vs 14 wrong clicks | [bench/results.md](bench/results.md) |
 
-For the voice part, show the log's `audio_end` → `command_executed` time of the take
-you use. About 1 in 3 takes is under 1 s, so if you pick one of those, say so:
-"this take was under a second; the median is 1.07 s, and the model is most of it."
+Say the honest number: the pill shows the ms of *this* take. If it is under a second, add "the
+median with voice is a bit over one second, and the model is most of it."
+The self-test uses a synthetic voice, so also keep one take with your own.
 
 ## Project layout
 
@@ -645,6 +757,11 @@ agent/core/talk.py      talk mode: which sentences are commands (no wake word)
 agent/core/direct.py    direct commands (open, close, search, scroll) without the model
 agent/core/desktop.py   Windows helpers: Start menu apps, open windows
 agent/core/media.py     Windows sound: exact volume, pause / play (not a toggle)
+skydive/app.py          the desktop app: agent in a background thread, pause / stop / restart
+skydive/overlay.py      the pill (tkinter); feed.py: events -> what it shows; win.py: Windows calls
+skydive/tray.py         tray icon; mic.py: level and pause; startup.py: settings, start with Windows
+skydive/selftest.py     --selftest: report and chart; selftest_child.py: one measured block
+skydive/build_exe.py    SkyDive.exe, and the check that no key is inside; test_overlay.py, test_app.py
 agent/remote/           optional WebRTC input: page.html (screen + mic) and server.py (aiortc)
 agent/brain/model.py    Gemini Live client (streaming) + decide_once (request/response)
 agent/brain/infer.py    inference loop: interrupts, speculative start, cost gates
