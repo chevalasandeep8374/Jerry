@@ -25,6 +25,7 @@ import numpy as np
 
 from bench import run_bench as rb
 from bench.voice_bench import make_wav
+from skydive import win
 from skydive.selftest_child import CHAT, COMMANDS
 from skydive.selftest_child import main as child  # noqa: F401  (used by __main__)
 
@@ -67,7 +68,8 @@ def run_block(page: rb.Page, mode: str, run: str, dry: bool) -> dict:
             lost = time.time()
         if (lost and time.time() - lost > 0.3) or time.time() > deadline:
             proc.kill()
-            raise RuntimeError(f"stopped: '{rb.foreground_title()}' is in front of the test page" if lost
+            raise RuntimeError(f"stopped: '{rb.foreground_title()}' is in front of the test page "
+                               f"(last mouse or key input {win.seconds_since_input():.1f} s ago)" if lost
                                else "stopped: the block took too long")
         time.sleep(0.01)
     with open(os.path.join(rb.LOGS, f"{run}.json"), encoding="utf-8") as f:
