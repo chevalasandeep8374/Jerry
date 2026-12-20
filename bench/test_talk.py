@@ -61,9 +61,9 @@ async def gate() -> list[tuple[str, bool]]:
     commands.put = lambda intent: (out.append(intent.text), put(intent))
     loop = asyncio.create_task(talk.run(heard, commands, state))
 
-    async def say(text: str) -> list[str]:
+    async def say(text: str, final: bool = True) -> list[str]:
         out.clear()
-        heard.put(Intent(text, heard.seq + 1, True, now()))
+        heard.put(Intent(text, heard.seq + 1, final, now()))
         await asyncio.sleep(0.02)
         return list(out)
 
@@ -74,6 +74,28 @@ async def gate() -> list[tuple[str, bool]]:
                 and await say("Open YouTube.") == []),
                ("'start listening' continues", await say("Start listening.") == []
                 and await say("Open YouTube.") == ["Open YouTube."])]
+
+    # The user goes on talking after a command: speech-to-text keeps the old sentence in front.
+    cancel = "Click the gray cancel button."
+    results += [
+        ("a command is passed on once", await say("Click the gray cancel") == ["Click the gray cancel"]),
+        ("the same sentence, complete now: no new command", await say(cancel) == []),
+        ("more talk does not change it", await say(f"{cancel} Weather is", False) == []
+         and await say(f"{cancel} The weather is really nice. We could", False) == []),
+        ("a new command in the same breath", await say(f"{cancel} The weather is nice. Now scroll down.")
+         == ["scroll down."]),
+        ("and more talk after that one", await say(f"{cancel} The weather was nice. Now scroll down. I think") == []),
+        ("a correction replaces the command", await say("Click save.") == ["Click save."]
+         and await say("Click save. No wait, click cancel.") == ["click cancel."]),
+        ("a longer sentence is a correction", await say("Type hello") == ["Type hello"]
+         and await say("Type hello world.") == ["Type hello world."]),
+        ("'stop' in the same breath", await say("Type hello world. Stop.") == [""]),
+    ]
+    first = await say("Scroll down.")
+    await asyncio.sleep(talk.Given.SAME_S + 0.1)
+    results += [("the same command said again works again", first == ["Scroll down."]
+                 and await say("Scroll down.") == ["Scroll down."]),
+                ("also twice in one breath", await say("Scroll down. Scroll down.") == ["Scroll down."])]
     loop.cancel()
     state.metrics.close()
     return results
