@@ -5,6 +5,7 @@ what it heard, what it did and how long it took. Press Esc to stop everything.
 
     python -m bench.live          # REAL clicks
     python -m bench.live --dry    # only shows what it would do
+    python -m bench.live --wake   # only obey sentences that start with "Agent"
 """
 from __future__ import annotations
 
@@ -35,13 +36,19 @@ def describe(e: dict, last: dict) -> str | None:
     """One log event -> one line for the user (None = not interesting)."""
     name = e["event"]
     if name == "stt_connected":
-        return "READY. Say: 'Agent, click the green Save button.'"
+        return ("READY. Just talk: 'Open YouTube.'  'Close this tab.'  'Click the green Save button.'\n"
+                "       'Stop' cancels, 'Stop listening' pauses, 'Start listening' continues. Esc = end.")
     if name == "audio_end":
         last["audio_end"], last["first"] = e["t"], True
     elif name == "speech_ignored" and e.get("text"):
         why = {"no_wake_word": "no 'Agent' at the start",
+               "not_a_command": "not a command", "not_listening": "paused: say 'Start listening'",
                "wake_only": "only 'Agent': say the command without a pause"}.get(e.get("reason"), e.get("reason"))
         return f"ignored: \"{e['text']}\" ({why})"
+    elif name == "not_listening":
+        return "PAUSED. Say 'Start listening' to continue."
+    elif name == "listening":
+        return "LISTENING again."
     elif name == "speech_end":
         return f"HEARD: \"{e.get('text')}\""
     elif name == "intent_changed":
@@ -84,6 +91,7 @@ def pin_window_right() -> None:
 def main() -> None:
     p = argparse.ArgumentParser(description="Try the agent live with your voice")
     p.add_argument("--dry", action="store_true", help="never click, only show the actions")
+    p.add_argument("--wake", action="store_true", help="wake word mode: only obey 'Agent, ...'")
     p.add_argument("--timeout", type=float, default=600.0, help="stop by itself after this many seconds")
     args = p.parse_args()
     from dotenv import load_dotenv
@@ -91,7 +99,7 @@ def main() -> None:
 
     import sounddevice as sd
     print(f"Microphone: {sd.query_devices(kind='input')['name']}  (Windows Settings > Sound > Input)")
-    print("Mic test: say 'Agent, agent, agent' NOW (3 s)...")
+    print("Mic test: count 'one, two, three, four' NOW (3 s)...")
     level = mic_level()
     print(f"mic level {level:.0f} " + ("OK" if level >= 300 else "- TOO QUIET: words will be missed. Move closer or pick another mic."))
 
@@ -105,7 +113,7 @@ def main() -> None:
 
     run = time.strftime("live_%Y%m%d_%H%M%S")
     log_path = os.path.join(rb.LOGS, f"{run}.jsonl")
-    env = dict(os.environ, DRY_RUN="1" if args.dry else "0", ACTIVATION="wake")
+    env = dict(os.environ, DRY_RUN="1" if args.dry else "0", ACTIVATION="wake" if args.wake else "talk")
     print("Starting..." + (" (dry run)" if args.dry else " REAL CLICKS. Esc = stop"))
     proc = subprocess.Popen([sys.executable, "-m", "agent.main", "--run", run,
                              "--timeout", str(args.timeout)], cwd=rb.ROOT, env=env)

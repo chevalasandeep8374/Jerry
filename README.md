@@ -14,7 +14,7 @@ merge; WebRTC rows: 2026-12-19, before it). Timings are p50 / p95 in ms. **Not m
 | Requirement / suggestion | How we solve it | Where | Measured evidence |
 |---|---|---|---|
 | Sees the screen | Local `mss` capture of the primary monitor at up to 30 FPS (≈22–26 measured), downscaled JPEG to the model; or the browser shares it over WebRTC (`--remote`) | [observe.py](agent/core/observe.py), [agent/remote/](agent/remote/) | Local capture sees a change in 47 / 74 ms. 264 captures per run on average (concurrent agent) |
-| Listens to voice | Streaming speech-to-text (`gemini-transcribe-live-1`) with voice activity detection; partial and final transcripts become versioned `Intent`s. It only obeys after a wake word ("Agent, ...") | [listen.py](agent/brain/listen.py) | Voice benchmark: 20/20 clicked correctly. Safety test: 5/5 casual sentences ignored (0 model calls), 5/5 commands done ([safety_test.py](bench/safety_test.py)) |
+| Listens to voice | Streaming speech-to-text (`gemini-transcribe-live-1`) with voice activity detection; partial and final transcripts become versioned `Intent`s. No wake word needed: only sentences that start like a command get through ([talk.py](agent/core/talk.py)); `ACTIVATION=wake` obeys only "Agent, ..." | [listen.py](agent/brain/listen.py) | Measured in wake-word mode: voice benchmark 20/20 clicked correctly; safety test 5/5 casual sentences ignored (0 model calls), 5/5 commands done ([safety_test.py](bench/safety_test.py)) |
 | Under 1 s from end of speech to first action | 4 concurrent loops, session already open, frame prefilled, commands executed while the model streams | [main.py](agent/main.py), [infer.py](agent/brain/infer.py), [execute.py](agent/core/execute.py) | **Not met for voice.** End of audio → first action: 1,067 / 1,643 (speculative ON), 1,189 / 1,798 (OFF); 6 of 20 runs were under 1 s. About 320 ms is ours, the rest is the model ([why](#reading-the-results-honestly)). Typed instruction → first action: **892** / 1,513 over all tasks, so met at p50, not at p95 (26 of 35 runs under 1 s) |
 | Benchmark against a traditional agent | Sequential baseline (screenshot → whole answer → execute → repeat). 7 tasks × N=5, real clicks; the test page reports success | [sequential_agent.py](baseline/sequential_agent.py), [run_bench.py](bench/run_bench.py) | First action p50: 892 vs 1,995 ms (2.2x faster). Success: 34/35 vs 14/35. Wrong clicks: 0 vs 14 |
 | Same underlying model | Both agents call the same `ModelClient.stream()`: same `LIVE_MODEL`, `thinking_budget=0`, low media resolution, temperature 0, prompt and tools. Only the architecture differs | [sequential_agent.py](baseline/sequential_agent.py), [model.py](agent/brain/model.py) | Model name logged in every `model_request_sent`, both agents |
@@ -58,6 +58,13 @@ loops that share one `SharedState` (`agent/contracts.py`):
 `asyncio.gather`. Commands use coordinates **normalized to 0–1000**, so the
 model never needs to know the screen resolution; the executor converts them
 to pixels.
+
+**Talk mode** (`agent/core/talk.py`, the default) lets you speak without a wake word.
+The microphone hears everything, so each sentence is checked by a simple word list: it
+only goes on if it *starts* like a command ("Open...", "Can you please close..."). "I told
+him to click save" is ignored without a model call. "Stop" cancels, "Stop listening"
+pauses, "Start listening" continues. In live tests the wake word itself was the
+word most often misheard ("Isn't", "James").
 
 **Direct commands** (`agent/core/direct.py`) are a small step between listen and
 infer. "Open YouTube", "close this tab", "search cats on YouTube" and "scroll down"
@@ -277,7 +284,7 @@ pip install -r requirements.txt
 # 1. Safe first run: fake model, nothing is clicked
 DRY_RUN=1 python -m agent.main --mock --text "click the Save button"
 
-# 2. Real model, voice: say "Agent, click the Save button" (wake word)
+# 2. Real model, voice: just say "Click the Save button"
 python -m agent.main
 python -m bench.live                   # the same on the test page, showing what it heard, did and the ms
 
@@ -300,11 +307,12 @@ On Windows PowerShell, set the variable first: `$env:DRY_RUN="1"; python -m agen
 Useful options: `--change-to "..." --change-after 0.4` (change the instruction
 halfway), `--timeout 20`, `--run NAME` (log file name). Environment:
 `SPECULATIVE_START=0/1`, `FRAME_PREFILL=0/1`, `CHANGE_THRESHOLD`, `STALE_THRESHOLD`,
-`MAX_COMMAND_AGE_MS`, `ACTIVATION=wake|ptt|always` (wake word, push-to-talk key, or
-obey everything), `RETARGET=0/1`, `VERIFY_DONE=0/1`, `DIRECT=0/1` (direct commands).
+`MAX_COMMAND_AGE_MS`, `ACTIVATION=talk|wake|ptt|always` (sentences that start like a
+command, wake word, push-to-talk key, or obey everything), `RETARGET=0/1`, `VERIFY_DONE=0/1`, `DIRECT=0/1` (direct commands).
 
 Direct commands: "open <app or website>", "close this / this tab / this window / <name>",
 "search <words> [on YouTube]", "scroll up / down". Offline test: `python -m bench.test_direct`.
+Talk mode test: `python -m bench.test_talk` (`--voice`: a spoken conversation, dry run).
 
 ### Safety
 - `DRY_RUN=1`: every action is logged, the mouse and keyboard are never touched.
@@ -313,8 +321,10 @@ Direct commands: "open <app or website>", "close this / this tab / this window /
 - The benchmark only clicks for real while the test page is the focused
   window *and* really the window under the click points. If it loses focus or is
   covered for 0.3 s, the agent process is killed and the benchmark stops.
-- Voice: speech without the wake word never reaches the model, and text is only
-  typed when the instruction asks to type.
+- Voice: sentences that don't start like a command never reach the model, and text is
+  only typed when the instruction asks to type. Talk that does start like one ("open the
+  door, please"), also from a video on the speakers, can still get through: say "Stop
+  listening" first, or use `ACTIVATION=wake`, which is stricter.
 - Clicks outside the Windows work area (on the taskbar) are never performed,
   in both agents (`command_blocked`). A guessed click there opens another app.
 - "Close" never picks the agent's own terminal, closes one tab or window at a time, and
@@ -614,7 +624,7 @@ separately and cut the start-up.
 | Time | Show | Command / what to say |
 |---|---|---|
 | 0–8 s | The requirements table at the top of this README | "Every requirement, how it's solved, and the measured number, including the ones not met." |
-| 8–25 s | First casual talk: nothing happens. Then the command: Save is clicked | `python -m agent.main`. Say "I told him to click save." Wait. Then "Agent, click the green Save button." |
+| 8–25 s | First casual talk: nothing happens. Then the command: Save is clicked | `python -m agent.main`. Say "I told him to click save." Wait. Then "Click the green Save button." |
 | 25–37 s | Change of mind: Cancel is clicked, never Delete | `python -m bench.run_bench --runs 1 --agents concurrent --tasks change_mind --out demo.json` |
 | 37–50 s | The button jumps, the click follows it (`command_retargeted`, 412 px) | `python -m bench.run_bench --runs 1 --agents concurrent --tasks moving_button --out demo.json` |
 | 50–60 s | The results: 892 vs 1,995 ms, 34/35 vs 14/35, 0 vs 14 wrong clicks | [bench/results.md](bench/results.md) |
@@ -630,6 +640,7 @@ agent/contracts.py      shared types: Frame, Intent, Command, LatestSlot, Shared
 agent/main.py           builds the model client, starts the 4 loops, Esc kill switch, --mock / --text / --remote
 agent/core/observe.py   screen capture + change detection (back pressure); mss or WebRTC frames
 agent/core/execute.py   stale checks, local re-target (OpenCV), taskbar guard, pyautogui actions
+agent/core/talk.py      talk mode: which sentences are commands (no wake word)
 agent/core/direct.py    direct commands (open, close, search, scroll) without the model
 agent/core/desktop.py   Windows helpers: Start menu apps, open windows
 agent/remote/           optional WebRTC input: page.html (screen + mic) and server.py (aiortc)
@@ -639,5 +650,5 @@ agent/brain/listen.py   microphone -> streaming speech-to-text -> Intent
 agent/brain/mock_model.py   fake model for tests without the API
 baseline/               sequential agent (+ temp_mock.py, only used if agent/brain is missing)
 bench/                  tasks, test page, runners (run_bench, voice_bench, webrtc_latency),
-                        test_retarget.py, test_direct.py, safety_test.py, results
+                        test_retarget.py, test_direct.py, test_talk.py, safety_test.py, results
 ```

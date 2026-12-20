@@ -1,3 +1,4 @@
 .env
 __pycache__/
 bench/logs/live_*.jsonl
+bench/voice/talk_*.wav
