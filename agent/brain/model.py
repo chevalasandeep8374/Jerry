@@ -27,6 +27,15 @@ LIVE_COMPRESS = os.getenv("LIVE_COMPRESS", "0") == "1"
 LIVE_COMPRESS_TRIGGER = int(os.getenv("LIVE_COMPRESS_TRIGGER", "1100"))
 LIVE_COMPRESS_TARGET = int(os.getenv("LIVE_COMPRESS_TARGET", "800"))
 MAX_SESSION_TURNS = int(os.getenv("MAX_SESSION_TURNS", "3"))
+_MEDIA_RESOLUTIONS = {
+    "low": types.MediaResolution.MEDIA_RESOLUTION_LOW,
+    "medium": types.MediaResolution.MEDIA_RESOLUTION_MEDIUM,
+    "high": types.MediaResolution.MEDIA_RESOLUTION_HIGH,
+}
+LIVE_MEDIA_RESOLUTION = _MEDIA_RESOLUTIONS.get(
+    os.getenv("LIVE_MEDIA_RESOLUTION", "medium").strip().lower().removeprefix("media_resolution_"),
+    types.MediaResolution.MEDIA_RESOLUTION_MEDIUM,
+)
 
 # Short, fixed system instruction so prefix/prompt caching hits on every turn.
 SYSTEM_INSTRUCTION = (
@@ -261,6 +270,7 @@ class ModelClient:
         # (avoids ThinkingLevel.MINIMAL scheduler spikes); falls back cleanly per model.
         self._live_thinking_mode = "budget_0"
         self._live_modalities = ["AUDIO"]
+        self._live_media_resolution = LIVE_MEDIA_RESOLUTION
         self._live_use_compression = LIVE_COMPRESS
         self._max_session_turns = MAX_SESSION_TURNS
         self._baseline_use_thinking = True
@@ -307,7 +317,7 @@ class ModelClient:
             "response_modalities": self._live_modalities,
             "tools": self._tools,
             "system_instruction": SYSTEM_INSTRUCTION,
-            "media_resolution": types.MediaResolution.MEDIA_RESOLUTION_LOW,
+            "media_resolution": self._live_media_resolution,
             "temperature": 0.0,
         }
         if self._live_thinking_mode == "budget_0":
@@ -350,6 +360,12 @@ class ModelClient:
                     continue
                 if self._live_use_compression and ("compression" in msg.lower() or "1007" in msg):
                     self._live_use_compression = False
+                    continue
+                if (
+                    self._live_media_resolution != types.MediaResolution.MEDIA_RESOLUTION_LOW
+                    and ("media_resolution" in msg.lower() or "1007" in msg)
+                ):
+                    self._live_media_resolution = types.MediaResolution.MEDIA_RESOLUTION_LOW
                     continue
                 if attempt == 4:
                     raise
