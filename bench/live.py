@@ -51,13 +51,15 @@ def describe(e: dict, last: dict) -> str | None:
     elif name == "command_dropped_stale" and e.get("kind") != "done":
         return f"dropped old {e.get('kind')} ({e.get('reason')}), looking again"
     elif name == "command_blocked":
-        return f"blocked {e.get('kind')}: {e.get('reason')}"
+        return f"blocked {e.get('kind')}: {e.get('reason')} {e.get('error', '')}".rstrip()
     elif name in ("stt_error", "infer_error", "live_stream_error", "ptt_unavailable"):
         return f"ERROR {name}: {str(e.get('error'))[:150]}"
     elif name == "command_executed":
         if e["kind"] == "done":
             return "done.\n"
-        line = f"ACTION: {e['kind']} {e.get('args')}" + (" (dry run)" if e.get("dry_run") else "")
+        a = e.get("args") or {}
+        what = {"open": a.get("name"), "close": f"{a.get('what')} \"{a.get('title')}\""}.get(e["kind"], a)
+        line = f"ACTION: {e['kind']} {what}" + (" (dry run)" if e.get("dry_run") else "")
         if last.pop("first", False):  # only the first action after you stopped talking
             line += f"\n  >> {(e['t'] - last['audio_end']) * 1000:,.0f} ms after you stopped talking"
         return line

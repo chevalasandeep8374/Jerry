@@ -59,6 +59,14 @@ loops that share one `SharedState` (`agent/contracts.py`):
 model never needs to know the screen resolution; the executor converts them
 to pixels.
 
+**Direct commands** (`agent/core/direct.py`) are a small step between listen and
+infer. "Open YouTube", "close this tab", "search cats on YouTube" and "scroll down"
+need no picture: Windows knows exactly which apps and windows exist, so they are done
+with no model call. This came from a live test: asked to open YouTube, the model
+clicked the desktop icon it thought looked right and opened something else. Every
+other sentence, and any name that is unknown or not unique, goes to the model as
+before. No benchmark task uses this path, so the results below still measure the model.
+
 Time is saved because nothing waits for anything else. The screen is already
 captured when the user stops talking. The model session is already open.
 Commands start running while the model is still streaming its answer. A new
@@ -293,7 +301,10 @@ Useful options: `--change-to "..." --change-after 0.4` (change the instruction
 halfway), `--timeout 20`, `--run NAME` (log file name). Environment:
 `SPECULATIVE_START=0/1`, `FRAME_PREFILL=0/1`, `CHANGE_THRESHOLD`, `STALE_THRESHOLD`,
 `MAX_COMMAND_AGE_MS`, `ACTIVATION=wake|ptt|always` (wake word, push-to-talk key, or
-obey everything), `RETARGET=0/1`, `VERIFY_DONE=0/1`.
+obey everything), `RETARGET=0/1`, `VERIFY_DONE=0/1`, `DIRECT=0/1` (direct commands).
+
+Direct commands: "open <app or website>", "close this / this tab / this window / <name>",
+"search <words> [on YouTube]", "scroll up / down". Offline test: `python -m bench.test_direct`.
 
 ### Safety
 - `DRY_RUN=1`: every action is logged, the mouse and keyboard are never touched.
@@ -306,6 +317,8 @@ obey everything), `RETARGET=0/1`, `VERIFY_DONE=0/1`.
   typed when the instruction asks to type.
 - Clicks outside the Windows work area (on the taskbar) are never performed,
   in both agents (`command_blocked`). A guessed click there opens another app.
+- "Close" never picks the agent's own terminal, closes one tab or window at a time, and
+  closes windows politely: the app can still ask to save. (Un)installers are never opened.
 
 ## Logs
 
@@ -572,6 +585,12 @@ prefilled on the standby session are not in these token counts.
 more than 1.5 s old when it arrives and the age check drops it (5 of 35 runs). The
 task itself was already finished; the agent only notices later.
 
+**A real voice is harder than the benchmark voice.** The voice numbers above come from a
+clear computer voice. In a first live test with a real speaker and a laptop microphone,
+the first action took about 2.1 s (median), the wake word was sometimes misheard, and
+some commands did the wrong thing. Direct commands fix part of the last problem; the
+rest has not been measured again yet.
+
 **Safety.** All 5 casual sentences were ignored before reaching the model,
 including "I told him to click save and then delete the file" and "My travel agent said…".
 All 5 spoken commands worked (the double-click needed a second try). In this run
@@ -611,6 +630,8 @@ agent/contracts.py      shared types: Frame, Intent, Command, LatestSlot, Shared
 agent/main.py           builds the model client, starts the 4 loops, Esc kill switch, --mock / --text / --remote
 agent/core/observe.py   screen capture + change detection (back pressure); mss or WebRTC frames
 agent/core/execute.py   stale checks, local re-target (OpenCV), taskbar guard, pyautogui actions
+agent/core/direct.py    direct commands (open, close, search, scroll) without the model
+agent/core/desktop.py   Windows helpers: Start menu apps, open windows
 agent/remote/           optional WebRTC input: page.html (screen + mic) and server.py (aiortc)
 agent/brain/model.py    Gemini Live client (streaming) + decide_once (request/response)
 agent/brain/infer.py    inference loop: interrupts, speculative start, cost gates
@@ -618,5 +639,5 @@ agent/brain/listen.py   microphone -> streaming speech-to-text -> Intent
 agent/brain/mock_model.py   fake model for tests without the API
 baseline/               sequential agent (+ temp_mock.py, only used if agent/brain is missing)
 bench/                  tasks, test page, runners (run_bench, voice_bench, webrtc_latency),
-                        test_retarget.py, safety_test.py, results
+                        test_retarget.py, test_direct.py, safety_test.py, results
 ```
