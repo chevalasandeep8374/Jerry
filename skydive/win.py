@@ -37,6 +37,20 @@ def make_dpi_aware() -> None:
         ctypes.windll.shcore.SetProcessDpiAwareness(2)
 
 
+def fine_timers() -> None:
+    """Let timers fire every 1 ms instead of every 15.6 ms.
+
+    Windows 11 may ignore this for a program without a visible window (our overlay can be
+    hidden), unless the program says that it always needs it: that is the second call.
+    """
+    ctypes.windll.winmm.timeBeginPeriod(1)
+    ignore_timer_resolution = 4  # PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION: switch it off
+    state = (wintypes.ULONG * 3)(1, ignore_timer_resolution, 0)  # version, which setting, value
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.SetProcessInformation.argtypes = [wintypes.HANDLE, INT, ctypes.c_void_p, wintypes.DWORD]
+    kernel32.SetProcessInformation(kernel32.GetCurrentProcess(), 4, ctypes.byref(state), ctypes.sizeof(state))
+
+
 def scale() -> float:
     """1.25 at 125% display scaling."""
     return user32.GetDpiForSystem() / 96
@@ -62,6 +76,13 @@ def owner(hwnd: int) -> str:
         return psutil.Process(pid.value).name()
     except psutil.Error:
         return "?"
+
+
+def seconds_since_input() -> float:
+    """How long ago the last key press or mouse movement was."""
+    info = (wintypes.DWORD * 2)(8, 0)  # LASTINPUTINFO: size, tick count
+    user32.GetLastInputInfo(ctypes.byref(info))
+    return ((kernel32.GetTickCount() - info[1]) & 0xFFFFFFFF) / 1000
 
 
 def top_window(child: int) -> int:

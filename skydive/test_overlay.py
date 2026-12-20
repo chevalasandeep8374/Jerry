@@ -10,6 +10,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 from skydive import win
@@ -80,8 +81,27 @@ def refused_by_executor(cmd: Command) -> bool:
     return not done and ("command_blocked", "overlay") in seen and state.generation == 1
 
 
+class FocusWatch(threading.Thread):
+    """Notes every change of the foreground window. This test sends no input, so a change
+    right after a key press or mouse click is the user's; any other change is our fault."""
+
+    def __init__(self) -> None:
+        super().__init__(daemon=True)
+        self.by_user, self.by_us = [], []
+        self.start()
+
+    def run(self) -> None:
+        last = win.foreground()
+        while True:
+            window, idle = win.foreground(), win.seconds_since_input()
+            if window != last:
+                (self.by_user if idle < 0.5 else self.by_us).append(f"{win.owner(window)} ({idle:.2f} s after input)")
+                last = window
+            time.sleep(0.005)
+
+
 def window() -> None:
-    before = win.foreground()
+    focus = FocusWatch()
     logged = {}
     o = Overlay(Feed(), lambda: None, lambda: None, lambda event, **f: logged.update(f))
 
@@ -92,7 +112,6 @@ def window() -> None:
             time.sleep(0.01)
 
     pump(0.3)
-    same_focus = [win.foreground() == before]
     style, box = win.ex_style(o.hwnd), win.rect(o.hwnd)
     width, height = win.user32.GetSystemMetrics(0), win.user32.GetSystemMetrics(1)
     check(f"size {WIDTH}x{HEIGHT} logical px, top centre, scale {o.s}",
@@ -109,7 +128,6 @@ def window() -> None:
     covered = win.is_covered(o.hwnd)
     pump(0.8)
     check(f"comes back on top (was covered: {covered})", covered and not win.is_covered(o.hwnd))
-    same_focus.append(win.foreground() == before)
 
     # Is the overlay in our captures? The rival window behind it is a still, bright picture.
     region = {"left": box[0] + 50, "top": box[1], "width": 300, "height": 60}
@@ -141,21 +159,19 @@ def window() -> None:
     o.set_click_through(True)
     check("click-through: style set, guard off", win.ex_style(o.hwnd) & win.WS_EX_TRANSPARENT
           and not execute.on_overlay(inside, width, height))
-    same_focus.append(win.foreground() == before)
     o.set_click_through(False)
     o.show(False)
     pump(0.1)
-    same_focus.append(win.foreground() == before)
     hidden_ok = execute.overlay_rect is None and not win.user32.IsWindowVisible(o.hwnd)
     o.show(True)
     pump(0.2)
-    same_focus.append(win.foreground() == before)
     style = win.ex_style(o.hwnd)
     check("hide and show again keeps all properties", hidden_ok and win.user32.IsWindowVisible(o.hwnd)
           and style & win.WS_EX_NOACTIVATE and style & win.WS_EX_TOPMOST
           and not style & win.WS_EX_TRANSPARENT and win.hide_from_capture(o.hwnd))
-    who = "" if all(same_focus) else f", now at {win.owner(win.foreground())} (did you switch windows?)"
-    check(f"focus never moved (start, rival, click-through, hide, show: {same_focus}){who}", all(same_focus))
+    note = f"; you switched windows: {focus.by_user}" if focus.by_user else ""
+    check(f"focus never moved (start, rival, capture, click-through, hide, show): {focus.by_us or 'no change'}{note}",
+          not focus.by_us)
 
     # How much time does one tick of the overlay cost?
     costs = []

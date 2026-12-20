@@ -59,7 +59,7 @@ class AgentThread:
             self.thread.start()
 
     def _run(self) -> None:
-        ctypes.windll.winmm.timeBeginPeriod(1)  # let Windows timers fire every 1 ms, not every 15.6
+        win.fine_timers()
         try:
             mic.install(self.feed, lambda: self.paused)
             with asyncio.Runner(loop_factory=self.loop_factory) as runner:
