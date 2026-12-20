@@ -39,7 +39,9 @@ def describe(e: dict, last: dict) -> str | None:
     if name == "audio_end":
         last["audio_end"], last["first"] = e["t"], True
     elif name == "speech_ignored" and e.get("text"):
-        return f"ignored: \"{e['text']}\" (no 'Agent' at the start)"
+        why = {"no_wake_word": "no 'Agent' at the start",
+               "wake_only": "only 'Agent': say the command without a pause"}.get(e.get("reason"), e.get("reason"))
+        return f"ignored: \"{e['text']}\" ({why})"
     elif name == "speech_end":
         return f"HEARD: \"{e.get('text')}\""
     elif name == "intent_changed":
@@ -85,9 +87,11 @@ def main() -> None:
     from dotenv import load_dotenv
     load_dotenv(os.path.join(rb.ROOT, ".env"))
 
-    print("Mic test: say something for 3 s...")
+    import sounddevice as sd
+    print(f"Microphone: {sd.query_devices(kind='input')['name']}  (Windows Settings > Sound > Input)")
+    print("Mic test: say 'Agent, agent, agent' NOW (3 s)...")
     level = mic_level()
-    print(f"mic level {level:.0f} " + ("OK" if level >= 90 else "- VERY QUIET: is the mic muted? Speak up."))
+    print(f"mic level {level:.0f} " + ("OK" if level >= 300 else "- TOO QUIET: words will be missed. Move closer or pick another mic."))
 
     with open(os.path.join(rb.BENCH, "tasks.yaml"), encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
