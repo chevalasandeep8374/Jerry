@@ -1,0 +1,107 @@
+"""Offline test of the direct commands (agent/core/direct.py): nothing is opened or closed.
+
+Uses a fake Start menu and fake open windows, and DRY_RUN=1.
+  1. sentences : what each sentence turns into ("model" = passed on to infer)
+  2. timing    : late speech-to-text corrections, repeats, and cancelling the model's old work
+
+Run:  python -m bench.test_direct
+"""
+from __future__ import annotations
+
+import asyncio
+import os
+import sys
+import tempfile
+
+import yaml
+
+os.environ["DRY_RUN"] = "1"
+
+from agent.contracts import Command, Intent, LatestSlot, Metrics, SharedState, now  # noqa: E402
+from agent.core import desktop, direct  # noqa: E402
+from bench import run_bench as rb  # noqa: E402
+
+APPS = {"YouTube": "web", "Antigravity": "a", "Google Chrome": "c", "Notepad": "n", "Docker Desktop": "d",
+        "Telegram Desktop": "t", "Visual Studio Code": "v", "Settings": "s"}
+BROWSER = desktop.Window(1, "lofi music - YouTube - Google Chrome", "chrome")
+NOTEPAD = desktop.Window(2, "todo.txt - Notepad", "notepad")
+EDITOR = desktop.Window(3, "youtube.py - Antigravity", "antigravity")
+
+# sentence -> expected target (open), (what, hwnd) (close), amount (scroll) or "model"
+SENTENCES = {
+    "open YouTube.": "YouTube", "Open the YouTube, please": "YouTube", "open anti-gravity.": "Antigravity",
+    "open google": "https://www.google.com", "open chrome": "Google Chrome",
+    "go to github dot com": "https://github.com", "open VS Code": "Visual Studio Code",
+    "open desktop": "model",  # two apps end in "Desktop": do not guess
+    "open the settings menu": "model", "open foo bar": "model",
+    "search cats on YouTube": direct.SEARCH["youtube"] + "cats",
+    "search Google Gemini": direct.SEARCH["google"] + "google+gemini",
+    "close this tab.": ("tab", 1), "close this": ("tab", 1), "close the window": ("window", 1),
+    "close YouTube": ("tab", 1),  # the browser tab, not the editor with youtube.py open
+    "close notepad": ("window", 2), "close chrome": ("window", 1), "close the popup": "model",
+    "scroll down.": -direct.SCROLL_AMOUNT, "scroll up a little": direct.SCROLL_AMOUNT,
+    "click on back to top.": "model", "type Sandeep": "model",
+}
+
+
+def outcome(text: str):
+    action = direct.resolve(text)
+    if action is None:
+        return "model"
+    kind, a = action
+    return {"open": a.get("target"), "close": (a.get("what"), a.get("hwnd")), "scroll": a.get("amount")}[kind]
+
+
+async def play(*said: tuple[float, str, bool]) -> tuple[list, list, SharedState]:
+    """Feed (pause before, text, final) into the real loop -> (what ran, what infer got, state)."""
+    ran, log = [], Metrics("test_direct", log_dir=tempfile.gettempdir())
+    log.log = lambda event, **f: ran.append(f) if event == "command_executed" and f["kind"] != "done" else None
+    state, heard = SharedState(metrics=log), LatestSlot()
+    to_infer, put = [], state.intent.put
+    state.intent.put = lambda intent: (to_infer.append(intent.text), put(intent))
+    state.actions.put_nowait(Command("click", {"x": 1, "y": 1}, 0, 0, now()))  # the model's old work
+    loop = asyncio.create_task(direct.run(heard, state, direct.start_loading(state)))
+    for version, (pause, text, final) in enumerate(said, 1):
+        await asyncio.sleep(pause)
+        heard.put(Intent(text, version, final, now()))
+    await asyncio.sleep(direct.SETTLE_S + 0.3)
+    loop.cancel()
+    log.close()
+    return [(r["kind"], r["args"].get("name") or r["args"].get("what")) for r in ran], to_infer, state
+
+
+async def timing() -> list[tuple[str, bool]]:
+    late, _, _ = await play((0.2, "open anti", True), (0.5, "open anti-gravity.", True))
+    tab, _, _ = await play((0.2, "close this", True), (0.5, "close this window.", True))
+    twice, _, _ = await play((0.2, "close this tab", True), (0.5, "close the tab.", True))
+    _, partial, _ = await play((0.2, "open YouTube", False))
+    _, click, kept = await play((0.2, "click Save", True))
+    once, idle, state = await play((0.2, "open YouTube.", True))
+    return [("'open anti' waits for 'open anti-gravity'", late == [("open", "Antigravity")]),
+            ("'close this' waits for 'window'", tab == [("close", "window")]),
+            ("a repeated 'close tab' closes one tab", twice == [("close", "tab")]),
+            ("nothing opens while the user is still speaking", partial == []),
+            ("other commands reach the model unchanged", click == ["click Save"] and kept.generation == 0),
+            ("a direct command cancels the model's old work",
+             once == [("open", "YouTube")] and idle == [""] and state.actions.empty() and state.generation == 1)]
+
+
+def main() -> None:
+    desktop.load_apps = lambda: desktop.apps.update(APPS)
+    desktop.list_windows = lambda: [BROWSER, NOTEPAD, EDITOR]
+    desktop.load_apps()
+    results = [(f"{text!r} -> {outcome(text)}", outcome(text) == want) for text, want in SENTENCES.items()]
+    with open(os.path.join(rb.BENCH, "tasks.yaml"), encoding="utf-8") as f:
+        for task in yaml.safe_load(f)["tasks"]:  # the benchmark must keep measuring the model
+            for text in filter(None, (task["text"], task.get("change_to"))):
+                results.append((f"benchmark {task['id']} -> {outcome(text)}", outcome(text) == "model"))
+    results += asyncio.run(timing())
+    for name, ok in results:
+        print("ok  " if ok else "FAIL", name)
+    failed = sum(not ok for _, ok in results)
+    print(f"{len(results) - failed}/{len(results)} passed")
+    sys.exit(failed > 0)
+
+
+if __name__ == "__main__":
+    main()

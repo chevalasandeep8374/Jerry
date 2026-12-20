@@ -1,5 +1,8 @@
 """Start the concurrent agent: 4 loops share one SharedState.
 
+    (Between listen and infer, agent/core/direct.py handles "open YouTube", "close this
+    tab", "search ..." and "scroll down" without the model. DIRECT=0 turns it off.)
+
     observe  -> state.latest_frame  (newest changed screen)
     listen   -> state.intent        (what the user wants)
     infer    -> state.actions       (commands, streamed as the model answers)
@@ -16,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import dataclasses
 import importlib.util
 import inspect
 import os
@@ -23,8 +27,8 @@ import sys
 
 from dotenv import load_dotenv
 
-from agent.contracts import Intent, Metrics, SharedState, now
-from agent.core import execute, observe
+from agent.contracts import Intent, LatestSlot, Metrics, SharedState, now
+from agent.core import direct, execute, observe
 
 
 def parse_args(argv=None) -> argparse.Namespace:
@@ -88,17 +92,22 @@ def brain_ready(name: str) -> bool:
 
 
 def build_loops(state: SharedState, args: argparse.Namespace) -> list:
-    """The 4 concurrent loops."""
+    """The 4 concurrent loops, plus the small direct-command loop between listen and infer."""
     if args.mock:
         os.environ["MOCK_MODEL"] = "1"  # tells agent/brain to use MockModelClient
+    # Read the list of installed apps while the slow imports below run.
+    loading = direct.start_loading(state) if direct.ENABLED else None
     client = make_client(args.mock, state.metrics)
 
+    # listen writes into its own intent slot; direct.py passes on what infer should see.
+    heard = dataclasses.replace(state, intent=LatestSlot()) if direct.ENABLED else state
+
     if args.text:
-        listen_loop = typed_listen(state, args.text, args.change_to, args.change_after,
+        listen_loop = typed_listen(heard, args.text, args.change_to, args.change_after,
                                    args.warmup)
     elif brain_ready("listen"):
         from agent.brain import listen
-        listen_loop = listen.run(state)
+        listen_loop = listen.run(heard)
     else:
         sys.exit("agent/brain/listen.py does not exist yet: use --text")
 
@@ -114,7 +123,10 @@ def build_loops(state: SharedState, args: argparse.Namespace) -> list:
     else:
         sys.exit("agent/brain/infer.py does not exist yet: use --mock")
 
-    return [observe.run(state), listen_loop, infer_loop, execute.run(state)]
+    loops = [observe.run(state), listen_loop, infer_loop, execute.run(state)]
+    if direct.ENABLED:
+        loops.append(direct.run(heard.intent, state, loading))
+    return loops
 
 
 def start_kill_switch(loop: asyncio.AbstractEventLoop) -> asyncio.Event:

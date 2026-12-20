@@ -17,6 +17,10 @@ Coordinates arrive normalized 0-1000 and are converted to screen pixels here.
 DRY_RUN=1 logs every command and never touches the mouse or keyboard.
 Safety (not a stale check): a click outside the Windows work area, i.e. on the
 taskbar, is never performed ("command_blocked"): it would open another app.
+
+Two extra kinds, "open" and "close", come only from direct.py, never from the model:
+  open : {"name", "target"}         start an app or a website
+  close: {"what", "title", "hwnd"}  close a tab (Ctrl+W) or a window
 """
 from __future__ import annotations
 
@@ -31,7 +35,7 @@ import pyautogui
 from PIL import Image
 
 from agent.contracts import Command, SharedState, now
-from agent.core import observe
+from agent.core import desktop, observe
 
 MAX_AGE_MS = float(os.getenv("MAX_COMMAND_AGE_MS", "1500"))
 STALE_REGION_PX = 60   # size of the square we compare around a click target
@@ -231,6 +235,15 @@ def perform(cmd: Command, screen_w: int, screen_h: int) -> None:
     elif cmd.kind == "scroll":
         x, y = to_pixels(a.get("x", 500), a.get("y", 500), screen_w, screen_h)
         pyautogui.scroll(int(a["amount"]), x=x, y=y)
+    elif cmd.kind == "open":
+        desktop.open_target(a["target"])
+    elif cmd.kind == "close" and a["what"] == "window":
+        desktop.close_window(a["hwnd"])
+    elif cmd.kind == "close":
+        # Ctrl+W goes to whatever window is in front, so be sure it is the right one.
+        if not desktop.focus_window(a["hwnd"]):
+            raise desktop.DesktopError("could not bring the window to the front")
+        pyautogui.hotkey("ctrl", "w")
     else:
         raise ValueError(f"unknown command kind: {cmd.kind}")
 
@@ -253,7 +266,12 @@ def check_and_perform(cmd: Command, state: SharedState) -> tuple[str | None, dic
             else observe.screen_size()
         if outside_work_area(cmd, screen_w, screen_h):
             return "outside_work_area", details, cmd
-        perform(cmd, screen_w, screen_h)
+        try:
+            perform(cmd, screen_w, screen_h)
+        except (desktop.DesktopError, OSError) as exc:  # e.g. the app does not start
+            if cmd.kind not in ("open", "close"):
+                raise
+            return "desktop_failed", {"error": str(exc)[:150]}, cmd
     return reason, details, cmd
 
 
@@ -261,39 +279,49 @@ def check_and_perform(cmd: Command, state: SharedState) -> tuple[str | None, dic
 task_done = asyncio.Event()
 
 
+async def handle(planned: Command, state: SharedState) -> bool:
+    """Check and run ONE command and log the result. True if it was executed."""
+    reason, details, cmd = await asyncio.get_running_loop().run_in_executor(
+        _pool, check_and_perform, planned, state)
+    if details.get("retargeted"):
+        state.metrics.log("command_retargeted", kind=cmd.kind, from_args=planned.args,
+                          args=cmd.args, frame_id=cmd.frame_id,
+                          intent_version=cmd.intent_version, **details)
+    if reason == "desktop_failed":  # a direct "open"/"close" that Windows refused
+        state.metrics.log("command_blocked", reason=reason, kind=cmd.kind, args=cmd.args,
+                          frame_id=cmd.frame_id, intent_version=cmd.intent_version, **details)
+        return False
+    if reason == "outside_work_area":  # safety block, not a stale command
+        state.metrics.log("command_blocked", reason=reason, kind=cmd.kind, args=cmd.args,
+                          frame_id=cmd.frame_id, intent_version=cmd.intent_version)
+        # The rest of the plan (often "done") assumed this click happened: drop it
+        # and let the model look again, like a stale click (at most 6 calls per intent).
+        state.cancel_all("click blocked")
+        observe.request_frame()
+        state.state_changed.set()
+        return False
+    if reason is not None:
+        state.metrics.log("command_dropped_stale", reason=reason, kind=cmd.kind,
+                          args=cmd.args, frame_id=cmd.frame_id,
+                          intent_version=cmd.intent_version, **details)
+        if reason == "ui_changed":
+            # The rest of this plan (e.g. the "done" after the click) was made for
+            # a screen that no longer exists: cancel it and ask for a fresh look.
+            state.cancel_all("stale ui")
+            observe.request_frame()
+            state.state_changed.set()
+        return False
+    state.metrics.log("command_executed", kind=cmd.kind, args=cmd.args,
+                      frame_id=cmd.frame_id, intent_version=cmd.intent_version,
+                      latency_ms=round((now() - cmd.created_ts) * 1000, 1),
+                      dry_run=dry_run(), **details)
+    if cmd.kind == "done":
+        task_done.set()
+    return True
+
+
 async def run(state: SharedState) -> None:
     loop = asyncio.get_running_loop()
     await loop.run_in_executor(_pool, observe.screen_size)  # warm up: open the grab handle now
     while True:
-        planned = await state.actions.get()
-        reason, details, cmd = await loop.run_in_executor(_pool, check_and_perform, planned, state)
-        if details.get("retargeted"):
-            state.metrics.log("command_retargeted", kind=cmd.kind, from_args=planned.args,
-                              args=cmd.args, frame_id=cmd.frame_id,
-                              intent_version=cmd.intent_version, **details)
-        if reason == "outside_work_area":  # safety block, not a stale command
-            state.metrics.log("command_blocked", reason=reason, kind=cmd.kind, args=cmd.args,
-                              frame_id=cmd.frame_id, intent_version=cmd.intent_version)
-            # The rest of the plan (often "done") assumed this click happened: drop it
-            # and let the model look again, like a stale click (at most 6 calls per intent).
-            state.cancel_all("click blocked")
-            observe.request_frame()
-            state.state_changed.set()
-            continue
-        if reason is not None:
-            state.metrics.log("command_dropped_stale", reason=reason, kind=cmd.kind,
-                              args=cmd.args, frame_id=cmd.frame_id,
-                              intent_version=cmd.intent_version, **details)
-            if reason == "ui_changed":
-                # The rest of this plan (e.g. the "done" after the click) was made for
-                # a screen that no longer exists: cancel it and ask for a fresh look.
-                state.cancel_all("stale ui")
-                observe.request_frame()
-                state.state_changed.set()
-            continue
-        state.metrics.log("command_executed", kind=cmd.kind, args=cmd.args,
-                          frame_id=cmd.frame_id, intent_version=cmd.intent_version,
-                          latency_ms=round((now() - cmd.created_ts) * 1000, 1),
-                          dry_run=dry_run(), **details)
-        if cmd.kind == "done":
-            task_done.set()
+        await handle(await state.actions.get(), state)
