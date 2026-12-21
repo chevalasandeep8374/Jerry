@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import inspect
+import io
 import json
 import os
 from dataclasses import dataclass, field
@@ -31,6 +32,7 @@ SPECULATIVE_START = os.getenv("SPECULATIVE_START", "1") == "1"
 FRAME_PREFILL = os.getenv("FRAME_PREFILL", "1") == "1"
 VERIFY_DONE = os.getenv("VERIFY_DONE", "1") == "1"
 RESET_BETWEEN_TASKS = os.getenv("LIVE_RESET_BETWEEN_TASKS", "1") == "1"
+MAX_NO_CHANGE_RETRIES = int(os.getenv("MAX_NO_CHANGE_RETRIES", "2"))
 _VERIFY_DONE_PROMPT = (
     "Is the task complete? If not, continue. "
     "Inspect the screenshot carefully: if all requested parts are already visible on screen, "
@@ -59,31 +61,37 @@ def _request_fresh_frame() -> None:
         observe.request_frame()
 
 
+def _read_metrics_tail(metrics_path: Optional[str], max_bytes: int = 8192) -> list[dict[str, Any]]:
+    """Return parsed JSONL records from the tail of `metrics_path`, newest first."""
+    if not metrics_path:
+        return []
+    try:
+        with open(metrics_path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            f.seek(max(0, size - max_bytes), os.SEEK_SET)
+            tail = f.read().decode("utf-8", errors="ignore")
+    except OSError:
+        return []
+    records: list[dict[str, Any]] = []
+    for line in reversed(tail.splitlines()):
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            records.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
+    return records
+
+
 def _latest_blocked_click(
     metrics_path: Optional[str],
     intent_version: int,
     after_ts: float,
 ) -> Optional[tuple[float, int, int, str]]:
     """Read tail of public Metrics JSONL to find any recent blocked taskbar or overlay click."""
-    if not metrics_path:
-        return None
-    try:
-        with open(metrics_path, "rb") as f:
-            f.seek(0, os.SEEK_END)
-            size = f.tell()
-            f.seek(max(0, size - 8192), os.SEEK_SET)
-            tail = f.read().decode("utf-8", errors="ignore")
-    except OSError:
-        return None
-
-    for line in reversed(tail.splitlines()):
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            rec = json.loads(line)
-        except json.JSONDecodeError:
-            continue
+    for rec in _read_metrics_tail(metrics_path):
         ts = float(rec.get("t", 0.0) or 0.0)
         if ts <= after_ts:
             break
@@ -99,6 +107,53 @@ def _latest_blocked_click(
         if "x" in args and "y" in args:
             return ts, int(args["x"]), int(args["y"]), str(reason)
     return None
+
+
+def _last_click_was_dry_run(metrics_path: Optional[str], intent_version: int) -> bool:
+    """Return True if execute.py logged dry_run=True for the most recent click on this intent."""
+    for rec in _read_metrics_tail(metrics_path):
+        if rec.get("event") != "command_executed":
+            continue
+        rec_ver = rec.get("intent_version")
+        if rec_ver is not None and rec_ver != intent_version:
+            continue
+        if rec.get("kind") in ("click", "double_click"):
+            return bool(rec.get("dry_run"))
+    return False
+
+
+def _frames_visually_changed(pre_frame: Optional[Frame], post_frame: Optional[Frame]) -> bool:
+    """Check whether a click produced a real visual change (beyond coarse 64x36 diff).
+
+    Ignores the bottom 6% taskbar strip so OS clock/cursor flicker does not fake a UI change,
+    while still detecting subtle text/banner updates (e.g. ~60-90px #feedback diffs).
+    """
+    if pre_frame is None or post_frame is None:
+        return True
+    if post_frame.id <= pre_frame.id:
+        return False
+    if post_frame.changed_ratio >= 0.015:
+        return True
+    if pre_frame.jpeg == post_frame.jpeg:
+        return False
+    try:
+        import numpy as np
+        from PIL import Image
+
+        with Image.open(io.BytesIO(pre_frame.jpeg)) as img_a, Image.open(
+            io.BytesIO(post_frame.jpeg)
+        ) as img_b:
+            gray_a = img_a.convert("L")
+            gray_b = img_b.convert("L")
+            if gray_a.size != gray_b.size:
+                return True
+            arr_a = np.asarray(gray_a, dtype=np.int16)
+            arr_b = np.asarray(gray_b, dtype=np.int16)
+        usable_h = max(1, int(arr_a.shape[0] * 0.94))
+        diff = np.abs(arr_a[:usable_h, :] - arr_b[:usable_h, :])
+        return int((diff > 18).sum()) >= 25
+    except Exception:
+        return pre_frame.jpeg != post_frame.jpeg or post_frame.changed_ratio > 0.0
 
 
 def _make_default_client(state: SharedState) -> Any:
@@ -132,6 +187,7 @@ class _ActiveRun:
     blocked_click_points: tuple[tuple[int, int], ...] = ()
     emitted_click_points: Optional[list[tuple[int, int]]] = None
     plan_aborted_on_block: bool = False
+    is_no_change_check: bool = False
     context_note: Optional[str] = None
     task: Optional[asyncio.Task] = None
 
@@ -469,6 +525,30 @@ async def run(
     had_action_intent_version: int = 0
     completed_task_exists: bool = False
     last_reported_blocked_ts: float = 0.0
+    last_click_frame: Optional[Frame] = None
+    click_since_verify: bool = False
+    max_changed_since_click: float = 0.0
+    no_change_retries: int = 0
+    no_change_replan: bool = False
+    last_missed_click_pt: Optional[tuple[int, int]] = None
+
+    def observe_frame_delta(f: Optional[Frame]) -> None:
+        nonlocal max_changed_since_click
+        if (
+            click_since_verify
+            and f is not None
+            and last_click_frame is not None
+            and f.id > last_click_frame.id
+            and f.changed_ratio > max_changed_since_click
+        ):
+            max_changed_since_click = f.changed_ratio
+
+    def screen_changed_since_click(cur_frame: Optional[Frame], intent_ver: int) -> bool:
+        if _last_click_was_dry_run(getattr(state.metrics, "path", None), intent_ver):
+            return True
+        if max_changed_since_click >= 0.015:
+            return True
+        return _frames_visually_changed(last_click_frame, cur_frame)
 
     clicked_points_state: dict = {
         "version": None,
@@ -477,6 +557,7 @@ async def run(
     }
 
     def record_run_clicks(run_ctx: _ActiveRun) -> None:
+        nonlocal last_click_frame, click_since_verify, max_changed_since_click, last_missed_click_pt
         if run_ctx.saw_scroll:
             clicked_points_state["points"] = []
             clicked_points_state["generation"] = state.generation
@@ -494,6 +575,15 @@ async def run(
             clicked_points_state["generation"] = state.generation
             clicked_points_state["points"] = []
         clicked_points_state["points"].extend(run_ctx.emitted_click_points)
+        last_click_frame = run_ctx.frame
+        click_since_verify = True
+        cur_f = state.latest_frame.get()
+        max_changed_since_click = (
+            cur_f.changed_ratio
+            if (cur_f is not None and run_ctx.frame is not None and cur_f.id > run_ctx.frame.id)
+            else 0.0
+        )
+        last_missed_click_pt = run_ctx.emitted_click_points[-1]
         run_ctx.emitted_click_points.clear()
 
     def active_is_running() -> bool:
@@ -530,6 +620,7 @@ async def run(
         nonlocal scroll_queued_ts, scroll_intent_version, scrolled_intent_version, scroll_frame_requested
         nonlocal pending_verify_cmd, verify_intent_version, verify_empty_since
         nonlocal verify_frame_req_id, verify_frame_req_ts, had_action_intent_version, completed_task_exists
+        nonlocal verified_done_version, verify_replan, no_change_retries, no_change_replan
         if run_ctx.generation != state.generation:
             return
         record_run_clicks(run_ctx)
@@ -552,6 +643,37 @@ async def run(
         run_ver = run_ctx.confirmed_version or run_ctx.intent.version
         if run_ctx.emitted_action:
             had_action_intent_version = run_ver
+        if (
+            run_ctx.is_no_change_check
+            and not run_ctx.emitted_action
+            and (run_ctx.pending_done_cmd is not None or run_ctx.saw_done)
+        ):
+            cur_f = state.latest_frame.get()
+            if screen_changed_since_click(cur_f, run_ver):
+                verified_done_version = run_ver
+            elif no_change_retries < MAX_NO_CHANGE_RETRIES:
+                no_change_retries += 1
+                no_change_replan = True
+                verify_replan = True
+                clicked_points_state["points"] = []
+                _request_fresh_frame()
+                state.state_changed.set()
+                _safe_log(
+                    state,
+                    "done_rejected_no_change",
+                    intent_version=run_ver,
+                    retry=no_change_retries,
+                    last_click=list(last_missed_click_pt) if last_missed_click_pt else None,
+                )
+                return
+            else:
+                verified_done_version = run_ver
+                _safe_log(
+                    state,
+                    "no_change_retries_exhausted",
+                    intent_version=run_ver,
+                    retries=no_change_retries,
+                )
         if run_ctx.pending_done_cmd is not None:
             if verified_done_version != run_ver and (
                 run_ctx.emitted_action or had_action_intent_version == run_ver
@@ -630,6 +752,7 @@ async def run(
             # we can confirm a completed speculative buffer if final matches.
             intent = state.intent.get()
             frame = state.latest_frame.get()
+            observe_frame_delta(frame)
 
             # 1. Handle speculative confirmation or cancellation for an existing run.
             if active is not None and intent is not None:
@@ -752,8 +875,39 @@ async def run(
                     if frame.id <= verify_frame_req_id and (now() - verify_frame_req_ts) < 0.35:
                         continue
                     pending_verify_cmd = None
-                    verified_done_version = intent.version
-                    verify_replan = True
+                    if click_since_verify:
+                        changed = screen_changed_since_click(frame, intent.version)
+                        click_since_verify = False
+                        if changed:
+                            no_change_retries = 0
+                            verified_done_version = intent.version
+                            verify_replan = True
+                        elif no_change_retries < MAX_NO_CHANGE_RETRIES:
+                            no_change_retries += 1
+                            no_change_replan = True
+                            verify_replan = True
+                            clicked_points_state["points"] = []
+                            _safe_log(
+                                state,
+                                "click_no_change_detected",
+                                intent_version=intent.version,
+                                retry=no_change_retries,
+                                pre_frame_id=last_click_frame.id if last_click_frame else None,
+                                post_frame_id=frame.id,
+                                last_click=list(last_missed_click_pt) if last_missed_click_pt else None,
+                            )
+                        else:
+                            _safe_log(
+                                state,
+                                "no_change_retries_exhausted",
+                                intent_version=intent.version,
+                                retries=no_change_retries,
+                            )
+                            verified_done_version = intent.version
+                            verify_replan = True
+                    else:
+                        verified_done_version = intent.version
+                        verify_replan = True
 
             if not intent.final:
                 if not use_speculative or not looks_complete_instruction(intent.text):
@@ -798,6 +952,7 @@ async def run(
                 intent = latest_intent
             if latest_frame is not None:
                 frame = latest_frame
+            observe_frame_delta(frame)
             if frame is None or not intent.text.strip():
                 continue
 
@@ -834,6 +989,12 @@ async def run(
                     spec_confirmed_version = None
                     scrolled_intent_version = None
                     verified_done_version = None
+                    last_click_frame = None
+                    click_since_verify = False
+                    max_changed_since_click = 0.0
+                    no_change_retries = 0
+                    no_change_replan = False
+                    last_missed_click_pt = None
             else:
                 # Same intent version: only re-run if screen changed meaningfully
                 # and we haven't already finished or hit the step cap.
@@ -844,12 +1005,13 @@ async def run(
                     state.generation != last_call_generation
                     or replan_after_scroll
                     or verify_replan
+                    or no_change_replan
                     or blocked_hit is not None
                 )
                 if done_intent_version == intent.version and not replan:
                     schedule_bg_refresh(frame)
                     continue
-                if frame.id == last_frame_id and not verify_replan and blocked_hit is None:
+                if frame.id == last_frame_id and not verify_replan and not no_change_replan and blocked_hit is None:
                     continue
                 if frame.changed_ratio < MIN_FRAME_CHANGE and not replan:
                     continue
@@ -857,7 +1019,7 @@ async def run(
                     continue
                 cooldown_left = (
                     0.0
-                    if (replan_after_scroll or verify_replan or blocked_hit is not None)
+                    if (replan_after_scroll or verify_replan or no_change_replan or blocked_hit is not None)
                     else (SAME_INTENT_COOLDOWN_S - (now() - last_call_ts))
                 )
                 if cooldown_left > 0:
@@ -869,6 +1031,7 @@ async def run(
                         intent = latest_intent
                     if latest_frame is not None:
                         frame = latest_frame
+                    observe_frame_delta(frame)
                     if intent.version != last_intent_version:
                         state.state_changed.set()
                         continue
@@ -877,10 +1040,14 @@ async def run(
                         intent.version,
                         last_reported_blocked_ts,
                     )
-                    replan = state.generation != last_call_generation or blocked_hit is not None
+                    replan = (
+                        state.generation != last_call_generation
+                        or no_change_replan
+                        or blocked_hit is not None
+                    )
                     if (
                         (done_intent_version == intent.version and not replan)
-                        or (frame.id == last_frame_id and blocked_hit is None)
+                        or (frame.id == last_frame_id and not no_change_replan and blocked_hit is None)
                         or (frame.changed_ratio < MIN_FRAME_CHANGE and not replan)
                     ):
                         if done_intent_version == intent.version and not replan:
@@ -894,8 +1061,10 @@ async def run(
 
             # 3. Launch the streaming model call on latest (frame, intent).
             is_verify_call = verify_replan
+            is_no_change_check = no_change_replan
             replan_after_scroll = False
             verify_replan = False
+            no_change_replan = False
             model_calls += 1
             steps_for_intent += 1
             last_intent_version = intent.version
@@ -938,7 +1107,22 @@ async def run(
             )
 
             note_parts: list[str] = []
-            if is_verify_call:
+            if is_no_change_check:
+                if last_missed_click_pt is not None:
+                    mx, my = last_missed_click_pt
+                    note_parts.append(
+                        f"Your previous click at ({mx}, {my}) changed NOTHING on the screen "
+                        "(it missed the target). Re-inspect this screenshot carefully, aim at the "
+                        "exact center of the target, click it again (and call done() right after), "
+                        "and do NOT call only done() without first clicking."
+                    )
+                else:
+                    note_parts.append(
+                        "Your previous click changed NOTHING on the screen (it missed the target). "
+                        "Re-inspect this screenshot carefully, click the exact center of the target "
+                        "(and call done() right after), and do NOT call only done()."
+                    )
+            elif is_verify_call:
                 note_parts.append(_VERIFY_DONE_PROMPT)
             elif scrolled_intent_version == intent.version:
                 note_parts.append(
@@ -981,6 +1165,7 @@ async def run(
                 block_actions=incomplete_final,
                 allow_type=allows_type_text(intent.text),
                 blocked_click_points=blocked_clicks,
+                is_no_change_check=is_no_change_check,
                 context_note=note,
             )
             run_ctx.task = asyncio.create_task(_stream_worker(state, client, run_ctx))
