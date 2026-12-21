@@ -87,6 +87,17 @@ _TYPE_INTENT_RE = re.compile(
     re.IGNORECASE,
 )
 
+# High-consequence / side-effecting click targets that must NEVER be clicked twice by retries.
+_NON_REPEATABLE_CLICK_RE = re.compile(
+    r"\b(?:send|sending|pay|paying|payment|buy|buying|order|ordering|submit|submitting|delete|deleting)\b",
+    re.IGNORECASE,
+)
+
+_MULTI_STEP_CLICK_RE = re.compile(
+    r"\b(?:and|then|check|tick|uncheck|select|scroll|double|twice|two\s+times|2\s+times|three\s+times|3\s+times)\b",
+    re.IGNORECASE,
+)
+
 
 def _strip_edge_punct(token: str) -> str:
     """Strip leading/trailing Unicode punctuation & symbols while keeping combining marks."""
@@ -249,6 +260,44 @@ def extract_wake_command(
 def allows_type_text(instruction: str) -> bool:
     """True when the instruction asks to type, write, search, or open/go to a website."""
     return bool(_TYPE_INTENT_RE.search(instruction or ""))
+
+
+def is_non_repeatable_click_intent(instruction: str) -> bool:
+    """True when instruction triggers a side-effecting click (send, pay, buy, order, submit, delete)."""
+    return bool(_NON_REPEATABLE_CLICK_RE.search(instruction or ""))
+
+
+def is_single_target_non_repeatable_click(instruction: str) -> bool:
+    """True for single-target send/pay/buy/order/submit/delete commands (at most 1 click allowed)."""
+    if not is_non_repeatable_click_intent(instruction):
+        return False
+    if allows_type_text(instruction):
+        return False
+    return not bool(_MULTI_STEP_CLICK_RE.search(instruction or ""))
+
+
+def _canonical_action_words(words: list[str]) -> list[str]:
+    """Strip optional articles ('the') and up to 2 trailing benign UI nouns (keep >= 2 words when 2)."""
+    core = [w for w in words if w != "the"] or list(words)
+    stripped = 0
+    while stripped < 2 and len(core) > 2 and core[-1] in BENIGN_SUFFIX_WORDS:
+        core.pop()
+        stripped += 1
+    return core
+
+
+def same_intent_meaning(a: str, b: str) -> bool:
+    """True when two transcripts express the same command meaning (ignoring punctuation/benign nouns)."""
+    aw = normalize_words(a)
+    bw = normalize_words(b)
+    if not aw or not bw:
+        return aw == bw
+    if aw == bw:
+        return True
+    # Keep exact wording for typing/search/website instructions where trailing words alter the payload.
+    if allows_type_text(a) or allows_type_text(b):
+        return False
+    return _canonical_action_words(aw) == _canonical_action_words(bw)
 
 
 def looks_complete_instruction(text: str) -> bool:
