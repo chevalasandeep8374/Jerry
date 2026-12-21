@@ -6,8 +6,8 @@ import unicodedata
 
 # Trailing nouns/fillers that clarify a target without changing command meaning.
 BENIGN_SUFFIX_WORDS = {
-    "button", "btn", "field", "box", "input", "checkbox", "link", "tab",
-    "icon", "item", "option", "menu", "page", "screen", "please", "now", "it",
+    "button", "btn", "field", "box", "input", "checkbox", "link",
+    "icon", "item", "option", "menu", "please", "now", "it",
 }
 
 # Polite/trailing qualifiers that don't make a complete instruction incomplete,

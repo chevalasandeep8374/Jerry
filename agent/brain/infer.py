@@ -48,6 +48,7 @@ FRAME_PREFILL = os.getenv("FRAME_PREFILL", "1") == "1"
 VERIFY_DONE = os.getenv("VERIFY_DONE", "1") == "1"
 RESET_BETWEEN_TASKS = os.getenv("LIVE_RESET_BETWEEN_TASKS", "1") == "1"
 MAX_NO_CHANGE_RETRIES = int(os.getenv("MAX_NO_CHANGE_RETRIES", "2"))
+NO_CHANGE_MIN_WAIT_S = float(os.getenv("NO_CHANGE_MIN_WAIT_S", "0.85"))
 _VERIFY_DONE_PROMPT = (
     "Is the task complete? If not, continue. "
     "Inspect the screenshot carefully: if all requested parts are already visible on screen, "
@@ -211,15 +212,18 @@ class _ActiveRun:
     retry_rechecked: bool = False
     retry_aborted_changed: bool = False
     blocked_typed_texts: tuple[str, ...] = ()
+    blocked_key_combos: tuple[tuple[str, ...], ...] = ()
     typed_already_submitted: bool = False
     pre_type_click_points: tuple[tuple[int, int], ...] = ()
     block_same_row_clicks: bool = False
     single_type_only: bool = True
     allow_repeat_explicit: bool = False
     emitted_typed_texts: Optional[list[str]] = None
+    emitted_key_combos: Optional[list[tuple[str, ...]]] = None
     emitted_enter_after_type: bool = False
     pre_type_clicks_cur: Optional[list[tuple[int, int]]] = None
     last_click_pt_cur: Optional[tuple[int, int]] = None
+    last_click_ts: float = 0.0
     context_note: Optional[str] = None
     task: Optional[asyncio.Task] = None
 
@@ -254,6 +258,31 @@ def _looks_multi_type_fields(text: str) -> bool:
     return bool(_MULTI_TYPE_FIELDS_RE.search(text or ""))
 
 
+_KEY_ALIAS = {
+    "lalt": "alt",
+    "ralt": "alt",
+    "alt_l": "alt",
+    "alt_r": "alt",
+    "left_alt": "alt",
+    "right_alt": "alt",
+    "option": "alt",
+    "windows": "win",
+    "lwin": "win",
+    "rwin": "win",
+    "winleft": "win",
+    "winright": "win",
+    "super": "win",
+    "super_l": "win",
+    "super_r": "win",
+    "meta": "win",
+    "meta_l": "win",
+    "meta_r": "win",
+    "cmd": "win",
+    "command": "win",
+}
+_DANGEROUS_HOTKEYS = (frozenset({"alt", "f4"}), frozenset({"win", "r"}))
+
+
 def _normalize_keys(cmd: Command) -> list[str]:
     keys = cmd.args.get("keys")
     if isinstance(keys, str):
@@ -261,6 +290,15 @@ def _normalize_keys(cmd: Command) -> list[str]:
     if not isinstance(keys, (list, tuple)):
         return []
     return [str(k).strip().lower() for k in keys if str(k).strip()]
+
+
+def _canonical_key_combo(keys_norm: list[str]) -> tuple[str, ...]:
+    return tuple("enter" if k == "return" else _KEY_ALIAS.get(k, k) for k in keys_norm)
+
+
+def _is_dangerous_hotkey(keys_norm: list[str]) -> bool:
+    """True for hotkeys the model must never emit (alt+f4, win+r)."""
+    return frozenset(_canonical_key_combo(keys_norm)) in _DANGEROUS_HOTKEYS
 
 
 def _allows_repeat_click(text: str) -> bool:
@@ -285,6 +323,7 @@ def _record_click_point(run_ctx: _ActiveRun, cmd: Command) -> None:
         return
     pt = (int(round(x)), int(round(y)))
     run_ctx.last_click_pt_cur = pt
+    run_ctx.last_click_ts = now()
     if run_ctx.emitted_click_points is None:
         run_ctx.emitted_click_points = []
     run_ctx.emitted_click_points.append(pt)
@@ -313,6 +352,12 @@ def _record_typed_action(run_ctx: _ActiveRun, cmd: Command) -> None:
                 )
     elif cmd.kind == "key":
         keys_norm = _normalize_keys(cmd)
+        combo = _canonical_key_combo(keys_norm)
+        if combo:
+            if run_ctx.emitted_key_combos is None:
+                run_ctx.emitted_key_combos = []
+            if combo not in run_ctx.emitted_key_combos:
+                run_ctx.emitted_key_combos.append(combo)
         if keys_norm in (["enter"], ["return"]) and (
             run_ctx.emitted_typed_texts or run_ctx.blocked_typed_texts
         ):
@@ -339,6 +384,14 @@ def _command_block_reason(run_ctx: _ActiveRun, cmd: Command) -> Optional[str]:
             for prev in run_ctx.blocked_typed_texts
         ):
             return "duplicate_type"
+    if cmd.kind == "key":
+        keys_norm = _normalize_keys(cmd)
+        if _is_dangerous_hotkey(keys_norm):
+            return "dangerous_hotkey"
+        if not run_ctx.allow_repeat_explicit:
+            combo = _canonical_key_combo(keys_norm)
+            if combo and combo in run_ctx.blocked_key_combos:
+                return "duplicate_key"
     if cmd.kind == "key" and run_ctx.blocked_typed_texts and not run_ctx.allow_repeat_explicit:
         keys_norm = _normalize_keys(cmd)
         if run_ctx.typed_already_submitted and keys_norm in (
@@ -423,7 +476,13 @@ async def _stream_worker(
         block_reason = _command_block_reason(run_ctx, cmd)
         if block_reason is not None:
             ver = run_ctx.confirmed_version if run_ctx.confirmed_version is not None else cmd.intent_version
-            plan_cancelled = block_reason in ("type_not_requested", "non_repeatable_click", "duplicate_type")
+            plan_cancelled = block_reason in (
+                "type_not_requested",
+                "non_repeatable_click",
+                "duplicate_type",
+                "duplicate_key",
+                "dangerous_hotkey",
+            )
             _safe_log(
                 state,
                 "command_blocked",
@@ -570,7 +629,13 @@ def _flush_confirmed_buffer(state: SharedState, run_ctx: _ActiveRun, final_inten
         cmd.created_ts = refresh_ts
         block_reason = _command_block_reason(run_ctx, cmd)
         if block_reason is not None:
-            plan_cancelled = block_reason in ("type_not_requested", "non_repeatable_click", "duplicate_type")
+            plan_cancelled = block_reason in (
+                "type_not_requested",
+                "non_repeatable_click",
+                "duplicate_type",
+                "duplicate_key",
+                "dangerous_hotkey",
+            )
             _safe_log(
                 state,
                 "command_blocked",
@@ -714,6 +779,8 @@ async def run(
     no_change_retries: int = 0
     no_change_replan: bool = False
     last_missed_click_pt: Optional[tuple[int, int]] = None
+    last_click_dispatched_ts: float = 0.0
+    verify_no_change_wait_req: bool = False
     recent_frame_ts: collections.deque[float] = collections.deque(maxlen=8)
     last_seen_frame_id: int = 0
     last_idle_prefill_ts: float = 0.0
@@ -776,16 +843,23 @@ async def run(
         "version": None,
         "generation": state.generation,
         "texts": [],
+        "keys": [],
         "submitted": False,
         "pre_type_clicks": [],
     }
 
     def record_run_clicks(run_ctx: _ActiveRun) -> None:
         nonlocal last_click_frame, click_since_verify, max_changed_since_click, last_missed_click_pt
+        nonlocal last_click_dispatched_ts, verify_no_change_wait_req
         if run_ctx.generation != state.generation:
             return
         run_ver = run_ctx.confirmed_version or run_ctx.intent.version
-        if run_ctx.emitted_typed_texts or run_ctx.emitted_enter_after_type or run_ctx.pre_type_clicks_cur:
+        if (
+            run_ctx.emitted_typed_texts
+            or run_ctx.emitted_key_combos
+            or run_ctx.emitted_enter_after_type
+            or run_ctx.pre_type_clicks_cur
+        ):
             if (
                 typed_state["version"] != run_ver
                 or typed_state["generation"] != state.generation
@@ -793,6 +867,7 @@ async def run(
                 typed_state["version"] = run_ver
                 typed_state["generation"] = state.generation
                 typed_state["texts"] = []
+                typed_state["keys"] = []
                 typed_state["submitted"] = False
                 typed_state["pre_type_clicks"] = []
             if run_ctx.emitted_typed_texts:
@@ -800,6 +875,11 @@ async def run(
                     if nt not in typed_state["texts"]:
                         typed_state["texts"].append(nt)
                 run_ctx.emitted_typed_texts.clear()
+            if run_ctx.emitted_key_combos:
+                for kc in run_ctx.emitted_key_combos:
+                    if kc not in typed_state["keys"]:
+                        typed_state["keys"].append(kc)
+                run_ctx.emitted_key_combos.clear()
             if run_ctx.emitted_enter_after_type:
                 typed_state["submitted"] = True
             if run_ctx.pre_type_clicks_cur:
@@ -825,6 +905,8 @@ async def run(
         clicked_points_state["points"].extend(run_ctx.emitted_click_points)
         last_click_frame = run_ctx.frame
         click_since_verify = True
+        last_click_dispatched_ts = run_ctx.last_click_ts or now()
+        verify_no_change_wait_req = False
         cur_f = state.latest_frame.get()
         max_changed_since_click = (
             cur_f.changed_ratio
@@ -1034,8 +1116,18 @@ async def run(
                 elif verify_frame_req_id is None:
                     base_empty = verify_empty_since or now()
                     wait_timeout = max(0.01, 0.12 - (now() - base_empty))
+                elif (
+                    verify_no_change_wait_req
+                    or frame is None
+                    or (
+                        frame.id <= verify_frame_req_id
+                        and (now() - verify_frame_req_ts) < 0.35
+                    )
+                ):
+                    lim = 0.25 if verify_no_change_wait_req else 0.35
+                    wait_timeout = max(0.02, lim - (now() - verify_frame_req_ts))
                 else:
-                    wait_timeout = max(0.02, 0.35 - (now() - verify_frame_req_ts))
+                    wait_timeout = max(0.02, (last_click_dispatched_ts + NO_CHANGE_MIN_WAIT_S) - now())
             elif pending_idle_prefill is not None and not in_continuous_motion():
                 wait_timeout = max(0.02, idle_prefill_due_ts - now())
 
@@ -1223,15 +1315,18 @@ async def run(
                     if now() - verify_empty_since < 0.12:
                         continue
                     if verify_frame_req_id is None:
+                        verify_no_change_wait_req = False
                         verify_frame_req_id = frame.id
                         verify_frame_req_ts = now()
                         _request_fresh_frame()
                         continue
-                    if frame.id <= verify_frame_req_id and (now() - verify_frame_req_ts) < 0.35:
+                    wait_lim = 0.25 if verify_no_change_wait_req else 0.35
+                    if frame.id <= verify_frame_req_id and (now() - verify_frame_req_ts) < wait_lim:
                         continue
-                    pending_verify_cmd = None
                     if click_since_verify:
                         if is_non_repeatable_click_intent(intent.text):
+                            pending_verify_cmd = None
+                            verify_no_change_wait_req = False
                             click_since_verify = False
                             no_change_retries = 0
                             verified_done_version = intent.version
@@ -1245,12 +1340,25 @@ async def run(
                             )
                         else:
                             changed = screen_changed_since_click(frame, intent.version)
-                            click_since_verify = False
                             if changed:
+                                pending_verify_cmd = None
+                                verify_no_change_wait_req = False
+                                click_since_verify = False
                                 no_change_retries = 0
                                 verified_done_version = intent.version
                                 verify_replan = True
+                            elif (now() - last_click_dispatched_ts) < NO_CHANGE_MIN_WAIT_S:
+                                continue
+                            elif not verify_no_change_wait_req:
+                                verify_no_change_wait_req = True
+                                verify_frame_req_id = frame.id
+                                verify_frame_req_ts = now()
+                                _request_fresh_frame()
+                                continue
                             elif no_change_retries < MAX_NO_CHANGE_RETRIES:
+                                pending_verify_cmd = None
+                                verify_no_change_wait_req = False
+                                click_since_verify = False
                                 no_change_retries += 1
                                 no_change_replan = True
                                 verify_replan = True
@@ -1265,6 +1373,9 @@ async def run(
                                     last_click=list(last_missed_click_pt) if last_missed_click_pt else None,
                                 )
                             else:
+                                pending_verify_cmd = None
+                                verify_no_change_wait_req = False
+                                click_since_verify = False
                                 _safe_log(
                                     state,
                                     "no_change_retries_exhausted",
@@ -1274,6 +1385,8 @@ async def run(
                                 verified_done_version = intent.version
                                 verify_replan = True
                     else:
+                        pending_verify_cmd = None
+                        verify_no_change_wait_req = False
                         verified_done_version = intent.version
                         verify_replan = True
 
@@ -1369,6 +1482,8 @@ async def run(
                     no_change_retries = 0
                     no_change_replan = False
                     last_missed_click_pt = None
+                    last_click_dispatched_ts = 0.0
+                    verify_no_change_wait_req = False
             else:
                 # Same intent version: only re-run if screen changed meaningfully
                 # and we haven't already finished or hit the step cap.
@@ -1484,6 +1599,7 @@ async def run(
                 typed_state["version"] = intent.version
                 typed_state["generation"] = state.generation
                 typed_state["texts"] = []
+                typed_state["keys"] = []
                 typed_state["submitted"] = False
                 typed_state["pre_type_clicks"] = []
 
@@ -1497,6 +1613,11 @@ async def run(
                 ()
                 if allow_repeat_explicit
                 else tuple(dict.fromkeys(typed_state["texts"]))
+            )
+            prior_keys: tuple[tuple[str, ...], ...] = (
+                ()
+                if allow_repeat_explicit
+                else tuple(dict.fromkeys(typed_state["keys"]))
             )
             typed_submitted = bool(typed_state["submitted"]) and not allow_repeat_explicit
             pre_type_clicks: tuple[tuple[int, int], ...] = (
@@ -1566,6 +1687,11 @@ async def run(
                     note_parts.append(
                         f"Already typed {typed_str} for this instruction — do NOT clear or re-type it."
                     )
+            elif prior_keys:
+                keys_str = ", ".join("+".join(k) for k in prior_keys)
+                note_parts.append(
+                    f"Already pressed {keys_str} for this instruction — do NOT press that key again."
+                )
             if blocked_hit is not None:
                 b_ts, bx, by, b_reason = blocked_hit
                 last_reported_blocked_ts = b_ts
@@ -1603,6 +1729,7 @@ async def run(
                 forbid_further_clicks=forbid_clicks,
                 non_repeatable_last_point=last_non_repeatable_pt,
                 blocked_typed_texts=prior_typed,
+                blocked_key_combos=prior_keys,
                 typed_already_submitted=typed_submitted,
                 pre_type_click_points=pre_type_clicks,
                 block_same_row_clicks=block_same_row,

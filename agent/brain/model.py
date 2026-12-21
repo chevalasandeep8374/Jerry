@@ -463,22 +463,9 @@ class ModelClient:
                     return
                 self._standby_cm = cm
                 self._standby_session = session
+                # Always keep standby clean and without a picture so old screenshots
+                # never invalidate it and swaps take 0 ms with zero cold reconnects.
                 self._standby_prefilled_frame_id = None
-
-                # Prefill latest frame onto standby unless a video is actively playing
-                # (when playing, keep standby clean/unprefilled so swap stays 0 ms).
-                latest = self._latest_screen_frame()
-                if (
-                    latest is not None
-                    and latest.id > self._stale_standby_frame_id
-                    and not self._is_video_playing()
-                ):
-                    ok = await self._send_frame_prefill(session, latest, standby=True)
-                    if ok:
-                        self._standby_prefilled_frame_id = latest.id
-                        self._last_standby_prefill_ts = now()
-                    else:
-                        self._retire_standby_in_bg()
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
@@ -502,34 +489,26 @@ class ModelClient:
 
         async with self._standby_lock:
             if self._standby_session is not None:
-                # Only promote a prefilled standby if it holds the target frame (or none).
-                if (
-                    self._standby_prefilled_frame_id is not None
-                    and target_frame_id is not None
-                    and self._standby_prefilled_frame_id != target_frame_id
-                ):
-                    self._retire_standby_in_bg()
-                else:
-                    self._session_cm = self._standby_cm
-                    self._session = self._standby_session
-                    promoted_prefill_id = self._standby_prefilled_frame_id
-                    self._standby_cm = None
-                    self._standby_session = None
-                    self._standby_prefilled_frame_id = None
-                    self._should_reconnect = False
-                    self._prefilled_frame_id = promoted_prefill_id
-                    self._session_turns = 0
-                    self._last_standby_prefill_ts = 0.0
-                    self._last_primary_prefill_ts = now() if promoted_prefill_id is not None else 0.0
-                    if had_session:
-                        self._swap_count += 1
-                    self._log(
-                        "live_swapped_standby",
-                        model=self.live_model,
-                        prefilled_frame_id=promoted_prefill_id,
-                    )
-                    self._ensure_standby_warming()
-                    return
+                self._session_cm = self._standby_cm
+                self._session = self._standby_session
+                promoted_prefill_id = self._standby_prefilled_frame_id
+                self._standby_cm = None
+                self._standby_session = None
+                self._standby_prefilled_frame_id = None
+                self._should_reconnect = False
+                self._prefilled_frame_id = promoted_prefill_id
+                self._session_turns = 0
+                self._last_standby_prefill_ts = 0.0
+                self._last_primary_prefill_ts = now() if promoted_prefill_id is not None else 0.0
+                if had_session:
+                    self._swap_count += 1
+                self._log(
+                    "live_swapped_standby",
+                    model=self.live_model,
+                    prefilled_frame_id=promoted_prefill_id,
+                )
+                self._ensure_standby_warming()
+                return
 
         cm, session = await self._open_session()
         self._session_cm = cm
@@ -562,89 +541,48 @@ class ModelClient:
             await self._ensure_connected()
 
     async def _prefill_standby(self, frame: Frame) -> None:
-        """Prefill a clean standby session (skipping video bursts and WebSocket churn)."""
+        """Keep the standby session warm without uploading a picture (never retire for old picture)."""
         if self._closing:
             return
         self._record_frame_arrival(frame)
         if self._latest_prefill_frame is None or frame.id >= self._latest_prefill_frame.id:
             self._latest_prefill_frame = frame
-        # A real user instruction breaks any prior idle video-burst streak on standby.
-        self._frame_times.clear()
-        if self._is_video_playing():
-            return
         async with self._standby_lock:
             if self._closing:
                 return
             if self._standby_session is None:
                 self._ensure_standby_warming()
-                return
-            if self._standby_prefilled_frame_id == frame.id:
-                return
-            if self._standby_prefilled_frame_id is not None:
-                if (
-                    not self._session_lock.locked()
-                    and (now() - self._last_standby_prefill_ts) < PREFILL_REPLACE_COOLDOWN_S
-                ):
-                    return
-                self._retire_standby_in_bg()
-                self._ensure_standby_warming()
-                return
-            ok = await self._send_frame_prefill(self._standby_session, frame, standby=True)
-            if ok:
-                self._standby_prefilled_frame_id = frame.id
-                self._last_standby_prefill_ts = now()
-            else:
-                self._retire_standby_in_bg()
-                self._ensure_standby_warming()
 
     async def refresh_standby(self, frame: Optional[Frame] = None) -> None:
-        """Keep the warm standby session prefilled with the newest frame for 0 ms swap."""
+        """Keep the picture-free warm standby session ready for 0 ms swap."""
         if self._closing:
             return
         if frame is not None:
             self._record_frame_arrival(frame)
             if self._latest_prefill_frame is None or frame.id >= self._latest_prefill_frame.id:
                 self._latest_prefill_frame = frame
-        target = frame if frame is not None else self._latest_screen_frame()
-        if target is None:
-            self._ensure_standby_warming()
-            return
-        if target.id <= self._stale_standby_frame_id or self._is_video_playing():
-            return
-        await self._prefill_standby(target)
+        self._ensure_standby_warming()
 
     async def _refresh_standby_after_task(self) -> None:
-        """Refresh standby immediately after a task ends, and re-check once for post-action capture."""
-        if self._closing or self._is_video_playing():
+        """Ensure a healthy picture-free standby session is ready after a task ends."""
+        if self._closing:
             return
-        latest = self._latest_screen_frame()
-        if latest is not None and self._standby_prefilled_frame_id != latest.id:
-            await self.refresh_standby(latest)
-        elif self._standby_session is None:
-            self._ensure_standby_warming()
-        await asyncio.sleep(0.22)
-        if self._closing or self._session_lock.locked() or self._is_video_playing():
-            return
-        latest2 = self._latest_screen_frame()
-        if latest2 is not None and self._standby_prefilled_frame_id != latest2.id:
-            await self.refresh_standby(latest2)
+        self._ensure_standby_warming()
 
     async def prefill_frame(self, frame: Frame) -> None:
-        """Send a changed frame ahead of the instruction unless a video is playing continuously."""
+        """Send at most one quiet idle frame onto a fresh primary session; never churn standby."""
         if self._closing:
             return
         self._record_frame_arrival(frame)
         if self._latest_prefill_frame is None or frame.id >= self._latest_prefill_frame.id:
             self._latest_prefill_frame = frame
-        # A real user instruction breaks any prior idle video-burst streak on standby.
-        self._frame_times.clear()
         if self._is_video_playing():
             return
 
-        # After a task has run on primary (_session_turns > 0), reset_session() will swap
-        # to standby before the next task, so refresh standby cleanly instead of primary.
+        # If primary is busy or already used, keep standby warm and picture-free; stream() will
+        # swap in 0 ms and send the latest frame inline.
         if self._session_lock.locked() or self._session_turns > 0:
-            await self.refresh_standby(frame)
+            self._ensure_standby_warming()
             return
 
         async with self._session_lock:
@@ -652,27 +590,13 @@ class ModelClient:
                 return
             if self._session is None or self._should_reconnect:
                 await self._ensure_connected(target_frame_id=frame.id)
-            if self._prefilled_frame_id != frame.id:
-                if self._prefilled_frame_id is not None:
-                    if (now() - self._last_primary_prefill_ts) < PREFILL_REPLACE_COOLDOWN_S:
-                        return
-                    # Never stack two different screenshots into one incomplete user turn:
-                    # swap cleanly to standby (which may already have frame prefilled) else defer.
-                    if self._standby_session is None:
-                        return
-                    await self._swap_to_standby_or_open(target_frame_id=frame.id)
-
-                if self._prefilled_frame_id != frame.id:
-                    ok = await self._send_frame_prefill(self._session, frame, standby=False)
-                    if ok:
-                        self._prefilled_frame_id = frame.id
-                        self._last_primary_prefill_ts = now()
-                    else:
-                        self._should_reconnect = True
-
-        # Keep standby prefilled with every latest frame too so interrupts stay prefilled.
-        if not self._closing and self._standby_prefilled_frame_id != frame.id:
-            self._spawn_bg(self._prefill_standby(frame))
+            if self._prefilled_frame_id is None and not self._is_video_playing():
+                ok = await self._send_frame_prefill(self._session, frame, standby=False)
+                if ok:
+                    self._prefilled_frame_id = frame.id
+                    self._last_primary_prefill_ts = now()
+                else:
+                    self._should_reconnect = True
 
     async def reset_session(self, target_frame: Optional[Frame] = None) -> None:
         """Swap cleanly to the warm standby session (< 1 ms) so the next task starts fresh."""
