@@ -12,11 +12,13 @@ Reads only the NEWEST Frame and Intent from SharedState (never a backlog):
 from __future__ import annotations
 
 import asyncio
+import collections
 import contextlib
 import inspect
 import io
 import json
 import os
+import re
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
@@ -36,7 +38,11 @@ MAX_STEPS_PER_INTENT = int(os.getenv("MAX_STEPS_PER_INTENT", "8"))
 SAME_INTENT_COOLDOWN_S = float(os.getenv("SAME_INTENT_COOLDOWN_S", "0.25"))
 DUPLICATE_CLICK_RADIUS = int(os.getenv("DUPLICATE_CLICK_RADIUS", "20"))
 NON_REPEATABLE_CLICK_RADIUS = int(os.getenv("NON_REPEATABLE_CLICK_RADIUS", "140"))
+SAME_INPUT_BAR_DX = int(os.getenv("SAME_INPUT_BAR_DX", "250"))
+SAME_INPUT_BAR_DY = int(os.getenv("SAME_INPUT_BAR_DY", "35"))
 RETRY_RECHECK_TIMEOUT_S = float(os.getenv("RETRY_RECHECK_TIMEOUT_S", "0.10"))
+IDLE_PREFILL_SETTLE_S = float(os.getenv("IDLE_PREFILL_SETTLE_S", "0.35"))
+IDLE_PREFILL_COOLDOWN_S = float(os.getenv("IDLE_PREFILL_COOLDOWN_S", "4.0"))
 SPECULATIVE_START = os.getenv("SPECULATIVE_START", "1") == "1"
 FRAME_PREFILL = os.getenv("FRAME_PREFILL", "1") == "1"
 VERIFY_DONE = os.getenv("VERIFY_DONE", "1") == "1"
@@ -204,6 +210,16 @@ class _ActiveRun:
     recheck_changed_fn: Optional[Any] = None
     retry_rechecked: bool = False
     retry_aborted_changed: bool = False
+    blocked_typed_texts: tuple[str, ...] = ()
+    typed_already_submitted: bool = False
+    pre_type_click_points: tuple[tuple[int, int], ...] = ()
+    block_same_row_clicks: bool = False
+    single_type_only: bool = True
+    allow_repeat_explicit: bool = False
+    emitted_typed_texts: Optional[list[str]] = None
+    emitted_enter_after_type: bool = False
+    pre_type_clicks_cur: Optional[list[tuple[int, int]]] = None
+    last_click_pt_cur: Optional[tuple[int, int]] = None
     context_note: Optional[str] = None
     task: Optional[asyncio.Task] = None
 
@@ -217,8 +233,38 @@ async def _watch_intent_slot(state: SharedState) -> None:
         state.state_changed.set()
 
 
+_POST_TYPE_ACTION_RE = re.compile(
+    r"\b(?:"
+    r"(?:and|then)\s+(?:click|open|play|select|press|scroll|check|tick)\b"
+    r"|(?:click|open|play|select)\s+(?:the\s+|on\s+)?(?:first|second|third|top|result|video|link|item)\b"
+    r")",
+    re.IGNORECASE,
+)
+_MULTI_TYPE_FIELDS_RE = re.compile(
+    r"(?:\bfirst\s+name\b.*\blast\s+name\b|\band\s+(?:type|enter|fill|write)\b)",
+    re.IGNORECASE,
+)
+
+
+def _has_post_type_action(text: str) -> bool:
+    return bool(_POST_TYPE_ACTION_RE.search(text or ""))
+
+
+def _looks_multi_type_fields(text: str) -> bool:
+    return bool(_MULTI_TYPE_FIELDS_RE.search(text or ""))
+
+
+def _normalize_keys(cmd: Command) -> list[str]:
+    keys = cmd.args.get("keys")
+    if isinstance(keys, str):
+        keys = keys.split("+")
+    if not isinstance(keys, (list, tuple)):
+        return []
+    return [str(k).strip().lower() for k in keys if str(k).strip()]
+
+
 def _allows_repeat_click(text: str) -> bool:
-    """Allow repeated identical clicks only when explicitly asked and NEVER for send/pay/buy/order/submit/delete."""
+    """Allow repeated identical clicks only when explicitly asked and NEVER for non-repeatable targets."""
     if is_non_repeatable_click_intent(text):
         return False
     words = " ".join(text.lower().replace(".", " ").replace(",", " ").split())
@@ -237,9 +283,44 @@ def _record_click_point(run_ctx: _ActiveRun, cmd: Command) -> None:
     y = cmd.args.get("y")
     if not isinstance(x, (int, float)) or not isinstance(y, (int, float)):
         return
+    pt = (int(round(x)), int(round(y)))
+    run_ctx.last_click_pt_cur = pt
     if run_ctx.emitted_click_points is None:
         run_ctx.emitted_click_points = []
-    run_ctx.emitted_click_points.append((int(round(x)), int(round(y))))
+    run_ctx.emitted_click_points.append(pt)
+
+
+def _record_typed_action(run_ctx: _ActiveRun, cmd: Command) -> None:
+    """Track typed strings and post-type Enter keys so follow-up frames never re-type/re-submit."""
+    if cmd.kind == "type":
+        norm_t = normalize_text(str(cmd.args.get("text", "")))
+        if norm_t:
+            if run_ctx.emitted_typed_texts is None:
+                run_ctx.emitted_typed_texts = []
+            run_ctx.emitted_typed_texts.append(norm_t)
+            if not run_ctx.allow_repeat_explicit and norm_t not in run_ctx.blocked_typed_texts:
+                run_ctx.blocked_typed_texts = run_ctx.blocked_typed_texts + (norm_t,)
+        if run_ctx.last_click_pt_cur is not None:
+            if run_ctx.pre_type_clicks_cur is None:
+                run_ctx.pre_type_clicks_cur = []
+            run_ctx.pre_type_clicks_cur.append(run_ctx.last_click_pt_cur)
+            if (
+                not run_ctx.allow_repeat_explicit
+                and run_ctx.last_click_pt_cur not in run_ctx.pre_type_click_points
+            ):
+                run_ctx.pre_type_click_points = run_ctx.pre_type_click_points + (
+                    run_ctx.last_click_pt_cur,
+                )
+    elif cmd.kind == "key":
+        keys_norm = _normalize_keys(cmd)
+        if keys_norm in (["enter"], ["return"]) and (
+            run_ctx.emitted_typed_texts or run_ctx.blocked_typed_texts
+        ):
+            run_ctx.emitted_enter_after_type = True
+            if not run_ctx.allow_repeat_explicit:
+                run_ctx.typed_already_submitted = True
+                if run_ctx.pre_type_click_points and not _has_post_type_action(run_ctx.intent.text):
+                    run_ctx.block_same_row_clicks = True
 
 
 def _command_block_reason(run_ctx: _ActiveRun, cmd: Command) -> Optional[str]:
@@ -250,6 +331,30 @@ def _command_block_reason(run_ctx: _ActiveRun, cmd: Command) -> Optional[str]:
         return "incomplete_instruction"
     if cmd.kind == "type" and not run_ctx.allow_type:
         return "type_not_requested"
+    if cmd.kind == "type" and run_ctx.blocked_typed_texts and not run_ctx.allow_repeat_explicit:
+        norm_t = normalize_text(str(cmd.args.get("text", "")))
+        if norm_t and any(
+            norm_t == prev
+            or (run_ctx.typed_already_submitted and (norm_t in prev or prev in norm_t))
+            for prev in run_ctx.blocked_typed_texts
+        ):
+            return "duplicate_type"
+    if cmd.kind == "key" and run_ctx.blocked_typed_texts and not run_ctx.allow_repeat_explicit:
+        keys_norm = _normalize_keys(cmd)
+        if run_ctx.typed_already_submitted and keys_norm in (
+            ["enter"],
+            ["return"],
+            ["ctrl", "a"],
+            ["backspace"],
+            ["delete"],
+        ):
+            return "duplicate_type"
+        if (
+            not run_ctx.emitted_typed_texts
+            and run_ctx.single_type_only
+            and keys_norm in (["ctrl", "a"], ["backspace"], ["delete"])
+        ):
+            return "duplicate_type"
     if cmd.kind in ("click", "double_click"):
         if run_ctx.forbid_further_clicks:
             return "non_repeatable_click"
@@ -263,6 +368,13 @@ def _command_block_reason(run_ctx: _ActiveRun, cmd: Command) -> Optional[str]:
                     and abs(float(y) - ly) <= NON_REPEATABLE_CLICK_RADIUS
                 ):
                     return "non_repeatable_click"
+            if run_ctx.block_same_row_clicks and run_ctx.pre_type_click_points:
+                for px, py in run_ctx.pre_type_click_points:
+                    if (
+                        abs(float(x) - px) <= SAME_INPUT_BAR_DX
+                        and abs(float(y) - py) <= SAME_INPUT_BAR_DY
+                    ):
+                        return "duplicate_type"
             for px, py in run_ctx.blocked_click_points:
                 if (
                     abs(float(x) - px) <= DUPLICATE_CLICK_RADIUS
@@ -311,7 +423,7 @@ async def _stream_worker(
         block_reason = _command_block_reason(run_ctx, cmd)
         if block_reason is not None:
             ver = run_ctx.confirmed_version if run_ctx.confirmed_version is not None else cmd.intent_version
-            plan_cancelled = block_reason in ("type_not_requested", "non_repeatable_click")
+            plan_cancelled = block_reason in ("type_not_requested", "non_repeatable_click", "duplicate_type")
             _safe_log(
                 state,
                 "command_blocked",
@@ -417,6 +529,7 @@ async def _stream_worker(
                 return
         run_ctx.emitted_action = True
         _record_click_point(run_ctx, cmd)
+        _record_typed_action(run_ctx, cmd)
         if cmd.kind in ("click", "double_click") and run_ctx.single_target_non_repeatable:
             run_ctx.forbid_further_clicks = True
         await state.actions.put(cmd)
@@ -457,7 +570,7 @@ def _flush_confirmed_buffer(state: SharedState, run_ctx: _ActiveRun, final_inten
         cmd.created_ts = refresh_ts
         block_reason = _command_block_reason(run_ctx, cmd)
         if block_reason is not None:
-            plan_cancelled = block_reason in ("type_not_requested", "non_repeatable_click")
+            plan_cancelled = block_reason in ("type_not_requested", "non_repeatable_click", "duplicate_type")
             _safe_log(
                 state,
                 "command_blocked",
@@ -500,6 +613,7 @@ def _flush_confirmed_buffer(state: SharedState, run_ctx: _ActiveRun, final_inten
             continue
         run_ctx.emitted_action = True
         _record_click_point(run_ctx, cmd)
+        _record_typed_action(run_ctx, cmd)
         if cmd.kind in ("click", "double_click") and run_ctx.single_target_non_repeatable:
             run_ctx.forbid_further_clicks = True
         state.actions.put_nowait(cmd)
@@ -537,7 +651,7 @@ async def run(
 ) -> None:
     """Entry point required by CONTRACT.md: low-latency infer loop."""
     if client is None:
-        client = _make_default_client(state)
+        client = await asyncio.to_thread(_make_default_client, state)
     elif hasattr(client, "metrics") and client.metrics is None:
         client.metrics = state.metrics
 
@@ -600,6 +714,22 @@ async def run(
     no_change_retries: int = 0
     no_change_replan: bool = False
     last_missed_click_pt: Optional[tuple[int, int]] = None
+    recent_frame_ts: collections.deque[float] = collections.deque(maxlen=8)
+    last_seen_frame_id: int = 0
+    last_idle_prefill_ts: float = 0.0
+    pending_idle_prefill: Optional[tuple[Frame, bool]] = None
+    idle_prefill_due_ts: float = 0.0
+    last_partial_prefill_ver: int = 0
+
+    def record_seen_frame(f: Optional[Frame]) -> None:
+        nonlocal last_seen_frame_id
+        if f is not None and f.id > last_seen_frame_id:
+            last_seen_frame_id = f.id
+            recent_frame_ts.append(now())
+
+    def in_continuous_motion(now_ts: Optional[float] = None) -> bool:
+        t_now = now() if now_ts is None else now_ts
+        return len(recent_frame_ts) >= 4 and (t_now - recent_frame_ts[-4]) <= 1.2
 
     def observe_frame_delta(f: Optional[Frame]) -> None:
         nonlocal max_changed_since_click
@@ -642,18 +772,49 @@ async def run(
         "generation": state.generation,
         "points": [],
     }
+    typed_state: dict = {
+        "version": None,
+        "generation": state.generation,
+        "texts": [],
+        "submitted": False,
+        "pre_type_clicks": [],
+    }
 
     def record_run_clicks(run_ctx: _ActiveRun) -> None:
         nonlocal last_click_frame, click_since_verify, max_changed_since_click, last_missed_click_pt
+        if run_ctx.generation != state.generation:
+            return
+        run_ver = run_ctx.confirmed_version or run_ctx.intent.version
+        if run_ctx.emitted_typed_texts or run_ctx.emitted_enter_after_type or run_ctx.pre_type_clicks_cur:
+            if (
+                typed_state["version"] != run_ver
+                or typed_state["generation"] != state.generation
+            ):
+                typed_state["version"] = run_ver
+                typed_state["generation"] = state.generation
+                typed_state["texts"] = []
+                typed_state["submitted"] = False
+                typed_state["pre_type_clicks"] = []
+            if run_ctx.emitted_typed_texts:
+                for nt in run_ctx.emitted_typed_texts:
+                    if nt not in typed_state["texts"]:
+                        typed_state["texts"].append(nt)
+                run_ctx.emitted_typed_texts.clear()
+            if run_ctx.emitted_enter_after_type:
+                typed_state["submitted"] = True
+            if run_ctx.pre_type_clicks_cur:
+                for pt in run_ctx.pre_type_clicks_cur:
+                    if pt not in typed_state["pre_type_clicks"]:
+                        typed_state["pre_type_clicks"].append(pt)
+                run_ctx.pre_type_clicks_cur.clear()
         if run_ctx.saw_scroll:
             clicked_points_state["points"] = []
             clicked_points_state["generation"] = state.generation
             if run_ctx.emitted_click_points:
                 run_ctx.emitted_click_points.clear()
             return
-        if not run_ctx.emitted_click_points or run_ctx.generation != state.generation:
+        if not run_ctx.emitted_click_points:
             return
-        run_ver = run_ctx.confirmed_version or run_ctx.intent.version
         if (
             clicked_points_state["version"] != run_ver
             or clicked_points_state["generation"] != state.generation
@@ -676,31 +837,80 @@ async def run(
     def active_is_running() -> bool:
         return active is not None and active.task is not None and not active.task.done()
 
-    def schedule_bg_prefill(f: Optional[Frame]) -> None:
-        nonlocal bg_prefill_task, last_prefilled_id
-        if not use_prefill or f is None or not hasattr(client, "prefill_frame"):
+    def _launch_prefill(f: Frame, *, standby_only: bool) -> None:
+        nonlocal bg_prefill_task, bg_refresh_task
+        nonlocal last_prefilled_id, last_standby_refresh_id, last_idle_prefill_ts
+        if standby_only:
+            if bg_refresh_task is not None and not bg_refresh_task.done():
+                return
+            if hasattr(client, "refresh_standby"):
+                last_standby_refresh_id = f.id
+                last_idle_prefill_ts = now()
+                bg_refresh_task = asyncio.create_task(client.refresh_standby(f))
+            elif hasattr(client, "prefill_frame"):
+                last_standby_refresh_id = f.id
+                last_idle_prefill_ts = now()
+                bg_refresh_task = asyncio.create_task(client.prefill_frame(f))
             return
-        if f.id == last_prefilled_id:
+        if not hasattr(client, "prefill_frame"):
             return
         if bg_prefill_task is not None and not bg_prefill_task.done():
             return
         last_prefilled_id = f.id
+        last_idle_prefill_ts = now()
         bg_prefill_task = asyncio.create_task(client.prefill_frame(f))
 
-    def schedule_bg_refresh(f: Optional[Frame]) -> None:
-        nonlocal bg_refresh_task, last_standby_refresh_id
+    def schedule_bg_prefill(f: Optional[Frame]) -> None:
+        if not use_prefill or f is None or f.id == last_prefilled_id:
+            return
+        if in_continuous_motion():
+            return
+        _launch_prefill(f, standby_only=False)
+
+    def schedule_bg_refresh(f: Optional[Frame], *, bypass_cooldown: bool = False) -> None:
+        nonlocal pending_idle_prefill, idle_prefill_due_ts
         if not use_prefill or f is None:
             return
-        if f.id == last_standby_refresh_id:
+        target_id = last_standby_refresh_id
+        if f.id == target_id:
             return
-        if bg_refresh_task is not None and not bg_refresh_task.done():
+        now_ts = now()
+        if in_continuous_motion(now_ts):
+            pending_idle_prefill = None
             return
-        if hasattr(client, "refresh_standby"):
-            last_standby_refresh_id = f.id
-            bg_refresh_task = asyncio.create_task(client.refresh_standby(f))
-        elif hasattr(client, "prefill_frame"):
-            last_standby_refresh_id = f.id
-            bg_refresh_task = asyncio.create_task(client.prefill_frame(f))
+        rapid_change = len(recent_frame_ts) >= 2 and (now_ts - recent_frame_ts[-2]) < 0.8
+        in_cooldown = (now_ts - last_idle_prefill_ts) < IDLE_PREFILL_COOLDOWN_S
+        if not bypass_cooldown and (rapid_change or in_cooldown):
+            pending_idle_prefill = (f, True)
+            idle_prefill_due_ts = max(
+                now_ts + IDLE_PREFILL_SETTLE_S,
+                last_idle_prefill_ts + IDLE_PREFILL_COOLDOWN_S,
+            )
+            return
+        pending_idle_prefill = None
+        _launch_prefill(f, standby_only=True)
+
+    def schedule_idle_prefill(f: Optional[Frame], *, bypass_cooldown: bool = False) -> None:
+        nonlocal pending_idle_prefill, idle_prefill_due_ts
+        if not use_prefill or f is None or not hasattr(client, "prefill_frame"):
+            return
+        if f.id == last_prefilled_id:
+            return
+        now_ts = now()
+        if in_continuous_motion(now_ts):
+            pending_idle_prefill = None
+            return
+        rapid_change = len(recent_frame_ts) >= 2 and (now_ts - recent_frame_ts[-2]) < 0.8
+        in_cooldown = (now_ts - last_idle_prefill_ts) < IDLE_PREFILL_COOLDOWN_S
+        if not bypass_cooldown and (rapid_change or in_cooldown):
+            pending_idle_prefill = (f, False)
+            idle_prefill_due_ts = max(
+                now_ts + IDLE_PREFILL_SETTLE_S,
+                last_idle_prefill_ts + IDLE_PREFILL_COOLDOWN_S,
+            )
+            return
+        pending_idle_prefill = None
+        _launch_prefill(f, standby_only=False)
 
     def finish_active_run(run_ctx: _ActiveRun) -> None:
         nonlocal done_intent_version, waiting_scroll_after_frame_id
@@ -826,6 +1036,8 @@ async def run(
                     wait_timeout = max(0.01, 0.12 - (now() - base_empty))
                 else:
                     wait_timeout = max(0.02, 0.35 - (now() - verify_frame_req_ts))
+            elif pending_idle_prefill is not None and not in_continuous_motion():
+                wait_timeout = max(0.02, idle_prefill_due_ts - now())
 
             try:
                 await asyncio.wait(
@@ -849,7 +1061,17 @@ async def run(
             # we can confirm a completed speculative buffer if final matches.
             intent = state.intent.get()
             frame = state.latest_frame.get()
+            record_seen_frame(frame)
             observe_frame_delta(frame)
+            if pending_idle_prefill is not None:
+                pf, p_standby = pending_idle_prefill
+                now_ts = now()
+                if in_continuous_motion(now_ts):
+                    pending_idle_prefill = None
+                elif now_ts >= idle_prefill_due_ts and frame is not None and pf.id == frame.id:
+                    pending_idle_prefill = None
+                    if not active_is_running():
+                        _launch_prefill(pf, standby_only=p_standby)
 
             # 1. Handle speculative confirmation or cancellation for an existing run.
             if active is not None and intent is not None:
@@ -898,6 +1120,8 @@ async def run(
                                 done_intent_version = intent.version
                             if clicked_points_state["version"] == prev_ver:
                                 clicked_points_state["version"] = intent.version
+                            if typed_state["version"] == prev_ver:
+                                typed_state["version"] = intent.version
                     else:
                         waiting_scroll_after_frame_id = None
                         pending_verify_cmd = None
@@ -937,8 +1161,7 @@ async def run(
             if intent is None or not intent.text.strip():
                 waiting_scroll_after_frame_id = None
                 pending_verify_cmd = None
-                if use_prefill and frame is not None and hasattr(client, "prefill_frame"):
-                    await client.prefill_frame(frame)
+                schedule_idle_prefill(frame)
                 continue
             if frame is None:
                 continue
@@ -981,6 +1204,8 @@ async def run(
                             had_action_intent_version = intent.version
                         if clicked_points_state["version"] == last_intent_version:
                             clicked_points_state["version"] = intent.version
+                        if typed_state["version"] == last_intent_version:
+                            typed_state["version"] = intent.version
                         last_intent_version = intent.version
                         last_intent_text = intent.text
                     else:
@@ -1054,8 +1279,11 @@ async def run(
 
             if not intent.final:
                 if not use_speculative or not looks_complete_instruction(intent.text):
-                    if use_prefill and hasattr(client, "prefill_frame"):
-                        await client.prefill_frame(frame)
+                    if intent.version != last_partial_prefill_ver and not in_continuous_motion():
+                        last_partial_prefill_ver = intent.version
+                        schedule_idle_prefill(frame, bypass_cooldown=True)
+                    else:
+                        schedule_idle_prefill(frame)
                     continue
 
             # Debounce partial transcripts (~200 ms) so partial bursts coalesce into 1 call.
@@ -1097,6 +1325,7 @@ async def run(
                 intent = latest_intent
             if latest_frame is not None:
                 frame = latest_frame
+            record_seen_frame(frame)
             observe_frame_delta(frame)
             if frame is None or not intent.text.strip():
                 continue
@@ -1176,6 +1405,7 @@ async def run(
                         intent = latest_intent
                     if latest_frame is not None:
                         frame = latest_frame
+                    record_seen_frame(frame)
                     observe_frame_delta(frame)
                     if intent.version != last_intent_version:
                         state.state_changed.set()
@@ -1205,6 +1435,9 @@ async def run(
                 active = None
 
             # 3. Launch the streaming model call on latest (frame, intent).
+            pending_idle_prefill = None
+            recent_frame_ts.clear()
+            last_idle_prefill_ts = 0.0
             is_verify_call = verify_replan
             is_no_change_check = no_change_replan
             replan_after_scroll = False
@@ -1244,12 +1477,39 @@ async def run(
                 clicked_points_state["version"] = intent.version
                 clicked_points_state["generation"] = state.generation
                 clicked_points_state["points"] = []
+            if (
+                typed_state["version"] != intent.version
+                or typed_state["generation"] != state.generation
+            ):
+                typed_state["version"] = intent.version
+                typed_state["generation"] = state.generation
+                typed_state["texts"] = []
+                typed_state["submitted"] = False
+                typed_state["pre_type_clicks"] = []
 
             blocked_clicks: tuple[tuple[int, int], ...] = (
                 ()
                 if _allows_repeat_click(intent.text)
                 else tuple(dict.fromkeys(clicked_points_state["points"]))
             )
+            allow_repeat_explicit = _allows_repeat_click(intent.text)
+            prior_typed: tuple[str, ...] = (
+                ()
+                if allow_repeat_explicit
+                else tuple(dict.fromkeys(typed_state["texts"]))
+            )
+            typed_submitted = bool(typed_state["submitted"]) and not allow_repeat_explicit
+            pre_type_clicks: tuple[tuple[int, int], ...] = (
+                ()
+                if allow_repeat_explicit
+                else tuple(dict.fromkeys(typed_state["pre_type_clicks"]))
+            )
+            block_same_row = bool(
+                typed_submitted
+                and allows_type_text(intent.text)
+                and not _has_post_type_action(intent.text)
+            )
+            single_type_only = not _looks_multi_type_fields(intent.text)
 
             non_repeatable = is_non_repeatable_click_intent(intent.text)
             single_non_repeatable = is_single_target_non_repeatable_click(intent.text)
@@ -1291,8 +1551,21 @@ async def run(
                 )
             if non_repeatable and prior_pts:
                 note_parts.append(
-                    "Do NOT click send, pay, buy, order, submit, or delete again — it was already clicked."
+                    "Do NOT click send, pay, buy, order, submit, delete, checkout, confirm, "
+                    "purchase, post, publish, transfer, book, or remove again — it was already clicked."
                 )
+            if prior_typed:
+                typed_str = ", ".join(repr(t) for t in prior_typed)
+                if typed_submitted:
+                    note_parts.append(
+                        f"Already typed {typed_str} and pressed Enter for this instruction — "
+                        "do NOT re-click the input box, clear it, re-type it, or press Enter again. "
+                        "If complete, call ONLY done()."
+                    )
+                else:
+                    note_parts.append(
+                        f"Already typed {typed_str} for this instruction — do NOT clear or re-type it."
+                    )
             if blocked_hit is not None:
                 b_ts, bx, by, b_reason = blocked_hit
                 last_reported_blocked_ts = b_ts
@@ -1329,6 +1602,12 @@ async def run(
                 single_target_non_repeatable=single_non_repeatable,
                 forbid_further_clicks=forbid_clicks,
                 non_repeatable_last_point=last_non_repeatable_pt,
+                blocked_typed_texts=prior_typed,
+                typed_already_submitted=typed_submitted,
+                pre_type_click_points=pre_type_clicks,
+                block_same_row_clicks=block_same_row,
+                single_type_only=single_type_only,
+                allow_repeat_explicit=allow_repeat_explicit,
                 recheck_changed_fn=(
                     (lambda ver=intent.version: recheck_screen_before_retry(ver))
                     if is_no_change_check
