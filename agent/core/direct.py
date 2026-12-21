@@ -160,6 +160,28 @@ def resolve(text: str) -> tuple[str, dict] | None:
     return ("volume", args) if args else None
 
 
+def window_request(text: str) -> tuple[str, str, str] | None:
+    """What was SAID about a window: "close the YouTube tab" -> ("close", "youtube", "tab")"""
+    m = re.fullmatch(r"(close|quit|exit|minimi[sz]e)(?: (.+))?", clean(text))
+    if not m:
+        return None
+    small = ("the", "my", "this", "that", "it", "current", "app", "application", "website", "site")
+    words = [w for w in (m[2] or "").split() if w not in small]
+    what = words.pop() if words and words[-1] in ("tab", "window") else ""
+    if m[1].startswith("minimi"):
+        return "minimize", " ".join(words), ""  # a tab cannot be minimized: always the window
+    return "close", " ".join(words), what
+
+
+def is_repeat(said: tuple[str, str, str] | None, done: tuple[str, str, str] | None) -> bool:
+    """Is this the sentence we just acted on, sent again by speech-to-text?
+
+    Compare the words and not the window: after "close this tab" another tab is in front, so
+    the same sentence would now mean the next tab, and one command would close two.
+    """
+    return bool(said and done) and said[:2] == done[:2] and said[2] in ("", done[2])
+
+
 def may_continue(text: str) -> bool:
     """True if the sentence could be the first half of another command."""
     text = clean(text)
@@ -192,6 +214,7 @@ def start_loading(state: SharedState) -> Future:
 async def run(spoken: LatestSlot[Intent], state: SharedState, loading: Future) -> None:
     """Read what listen heard; do it directly, or pass it on to infer (state.intent)."""
     seen, last, last_t = 0, None, 0.0
+    last_said = None  # the last close / minimize: (what to do, name, "tab" or "window")
     while True:
         intent = await spoken.get_newer(seen)
         seen = spoken.seq
@@ -204,6 +227,9 @@ async def run(spoken: LatestSlot[Intent], state: SharedState, loading: Future) -
             except asyncio.TimeoutError:
                 pass
 
+        said = window_request(intent.text)
+        if is_repeat(said, last_said) and now() - last_t < REPEAT_S:
+            continue
         action = resolve(intent.text)
         if action is None:
             state.intent.put(intent)
@@ -219,6 +245,7 @@ async def run(spoken: LatestSlot[Intent], state: SharedState, loading: Future) -
         if action == last and now() - last_t < REPEAT_S:
             continue
         last, last_t = action, now()
+        last_said = said and (*said[:2], action[1].get("what", ""))  # "close this" closed a tab or a window?
 
         frame = state.latest_frame.get()
         frame_id = frame.id if frame else 0

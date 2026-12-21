@@ -65,7 +65,20 @@ def outcome(text: str):
 async def play(*said: tuple[float, str, bool]) -> tuple[list, list, SharedState]:
     """Feed (pause before, text, final) into the real loop -> (what ran, what infer got, state)."""
     ran, log = [], Metrics("test_direct", log_dir=tempfile.gettempdir())
-    log.log = lambda event, **f: ran.append(f) if event == "command_executed" and f["kind"] != "done" else None
+    windows = [BROWSER, NOTEPAD, EDITOR]
+    desktop.list_windows = lambda: list(windows)
+
+    def on_event(event: str, **f) -> None:
+        if event != "command_executed" or f["kind"] == "done":
+            return
+        ran.append(f)
+        if f["kind"] in ("close", "minimize"):  # like the real desktop: something else is in front now
+            i = next(i for i, w in enumerate(windows) if w.hwnd == f["args"]["hwnd"])
+            old = windows.pop(i)
+            if f["args"].get("what") == "tab":  # the next tab, with another title
+                windows.insert(i, desktop.Window(old.hwnd, f"tab {len(ran)} - YouTube - Google Chrome", old.exe))
+
+    log.log = on_event
     state, heard = SharedState(metrics=log), LatestSlot()
     to_infer, put = [], state.intent.put
     state.intent.put = lambda intent: (to_infer.append(intent.text), put(intent))
@@ -84,12 +97,22 @@ async def timing() -> list[tuple[str, bool]]:
     late, _, _ = await play((0.2, "open anti", True), (0.5, "open anti-gravity.", True))
     tab, _, _ = await play((0.2, "close this", True), (0.5, "close this window.", True))
     twice, _, _ = await play((0.2, "close this tab", True), (0.5, "close the tab.", True))
+    window, _, _ = await play((0.2, "close this window", True), (0.45, "Close this window.", True))
+    named, model, _ = await play((0.2, "close notepad", True), (0.45, "Close Notepad.", True))
+    small, _, _ = await play((0.2, "minimize this window", True), (0.45, "Minimize the window.", True))
+    again, _, _ = await play((0.2, "close this tab", True), (direct.REPEAT_S + 0.3, "close this tab", True))
+    both, _, _ = await play((0.2, "close this tab", True), (0.6, "close notepad", True))
     _, partial, _ = await play((0.2, "open YouTube", False))
     _, click, kept = await play((0.2, "click Save", True))
     once, idle, state = await play((0.2, "open YouTube.", True))
     return [("'open anti' waits for 'open anti-gravity'", late == [("open", "Antigravity")]),
             ("'close this' waits for 'window'", tab == [("close", "window")]),
             ("a repeated 'close tab' closes one tab", twice == [("close", "tab")]),
+            ("a repeated 'close this window' closes one window", window == [("close", "window")]),
+            ("a repeated 'close notepad' does not reach the model", named == [("close", "window")] and set(model) == {""}),
+            ("a repeated 'minimize' minimizes one window", len(small) == 1),
+            ("'close this tab' said again later closes the next tab", again == [("close", "tab")] * 2),
+            ("'close this tab' and then 'close notepad' do both", both == [("close", "tab"), ("close", "window")]),
             ("nothing opens while the user is still speaking", partial == []),
             ("other commands reach the model unchanged", click == ["click Save"] and kept.generation == 0),
             ("a direct command cancels the model's old work",
