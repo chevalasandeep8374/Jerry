@@ -35,6 +35,8 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 import cv2
+import mss
+import mss.exception
 import numpy as np
 import pyautogui
 from PIL import Image
@@ -282,7 +284,10 @@ def check_and_perform(cmd: Command, state: SharedState) -> tuple[str | None, dic
 
     Returns (drop reason or None, details, the command that ran: maybe re-targeted).
     """
-    reason, details = drop_reason(cmd, state)
+    try:
+        reason, details = drop_reason(cmd, state)
+    except mss.exception.ScreenShotError:
+        return "no_screen", {}, cmd  # the PC is locked: never act blindly
     if reason == "ui_changed" and RETARGET:
         moved, found = retarget(cmd)
         details.update(found)

@@ -19,6 +19,7 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 
 import mss
+import mss.exception
 import numpy as np
 from PIL import Image
 
@@ -179,10 +180,22 @@ async def run(state: SharedState) -> None:
     total_captured = total_sent = 0
 
     global _requested_at
+    no_screen = False
     try:
         while True:
             start = now()
-            shot, thumb = await loop.run_in_executor(_pool, _capture)
+            try:
+                shot, thumb = await loop.run_in_executor(_pool, _capture)
+            except mss.exception.ScreenShotError as exc:
+                # The PC sleeps or is locked: Windows gives no picture. Wait, do not crash.
+                if not no_screen:
+                    state.metrics.log("capture_failed", error=str(exc)[:150])
+                no_screen = True
+                await asyncio.sleep(0.5)
+                continue
+            if no_screen:
+                no_screen = False
+                state.metrics.log("capture_resumed")
             if shot is None:
                 await asyncio.sleep(period)
                 continue
