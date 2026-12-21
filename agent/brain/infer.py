@@ -20,7 +20,14 @@ import os
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-from agent.brain._text import allows_type_text, looks_complete_instruction, normalize_text
+from agent.brain._text import (
+    allows_type_text,
+    is_non_repeatable_click_intent,
+    is_single_target_non_repeatable_click,
+    looks_complete_instruction,
+    normalize_text,
+    same_intent_meaning,
+)
 from agent.contracts import Command, Frame, Intent, SharedState, now
 
 DEFAULT_DEBOUNCE_MS = float(os.getenv("INFER_DEBOUNCE_MS", "160"))
@@ -28,6 +35,8 @@ MIN_FRAME_CHANGE = float(os.getenv("MIN_FRAME_CHANGE", "0.02"))
 MAX_STEPS_PER_INTENT = int(os.getenv("MAX_STEPS_PER_INTENT", "8"))
 SAME_INTENT_COOLDOWN_S = float(os.getenv("SAME_INTENT_COOLDOWN_S", "0.25"))
 DUPLICATE_CLICK_RADIUS = int(os.getenv("DUPLICATE_CLICK_RADIUS", "20"))
+NON_REPEATABLE_CLICK_RADIUS = int(os.getenv("NON_REPEATABLE_CLICK_RADIUS", "140"))
+RETRY_RECHECK_TIMEOUT_S = float(os.getenv("RETRY_RECHECK_TIMEOUT_S", "0.10"))
 SPECULATIVE_START = os.getenv("SPECULATIVE_START", "1") == "1"
 FRAME_PREFILL = os.getenv("FRAME_PREFILL", "1") == "1"
 VERIFY_DONE = os.getenv("VERIFY_DONE", "1") == "1"
@@ -46,7 +55,7 @@ def _normalize_text(text: str) -> str:
 
 
 def _same_intent(a: str, b: str) -> bool:
-    return normalize_text(a) == normalize_text(b)
+    return same_intent_meaning(a, b)
 
 
 def _safe_log(state: SharedState, event: str, **fields: Any) -> None:
@@ -188,6 +197,13 @@ class _ActiveRun:
     emitted_click_points: Optional[list[tuple[int, int]]] = None
     plan_aborted_on_block: bool = False
     is_no_change_check: bool = False
+    non_repeatable_click: bool = False
+    single_target_non_repeatable: bool = False
+    forbid_further_clicks: bool = False
+    non_repeatable_last_point: Optional[tuple[int, int]] = None
+    recheck_changed_fn: Optional[Any] = None
+    retry_rechecked: bool = False
+    retry_aborted_changed: bool = False
     context_note: Optional[str] = None
     task: Optional[asyncio.Task] = None
 
@@ -202,7 +218,9 @@ async def _watch_intent_slot(state: SharedState) -> None:
 
 
 def _allows_repeat_click(text: str) -> bool:
-    """Allow repeated identical clicks only when the instruction explicitly asks for them."""
+    """Allow repeated identical clicks only when explicitly asked and NEVER for send/pay/buy/order/submit/delete."""
+    if is_non_repeatable_click_intent(text):
+        return False
     words = " ".join(text.lower().replace(".", " ").replace(",", " ").split())
     padded = f" {words} "
     return any(
@@ -232,16 +250,29 @@ def _command_block_reason(run_ctx: _ActiveRun, cmd: Command) -> Optional[str]:
         return "incomplete_instruction"
     if cmd.kind == "type" and not run_ctx.allow_type:
         return "type_not_requested"
-    if cmd.kind in ("click", "double_click") and run_ctx.blocked_click_points:
+    if cmd.kind in ("click", "double_click"):
+        if run_ctx.forbid_further_clicks:
+            return "non_repeatable_click"
         x = cmd.args.get("x")
         y = cmd.args.get("y")
         if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+            if run_ctx.non_repeatable_click and run_ctx.non_repeatable_last_point is not None:
+                lx, ly = run_ctx.non_repeatable_last_point
+                if (
+                    abs(float(x) - lx) <= NON_REPEATABLE_CLICK_RADIUS
+                    and abs(float(y) - ly) <= NON_REPEATABLE_CLICK_RADIUS
+                ):
+                    return "non_repeatable_click"
             for px, py in run_ctx.blocked_click_points:
                 if (
                     abs(float(x) - px) <= DUPLICATE_CLICK_RADIUS
                     and abs(float(y) - py) <= DUPLICATE_CLICK_RADIUS
                 ):
-                    return "duplicate_click"
+                    return (
+                        "non_repeatable_click"
+                        if run_ctx.non_repeatable_click
+                        else "duplicate_click"
+                    )
     return None
 
 
@@ -280,7 +311,7 @@ async def _stream_worker(
         block_reason = _command_block_reason(run_ctx, cmd)
         if block_reason is not None:
             ver = run_ctx.confirmed_version if run_ctx.confirmed_version is not None else cmd.intent_version
-            plan_cancelled = block_reason == "type_not_requested"
+            plan_cancelled = block_reason in ("type_not_requested", "non_repeatable_click")
             _safe_log(
                 state,
                 "command_blocked",
@@ -350,8 +381,44 @@ async def _stream_worker(
             # is logged before --exit-on-done tears down Metrics); real actions still dispatch live.
             run_ctx.deferred_done_cmd = cmd
             continue
+        if (
+            run_ctx.is_no_change_check
+            and not run_ctx.retry_rechecked
+            and cmd.kind in ("click", "double_click")
+            and run_ctx.recheck_changed_fn is not None
+        ):
+            run_ctx.retry_rechecked = True
+            changed_now = await run_ctx.recheck_changed_fn()
+            if run_ctx.generation != state.generation:
+                return
+            if changed_now:
+                ver = (
+                    run_ctx.confirmed_version
+                    if run_ctx.confirmed_version is not None
+                    else cmd.intent_version
+                )
+                latest_f = state.latest_frame.get()
+                now_frame_id = latest_f.id if latest_f is not None else cmd.frame_id
+                _safe_log(
+                    state,
+                    "retry_click_aborted_screen_changed",
+                    kind=cmd.kind,
+                    args=cmd.args,
+                    pre_frame_id=run_ctx.frame.id,
+                    now_frame_id=now_frame_id,
+                    intent_version=ver,
+                )
+                run_ctx.retry_aborted_changed = True
+                run_ctx.deferred_done_cmd = None
+                run_ctx.pending_done_cmd = None
+                run_ctx.hold_done = False
+                run_ctx.saw_done = True
+                await state.actions.put(Command("done", {}, now_frame_id, ver, now()))
+                return
         run_ctx.emitted_action = True
         _record_click_point(run_ctx, cmd)
+        if cmd.kind in ("click", "double_click") and run_ctx.single_target_non_repeatable:
+            run_ctx.forbid_further_clicks = True
         await state.actions.put(cmd)
 
     if (
@@ -390,7 +457,7 @@ def _flush_confirmed_buffer(state: SharedState, run_ctx: _ActiveRun, final_inten
         cmd.created_ts = refresh_ts
         block_reason = _command_block_reason(run_ctx, cmd)
         if block_reason is not None:
-            plan_cancelled = block_reason == "type_not_requested"
+            plan_cancelled = block_reason in ("type_not_requested", "non_repeatable_click")
             _safe_log(
                 state,
                 "command_blocked",
@@ -433,6 +500,8 @@ def _flush_confirmed_buffer(state: SharedState, run_ctx: _ActiveRun, final_inten
             continue
         run_ctx.emitted_action = True
         _record_click_point(run_ctx, cmd)
+        if cmd.kind in ("click", "double_click") and run_ctx.single_target_non_repeatable:
+            run_ctx.forbid_further_clicks = True
         state.actions.put_nowait(cmd)
     run_ctx.buffer.clear()
 
@@ -550,6 +619,24 @@ async def run(
             return True
         return _frames_visually_changed(last_click_frame, cur_frame)
 
+    async def recheck_screen_before_retry(intent_ver: int) -> bool:
+        """Look at the screen again right before issuing a retry click."""
+        cur_f = state.latest_frame.get()
+        observe_frame_delta(cur_f)
+        if screen_changed_since_click(cur_f, intent_ver):
+            return True
+        req_seq = state.latest_frame.seq
+        _request_fresh_frame()
+        if RETRY_RECHECK_TIMEOUT_S > 0:
+            with contextlib.suppress(asyncio.TimeoutError, Exception):
+                await asyncio.wait_for(
+                    state.latest_frame.get_newer(req_seq),
+                    timeout=RETRY_RECHECK_TIMEOUT_S,
+                )
+        cur_f = state.latest_frame.get()
+        observe_frame_delta(cur_f)
+        return screen_changed_since_click(cur_f, intent_ver)
+
     clicked_points_state: dict = {
         "version": None,
         "generation": state.generation,
@@ -621,7 +708,17 @@ async def run(
         nonlocal pending_verify_cmd, verify_intent_version, verify_empty_since
         nonlocal verify_frame_req_id, verify_frame_req_ts, had_action_intent_version, completed_task_exists
         nonlocal verified_done_version, verify_replan, no_change_retries, no_change_replan
+        nonlocal click_since_verify
         if run_ctx.generation != state.generation:
+            return
+        if run_ctx.retry_aborted_changed:
+            aborted_ver = run_ctx.confirmed_version or run_ctx.intent.version
+            click_since_verify = False
+            no_change_retries = 0
+            no_change_replan = False
+            verified_done_version = aborted_ver
+            done_intent_version = aborted_ver
+            completed_task_exists = True
             return
         record_run_clicks(run_ctx)
         if run_ctx.saw_scroll:
@@ -783,9 +880,25 @@ async def run(
                     continue
 
                 if active_is_running() and intent.version != active.intent.version:
-                    # Wait: ignore tiny punctuation changes on another partial? No, only
-                    # keep running if exact same normalized text (e.g. duplicate interim).
-                    if not _same_intent(active.intent.text, intent.text):
+                    # Keep the in-flight request running when only benign wording/suffixes changed
+                    # (e.g. "Click the gray cancel" -> "Click the gray cancel button."); cancel only
+                    # on a real meaning change.
+                    if _same_intent(active.intent.text, intent.text):
+                        prev_ver = active.confirmed_version or active.intent.version
+                        if intent.final or not active.speculative:
+                            active.confirmed_version = intent.version
+                            if last_intent_version == prev_ver:
+                                last_intent_version = intent.version
+                                last_intent_text = intent.text
+                            if had_action_intent_version == prev_ver:
+                                had_action_intent_version = intent.version
+                            if verified_done_version == prev_ver:
+                                verified_done_version = intent.version
+                            if done_intent_version == prev_ver:
+                                done_intent_version = intent.version
+                            if clicked_points_state["version"] == prev_ver:
+                                clicked_points_state["version"] = intent.version
+                    else:
                         waiting_scroll_after_frame_id = None
                         pending_verify_cmd = None
                         await _cancel_active_run(state, active, intent)
@@ -857,8 +970,25 @@ async def run(
             # Wait for queued actions to finish and grab one fresh screenshot before
             # accepting done() when VERIFY_DONE=1.
             if pending_verify_cmd is not None:
-                if intent.version != verify_intent_version or state.generation != last_call_generation:
+                if intent.version != verify_intent_version:
+                    if (
+                        _same_intent(last_intent_text, intent.text)
+                        and not (completed_task_exists and done_intent_version == verify_intent_version)
+                    ):
+                        verify_intent_version = intent.version
+                        pending_verify_cmd.intent_version = intent.version
+                        if had_action_intent_version == last_intent_version:
+                            had_action_intent_version = intent.version
+                        if clicked_points_state["version"] == last_intent_version:
+                            clicked_points_state["version"] = intent.version
+                        last_intent_version = intent.version
+                        last_intent_text = intent.text
+                    else:
+                        pending_verify_cmd = None
+                if pending_verify_cmd is not None and state.generation != last_call_generation:
                     pending_verify_cmd = None
+                if pending_verify_cmd is None:
+                    pass
                 elif not state.actions.empty():
                     verify_empty_since = 0.0
                     continue
@@ -876,35 +1006,48 @@ async def run(
                         continue
                     pending_verify_cmd = None
                     if click_since_verify:
-                        changed = screen_changed_since_click(frame, intent.version)
-                        click_since_verify = False
-                        if changed:
+                        if is_non_repeatable_click_intent(intent.text):
+                            click_since_verify = False
                             no_change_retries = 0
                             verified_done_version = intent.version
                             verify_replan = True
-                        elif no_change_retries < MAX_NO_CHANGE_RETRIES:
-                            no_change_retries += 1
-                            no_change_replan = True
-                            verify_replan = True
-                            clicked_points_state["points"] = []
                             _safe_log(
                                 state,
-                                "click_no_change_detected",
+                                "no_change_retry_skipped",
+                                reason="non_repeatable_action",
                                 intent_version=intent.version,
-                                retry=no_change_retries,
-                                pre_frame_id=last_click_frame.id if last_click_frame else None,
-                                post_frame_id=frame.id,
-                                last_click=list(last_missed_click_pt) if last_missed_click_pt else None,
+                                intent_text=intent.text,
                             )
                         else:
-                            _safe_log(
-                                state,
-                                "no_change_retries_exhausted",
-                                intent_version=intent.version,
-                                retries=no_change_retries,
-                            )
-                            verified_done_version = intent.version
-                            verify_replan = True
+                            changed = screen_changed_since_click(frame, intent.version)
+                            click_since_verify = False
+                            if changed:
+                                no_change_retries = 0
+                                verified_done_version = intent.version
+                                verify_replan = True
+                            elif no_change_retries < MAX_NO_CHANGE_RETRIES:
+                                no_change_retries += 1
+                                no_change_replan = True
+                                verify_replan = True
+                                clicked_points_state["points"] = []
+                                _safe_log(
+                                    state,
+                                    "click_no_change_detected",
+                                    intent_version=intent.version,
+                                    retry=no_change_retries,
+                                    pre_frame_id=last_click_frame.id if last_click_frame else None,
+                                    post_frame_id=frame.id,
+                                    last_click=list(last_missed_click_pt) if last_missed_click_pt else None,
+                                )
+                            else:
+                                _safe_log(
+                                    state,
+                                    "no_change_retries_exhausted",
+                                    intent_version=intent.version,
+                                    retries=no_change_retries,
+                                )
+                                verified_done_version = intent.version
+                                verify_replan = True
                     else:
                         verified_done_version = intent.version
                         verify_replan = True
@@ -932,14 +1075,16 @@ async def run(
                         break
                     newer_intent = state.intent.get()
                     if newer_intent is not None and newer_intent.version != intent.version:
+                        benign_update = _same_intent(intent.text, newer_intent.text)
                         intent = newer_intent
                         if intent.final:
                             break
                         if not looks_complete_instruction(intent.text):
                             aborted_incomplete = True
                             break
-                        base_ts = intent.ts if intent.ts > 0 else now()
-                        deadline = base_ts + debounce_s
+                        if not benign_update:
+                            base_ts = intent.ts if intent.ts > 0 else now()
+                            deadline = base_ts + debounce_s
                 if aborted_incomplete or not intent.text.strip():
                     continue
                 if not intent.final and not looks_complete_instruction(intent.text):
@@ -1106,6 +1251,16 @@ async def run(
                 else tuple(dict.fromkeys(clicked_points_state["points"]))
             )
 
+            non_repeatable = is_non_repeatable_click_intent(intent.text)
+            single_non_repeatable = is_single_target_non_repeatable_click(intent.text)
+            prior_pts = clicked_points_state["points"]
+            forbid_clicks = bool(single_non_repeatable and prior_pts)
+            last_non_repeatable_pt = (
+                prior_pts[-1]
+                if (non_repeatable and prior_pts and (is_verify_call or had_action_intent_version == intent.version))
+                else None
+            )
+
             note_parts: list[str] = []
             if is_no_change_check:
                 if last_missed_click_pt is not None:
@@ -1133,6 +1288,10 @@ async def run(
                 pts_str = ", ".join(f"({px}, {py})" for px, py in blocked_clicks)
                 note_parts.append(
                     f"Already clicked at {pts_str} for this instruction — do NOT repeat that click."
+                )
+            if non_repeatable and prior_pts:
+                note_parts.append(
+                    "Do NOT click send, pay, buy, order, submit, or delete again — it was already clicked."
                 )
             if blocked_hit is not None:
                 b_ts, bx, by, b_reason = blocked_hit
@@ -1166,6 +1325,15 @@ async def run(
                 allow_type=allows_type_text(intent.text),
                 blocked_click_points=blocked_clicks,
                 is_no_change_check=is_no_change_check,
+                non_repeatable_click=non_repeatable,
+                single_target_non_repeatable=single_non_repeatable,
+                forbid_further_clicks=forbid_clicks,
+                non_repeatable_last_point=last_non_repeatable_pt,
+                recheck_changed_fn=(
+                    (lambda ver=intent.version: recheck_screen_before_retry(ver))
+                    if is_no_change_check
+                    else None
+                ),
                 context_note=note,
             )
             run_ctx.task = asyncio.create_task(_stream_worker(state, client, run_ctx))
