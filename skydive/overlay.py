@@ -6,7 +6,8 @@ every 33 ms the window itself collects what is new (Feed) and redraws only what 
 
 Windows rules it follows (skydive/win.py):
   always on top, never takes the focus, no taskbar or Alt+Tab entry, left out of screen
-  captures (so the model never sees it), and the executor refuses clicks on it.
+  captures (so the model never sees it), and a click of the agent goes through it to the
+  page underneath, never to our buttons.
 """
 from __future__ import annotations
 
@@ -33,6 +34,7 @@ class Overlay:
         self.feed, self.status, self.log = feed, Status(), on_log
         self.s = win.scale()
         self.click_through = False
+        self.agent_click = None  # "now" while the agent clicks through us, then where the mouse is
         self.visible = True
         self.expanded = False
         self.shown: dict = {}         # what is on the canvas now, to skip useless redraws
@@ -179,6 +181,9 @@ class Overlay:
         for t, event, fields in self.feed.drain():
             self.status.apply(t, event, fields)
         self.status.tick()
+        if isinstance(self.agent_click, tuple) and win.cursor() != self.agent_click:
+            self.agent_click = None  # the mouse moved on: our buttons work again
+            win.set_overlay_style(self.hwnd, self.click_through)
         if self.visible:
             self.redraw()
             if now() - self.last_top_check > 0.5:
@@ -194,6 +199,8 @@ class Overlay:
         area = (x, y, x + self.px(WIDTH), y + self.px(EXPANDED if self.expanded else HEIGHT))
         execute.overlay_rect = area if self.visible and not self.click_through else None
         observe.mask_rect = area if self.visible and not self.hidden else None
+        # Painted grey, the model does not know what is under us: then refuse such clicks.
+        execute.open_overlay = self.let_agent_click if self.hidden else None
 
     def expand(self, on: bool) -> None:
         if on != self.expanded:
@@ -209,6 +216,19 @@ class Overlay:
         else:
             self.root.withdraw()
         self._publish_rect()
+
+    def let_agent_click(self, on: bool) -> bool:
+        """Called by the executor's thread around a click on a place that we cover.
+
+        The mouse stays where the agent clicked, so we stay transparent until it moves
+        (tick): else the hover view would open and cover even more of the page.
+        """
+        if on:
+            self.agent_click = "now"
+            win.set_overlay_style(self.hwnd, True)
+        else:
+            self.agent_click = win.cursor()
+        return bool(win.ex_style(self.hwnd) & win.WS_EX_TRANSPARENT)
 
     def set_click_through(self, on: bool) -> None:
         """Mouse clicks go to the window underneath (then the executor may click there too)."""

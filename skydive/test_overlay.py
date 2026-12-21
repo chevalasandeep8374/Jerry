@@ -69,8 +69,19 @@ def logic() -> None:
           per_event < 20 and len(feed.events) == 100)
 
 
-def refused_by_executor(cmd: Command) -> bool:
-    """Send a click on the overlay through the real execute.handle()."""
+def send_click(cmd: Command, pump) -> tuple[bool, list, int]:
+    """A click through the real execute.handle(), in another thread like in the app.
+
+    -> (executed, events, generation)"""
+    out = []
+    worker = threading.Thread(target=lambda: out.append(_send_click(cmd)))
+    worker.start()
+    while worker.is_alive():
+        pump(0.01)
+    return out[0]
+
+
+def _send_click(cmd: Command) -> tuple[bool, list, int]:
     seen = []
     state = SharedState(metrics=Metrics("test_overlay", log_dir=tempfile.gettempdir()))
     state.metrics.subscribe(lambda t, event, f: seen.append((event, f.get("reason"))))
@@ -78,7 +89,7 @@ def refused_by_executor(cmd: Command) -> bool:
     cmd = Command(cmd.kind, cmd.args, frame.id, 0, now())
     done = asyncio.run(execute.handle(cmd, state))
     state.metrics.close()
-    return not done and ("command_blocked", "overlay") in seen and state.generation == 1
+    return done, seen, state.generation
 
 
 class FocusWatch(threading.Thread):
@@ -146,14 +157,35 @@ def window() -> None:
     check("fallback: the area is painted grey in observe.py", (masked == 128).all())
     win.hide_from_capture(o.hwnd, True)
     o.hidden = True
+    o._publish_rect()
     rival.wait()
 
-    # The executor refuses to click on it, unless clicks pass through.
+    # A click of the agent goes to the window underneath, or it is refused.
     at = lambda x, y: Command("click", {"x": x / (width - 1) * 1000, "y": y / (height - 1) * 1000}, 0, 0, now())
     inside, outside = at(box[0] + 60, box[1] + 20), at(box[0] + 60, box[3] + 40)
-    check("click guard: inside refused, outside allowed",
+    check("click guard: knows what is inside and outside",
           execute.on_overlay(inside, width, height) and not execute.on_overlay(outside, width, height))
-    check("execute.handle() blocks it and drops the rest of the plan", refused_by_executor(inside))
+    spot, hit, perform = (box[0] + 60, box[1] + 20), [], execute.perform
+    execute.perform = lambda *a: hit.append(win.window_at(*spot))  # no real click: who would get it?
+    os.environ["DRY_RUN"] = "0"
+    before = win.window_at(*spot)
+    done, events, _ = send_click(inside, pump)
+    check(f"an agent click goes to the window underneath, not to the overlay ({events[-1][0]}: "
+          f"{win.owner(before)} -> {[win.owner(h) for h in hit]})",
+          done and before == o.hwnd and len(hit) == 1 and hit[0] != o.hwnd)
+    o.agent_click = (-9999, -9999)  # as if the mouse had moved since the click
+    pump(0.1)
+    check("after the mouse moves, the overlay's buttons work again", win.window_at(*spot) == o.hwnd)
+    refused = lambda r: not r[0] and ("command_blocked", "overlay") in r[1] and r[2] == 1 and len(hit) == 1
+    execute.open_overlay = lambda on: False
+    check("refused if Windows does not let it through, and the rest of the plan is dropped",
+          refused(send_click(inside, pump)))
+    o.hidden = False  # recordable: the model sees a grey area there
+    o._publish_rect()
+    check("refused if the overlay is painted grey", refused(send_click(inside, pump)))
+    o.hidden = True
+    o._publish_rect()
+    execute.perform, os.environ["DRY_RUN"] = perform, "1"
     o.expand(True)
     check("click guard grows with the hover view", execute.on_overlay(outside, width, height))
     o.set_click_through(True)

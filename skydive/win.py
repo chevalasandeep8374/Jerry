@@ -106,6 +106,18 @@ def set_overlay_style(hwnd: int, click_through: bool) -> None:
     user32.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style)
 
 
+def cursor() -> tuple[int, int]:
+    point = wintypes.POINT()
+    user32.GetCursorPos(ctypes.byref(point))
+    return point.x, point.y
+
+
+def window_at(x: int, y: int) -> int:
+    """The top-level window that a mouse click at this place goes to."""
+    user32.WindowFromPoint.argtypes, user32.WindowFromPoint.restype = [wintypes.POINT], wintypes.HWND
+    return top_window(user32.WindowFromPoint(wintypes.POINT(x, y)))
+
+
 def hide_from_capture(hwnd: int, hide: bool = True) -> bool:
     """True if Windows now leaves this window out of every screen capture (Windows 10 2004+)."""
     if not user32.SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE if hide else WDA_NONE):

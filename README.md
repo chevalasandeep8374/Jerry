@@ -31,7 +31,7 @@ merge; WebRTC rows: 2026-12-19, before it). Timings are p50 / p95 in ms. **Not m
 | Always-visible overlay (like Sky) | [SkyDive](#skydive-the-desktop-app): a 420×56 px pill at the top of the screen with state, live words, mic level and the last action with its ms. `HWND_TOPMOST`, checked again every 0.5 s | [overlay.py](skydive/overlay.py), [app.py](skydive/app.py) | [test_overlay.py](skydive/test_overlay.py) 20/20 (it comes back on top after another always-on-top window covers it), [test_app.py](skydive/test_app.py) 21/21 |
 | Overlay adds no latency (lag + A/B numbers) | Own thread; the loops only append to a small `deque` (0.5 µs per update) and never wait for the window | [feed.py](skydive/feed.py), [selftest.py](skydive/selftest.py) | Real clicks, on vs off: event-loop lag 0.57 / 3.10 vs 0.57 / 3.09 ms (target: p95 < 10). First action +42 ms with voice (95% interval −67 to +154) and +64 ms typed (−136 to +180): within noise, N=10 each |
 | Overlay excluded from capture | `WDA_EXCLUDEFROMCAPTURE`; if Windows cannot do it, `observe.py` paints the area grey. The method used is logged (`overlay_started`) | [win.py](skydive/win.py), [observe.py](agent/core/observe.py) | 0.0% of the overlay's area differs from the window behind it in our captures; with the protection off the same test finds it (98%) |
-| Overlay never steals focus | `WS_EX_NOACTIVATE` + `WS_EX_TOOLWINDOW`, and the foreground is locked while the window is created. The executor refuses clicks on the overlay | [win.py](skydive/win.py), [execute.py](agent/core/execute.py) | Real clicks: 0 focus changes in 4,518 overlay updates and 6 button presses |
+| Overlay never steals focus | `WS_EX_NOACTIVATE` + `WS_EX_TOOLWINDOW`, and the foreground is locked while the window is created | [win.py](skydive/win.py), [execute.py](agent/core/execute.py) | Real clicks: 0 focus changes in 4,518 overlay updates and 6 button presses |
 | GitHub repository | **Not done**: no remote is set up yet | — | — |
 | Demo | **Not done**: script ready ([60-second demo](#60-second-demo)), video not recorded | — | — |
 | Findings | [Reading the results honestly](#reading-the-results-honestly): what is still over 1 s and why (model time vs our pipeline) | this README, [results.md](bench/results.md) | Final run, 2026-12-20 |
@@ -447,8 +447,9 @@ like `LIVE_MODEL` there). Logs go to `%APPDATA%\SkyDive\bench\logs`. The self-te
   listening" first, or use `ACTIVATION=wake`, which is stricter.
 - Clicks outside the Windows work area (on the taskbar) are never performed,
   in both agents (`command_blocked`). A guessed click there opens another app.
-- Clicks on SkyDive's own overlay are refused too (`command_blocked`, reason `overlay`), unless you
-  let clicks pass through it.
+- SkyDive's own overlay may cover a target (for example YouTube's search box). A click of the agent goes
+  through it to the page, never to the overlay's buttons. If that is not possible (also with
+  `--recordable`), the click is refused (`command_blocked`, reason `overlay`).
 - "Close" never picks the agent's own terminal, closes one tab or window at a time, and
   closes windows politely: the app can still ask to save. (Un)installers are never opened.
 

@@ -17,8 +17,8 @@ Coordinates arrive normalized 0-1000 and are converted to screen pixels here.
 DRY_RUN=1 logs every command and never touches the mouse or keyboard.
 Safety (not a stale check): a click outside the Windows work area, i.e. on the
 taskbar, is never performed ("command_blocked"): it would open another app.
-The same for a click on the SkyDive overlay: the model cannot see it, so it never
-means it (reason "overlay").
+A click on the SkyDive overlay means the page underneath, because the model cannot see the
+overlay: it lets this one click through, or the click is refused (reason "overlay").
 
 Some extra kinds come only from direct.py, never from the model:
   open : {"name", "target"}         start an app or a website
@@ -145,10 +145,13 @@ def outside_work_area(cmd: Command, screen_w: int, screen_h: int) -> bool:
 # Set by the SkyDive overlay: its rectangle (left, top, right, bottom) in screen pixels,
 # or None when it is hidden or lets clicks through.
 overlay_rect: tuple[int, int, int, int] | None = None
+# Also set by the overlay: open_overlay(True) lets the mouse through it and says if that worked,
+# open_overlay(False) ends it. None = not possible, so clicks on the overlay are refused.
+open_overlay = None
 
 
 def on_overlay(cmd: Command, screen_w: int, screen_h: int) -> bool:
-    """Safety: never click our own overlay."""
+    """Is this click aimed at a place that our own overlay covers?"""
     if overlay_rect is None or cmd.kind not in ("click", "double_click"):
         return False
     px, py = to_pixels(cmd.args["x"], cmd.args["y"], screen_w, screen_h)
@@ -292,14 +295,23 @@ def check_and_perform(cmd: Command, state: SharedState) -> tuple[str | None, dic
             else observe.screen_size()
         if outside_work_area(cmd, screen_w, screen_h):
             return "outside_work_area", details, cmd
-        if on_overlay(cmd, screen_w, screen_h):
+        under = on_overlay(cmd, screen_w, screen_h)
+        if under and open_overlay is None:
             return "overlay", details, cmd
+        if under:
+            details["under_overlay"] = True
+        through = under and not dry_run()
         try:
+            if through and not open_overlay(True):
+                return "overlay", details, cmd  # never press the overlay's own buttons
             perform(cmd, screen_w, screen_h)
         except (desktop.DesktopError, OSError) as exc:  # e.g. the app does not start
             if cmd.kind not in DIRECT_KINDS:
                 raise
             return "desktop_failed", {"error": str(exc)[:150]}, cmd
+        finally:
+            if through:
+                open_overlay(False)
     return reason, details, cmd
 
 
