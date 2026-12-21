@@ -40,6 +40,7 @@ def main() -> None:
         return
     if selftest_args:
         p.error(f"unknown arguments: {selftest_args}")
+    os.environ.setdefault("DIRECT_CLICK", "1")  # click a button by its name without the model (agent/core/buttons.py)
     from skydive import app
     arguments = ["--mock"] if args.mock else []
     for name in ("run", "text"):

@@ -419,7 +419,12 @@ command, wake word, push-to-talk key, or obey everything), `RETARGET=0/1`, `VERI
 
 Direct commands: "open <app or website>", "close this / this tab / this window / <name>",
 "search <words> [on YouTube]", "scroll up / down", "minimize this / <name>",
-"pause / play the video", "increase / decrease the volume", "set the volume to 60", "mute". Offline test: `python -m bench.test_direct`.
+"pause / play the video", "increase / decrease the volume", "set the volume to 60", "mute",
+"press enter", "reload the page", "go back / forward", "new / next / previous tab". Offline test: `python -m bench.test_direct`.
+In the SkyDive app also "click on <name>": Windows (UI Automation) tells where the button with that name is, so
+no picture and no model are needed. If no button or several fit, a pop-up covers it, or it has consequences (pay, send,
+delete, ...), the model decides as before. `DIRECT_CLICK=0` turns it off; `python -m agent.main`, the benchmark and the
+self-test never use it. Test: `python -m bench.test_buttons` (`--window`: reads a real browser page, clicks nothing).
 Talk mode test: `python -m bench.test_talk` (`--voice`: a spoken conversation, dry run).
 
 ### SkyDive.exe (optional)
@@ -433,6 +438,8 @@ The API key is never put into the exe: the build searches the finished file for 
 `.env` files, and deletes the exe if it finds one. The exe reads `GEMINI_API_KEY` from your
 environment, or from `%APPDATA%\SkyDive\config.env` (same format as `.env`; also put the other settings
 like `LIVE_MODEL` there). Logs go to `%APPDATA%\SkyDive\bench\logs`. The self-test needs the source.
+Speech-to-text gets a list of the command words; add your own names with `MY_WORDS=Varanasi,Rajamouli`
+in the same file.
 
 ### Safety
 - `DRY_RUN=1`: every action is logged, the mouse and keyboard are never touched.
@@ -767,6 +774,7 @@ agent/core/execute.py   stale checks, local re-target (OpenCV), taskbar guard, p
 agent/core/talk.py      talk mode: which sentences are commands (no wake word)
 agent/core/direct.py    direct commands (open, close, search, scroll) without the model
 agent/core/desktop.py   Windows helpers: Start menu apps, open windows
+agent/core/buttons.py   "click on <name>" without the model (UI Automation), only in the SkyDive app
 agent/core/media.py     Windows sound: exact volume, pause / play (not a toggle)
 skydive/app.py          the desktop app: agent in a background thread, pause / stop / restart
 skydive/overlay.py      the pill (tkinter); feed.py: events -> what it shows; win.py: Windows calls

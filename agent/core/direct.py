@@ -4,6 +4,7 @@
     "close this tab"         -> Ctrl+W        "close this window" -> closes the window
     "search cats on YouTube" -> opens the search results
     "scroll down"            -> one scroll
+    "click on Save"          -> the button with that name (buttons.py, only in the SkyDive app)
     "minimize this window", "pause the video", "increase the volume", "set the volume to 60"
 
 Why: the model only sees a picture. Asked to "open YouTube" it clicked the desktop icon
@@ -23,7 +24,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from urllib.parse import quote_plus
 
 from agent.contracts import Command, Intent, LatestSlot, SharedState, now
-from agent.core import desktop, execute, media
+from agent.core import buttons, desktop, execute, media
 
 ENABLED = os.getenv("DIRECT", "1") == "1"
 # Speech-to-text often sends "open anti" first and "open anti-gravity" ~0.5 s later. If a
@@ -213,6 +214,7 @@ def may_continue(text: str) -> bool:
 def start_loading(state: SharedState) -> Future:
     """Read the app list in its own thread (2-4 s). main.py starts this first of all."""
     def load() -> None:
+        buttons.warm_up()
         try:
             desktop.load_apps()
             desktop.list_windows()  # warm up: the first call is slow
@@ -228,23 +230,38 @@ def start_loading(state: SharedState) -> Future:
 async def run(spoken: LatestSlot[Intent], state: SharedState, loading: Future) -> None:
     """Read what listen heard; do it directly, or pass it on to infer (state.intent)."""
     seen, last, last_t = 0, None, 0.0
-    last_said = None  # the last close / minimize: (what to do, name, "tab" or "window")
+    last_said = None  # the last close / minimize / click: (what to do, name, "tab" or "window")
+
+    async def corrected() -> bool:
+        """Wait a moment: does speech-to-text send a longer or better sentence?"""
+        try:
+            await asyncio.wait_for(spoken.get_newer(seen), SETTLE_S)
+            return True
+        except asyncio.TimeoutError:
+            return False
+
     while True:
         intent = await spoken.get_newer(seen)
         seen = spoken.seq
         if intent.final and re.match(r"(open|launch|start)( \S+){1,4}$", clean(intent.text)):
             await asyncio.wrap_future(loading)  # right after startup: "open <app>" needs the app list, nothing else does
-        if intent.final and may_continue(intent.text):
-            try:
-                await asyncio.wait_for(spoken.get_newer(seen), SETTLE_S)
-                continue  # corrected or continued: use the new sentence
-            except asyncio.TimeoutError:
-                pass
+        if intent.final and may_continue(intent.text) and await corrected():
+            continue  # use the new sentence
 
-        said = window_request(intent.text)
+        button = buttons.request(clean(intent.text)) if buttons.ENABLED else None
+        said = ("click", button, "") if button else window_request(intent.text)
         if is_repeat(said, last_said) and now() - last_t < REPEAT_S:
             continue
+        if re.match(r"(click|tap|press|select)\b", clean(intent.text)) and not intent.final:
+            buttons.wake()
         action = resolve(intent.text)
+        if action is None and button and intent.final:
+            found = await buttons.find(button, state.metrics)
+            if found and not found[1]:  # only a part of the button's name: maybe more words follow
+                if await corrected():
+                    continue
+                found = await buttons.find(button, state.metrics)  # the page may have moved
+            action = ("click", found[0]) if found else None
         if action is None:
             state.intent.put(intent)
             state.state_changed.set()
@@ -270,4 +287,7 @@ async def run(spoken: LatestSlot[Intent], state: SharedState, loading: Future) -
             # Straight to the executor (same checks, log and worker thread), not through
             # the queue: infer empties the queue when it cancels its old work.
             if not await execute.handle(cmd, state):
+                if kind == "click":  # e.g. the page moved at that moment: let the model look
+                    state.intent.put(intent)
+                    state.state_changed.set()
                 break
