@@ -48,6 +48,7 @@ SENTENCES = {
     "turn the volume down a little": {"change": -10}, "volume up": {"change": 10},
     "increase the system volume to 60": {"level": 60}, "set the volume to 25%": {"level": 25},
     "decrease the volume by 20": {"change": -20}, "mute": {"mute": True}, "unmute the sound": {"mute": False},
+    "increase the system audio.": {"change": 10}, "unmute the volumes": {"mute": False}, "mute the audio": {"mute": True},
     "set the volume": "model", "increase the brightness": "model",
     "click on back to top.": "model", "type Sandeep": "model",
 }

@@ -48,7 +48,7 @@ SEARCH = {"google": "https://www.google.com/search?q=",
           "youtube": "https://www.youtube.com/results?search_query="}
 # "the video", "this song", "it"
 _MEDIA = r"(?:(?:the |this |my )?(?:video|song|music|movie)|it|this)"
-_VOLUME = r"(?:(?:the|my|system|laptop|computer) )*(?:volume|sound)"
+_VOLUME = r"(?:(?:the|my|system|laptop|computer) )*(?:volumes?|sounds?|audio)"
 _A_BIT = r"(?: (?:a )?(?:little bit|little|bit|lot|more))*"
 LEVELS = {"full": 100, "max": 100, "maximum": 100, "half": 50, "zero": 0}
 THIS = {"", "this", "it", "that"}  # "close", "close this", ...

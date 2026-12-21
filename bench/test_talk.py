@@ -30,6 +30,8 @@ SENTENCES = {
     "Agent, scroll down.": "scroll down.", "No wait, click the Cancel button.": "click the Cancel button.",
     "Pass the video.": "pause the video.", "stop the music": "stop the music",
     "decrease the volume": "decrease the volume", "pass me the salt": None,
+    "Skip the ad.": "Skip the ad.", "Like the video.": "Like the video.", "Accept the request.": "Accept the request.",
+    "Like I told you, it works": None, "Like the last time we met": None,
     "first link. Scroll down.": "Scroll down.",  # rest of the previous sentence in front
     # heard in live sessions, not meant for the agent
     "Isn't": None, "what can": None, "The": None, "Yeah.": None, "Hello.": None, "stimmt": None,

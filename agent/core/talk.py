@@ -24,7 +24,7 @@ COMMAND_WORDS = (
     "type write enter fill clear delete remove save cancel undo redo copy paste "
     "search find google scroll page go visit switch minimize minimise maximize maximise restore "
     "play pause resume mute unmute volume increase decrease reduce raise lower turn set zoom "
-    "refresh reload tick untick uncheck drag move send submit download"
+    "refresh reload tick untick uncheck drag move send submit download skip accept"
 ).split()
 
 # Polite or connecting words people put in front of a command.
@@ -32,7 +32,9 @@ _FILLER = re.compile(
     r"^(?:(?:hey |ok |okay )?agents?|please|okay|ok|hey|now|just|and|then|so|also|no|wait|actually|"
     r"(?:can|could|will|would) you|i want you to)\b[\s,.:;!-]*", re.IGNORECASE)
 _MEDIA = r"(?:the|this|my) (?:video|song|music|movie)"
-_COMMAND = re.compile(rf"(?:{'|'.join(COMMAND_WORDS)}|stop {_MEDIA})\b", re.IGNORECASE)
+# "like" alone is no command word: people say "like I told you".
+_LIKE = r"like (?:the|this|that|my) (?:video|song|post|photo|picture|comment|page|reel)"
+_COMMAND = re.compile(rf"(?:{'|'.join(COMMAND_WORDS)}|stop {_MEDIA}|{_LIKE})\b", re.IGNORECASE)
 # Speech-to-text often writes "pass the video" for "pause the video".
 _PAUSE_MISHEARD = re.compile(rf"^pass(?:ed)?(?= {_MEDIA}\b)", re.IGNORECASE)
 _STOP = re.compile(r"(?:stop|stop it|stop that|never mind)", re.IGNORECASE)
