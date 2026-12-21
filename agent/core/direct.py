@@ -252,7 +252,7 @@ async def run(spoken: LatestSlot[Intent], state: SharedState, loading: Future) -
         said = ("click", button, "") if button else window_request(intent.text)
         if is_repeat(said, last_said) and now() - last_t < REPEAT_S:
             continue
-        if re.match(r"(click|tap|press|select)\b", clean(intent.text)) and not intent.final:
+        if re.match(r"(click|tap|press|select|open)\b", clean(intent.text)) and not intent.final:
             buttons.wake()
         action = resolve(intent.text)
         if action is None and button and intent.final:

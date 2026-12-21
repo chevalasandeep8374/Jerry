@@ -29,6 +29,7 @@ PAGE = [Button("Search", "box", 600, 90, 1100, 130), Button("Search", "button", 
         Button("Save", "button", 100, 300, 200, 340), Button("Save as draft", "button", 220, 300, 340, 340),
         Button("Home", "item", 0, 200, 90, 260), Button("Home", "link", 5, 205, 85, 255),  # the link is inside the item
         Button("Reply", "button", 500, 900, 560, 930), Button("Reply", "button", 500, 1000, 560, 1030),
+        Button("Jobs", "link", 700, 10, 760, 60), Button("YouTube", "link", 800, 10, 860, 60),
         Button("Pay now", "button", 100, 500, 200, 540), Button("Delete", "button", 100, 600, 200, 640),
         Button("First aid for beginners, full course", "link", 100, 700, 400, 740)]
 
@@ -42,6 +43,7 @@ SENTENCES = {
     "click pay now": "model", "click on delete": "model",  # consequences: the model has safety rules
     "click on first link": "model", "click on full": "model", "click on the green button": "model",
     "click save and type hello": "model", "click on search bar and type cats": "model",
+    "open jobs": (730, 35), "open first link": "model",
     "type hello": "model", "I would click on that": "model",
 }
 
@@ -59,8 +61,8 @@ async def play(*said: tuple[float, str, bool], click_works: bool = True) -> tupl
     state.intent.put = lambda i: (to_infer.append(i.text), put(i))
 
     async def handle(cmd, _state) -> bool:
-        if cmd.kind == "click":
-            clicked.append(cmd.args["name"])
+        if cmd.kind != "done":
+            clicked.append(cmd.args["name"] if cmd.kind == "click" else cmd.kind)
             times.append(now())
         return click_works
     real, execute.handle = execute.handle, handle
@@ -77,18 +79,27 @@ async def play(*said: tuple[float, str, bool], click_works: bool = True) -> tupl
 
 
 async def flow() -> list[tuple[str, bool]]:
+    start = now()
+    buttons.warm_up()
+    buttons._thread.submit(int).result()  # like the app: ready before the first sentence
+    print(f"one-time start of UI Automation: {(now() - start) * 1000:.0f} ms")
     exact, model, t = await play((0.3, "Click on Save.", True))
     longer, _, t2 = await play((0.3, "Like the video.", True))
     unknown, passed, _ = await play((0.3, "Click on the green button.", True))
     twice, passed2, _ = await play((0.3, "Click on Save", True), (0.3, "Click on the save.", True))
     speaking, _, _ = await play((0.3, "Click on Save", False))
     _, back, _ = await play((0.3, "Click on Save", True), click_works=False)
+    jobs, _, _ = await play((0.3, "Open jobs.", True))
+    site, _, _ = await play((0.3, "Open YouTube.", True))
     covered, passed3, _ = await play((0.3, "Click on full screen", True))
+    print(f"exact name -> click: {t * 1000:.0f} ms; longer name -> click: {t2 * 1000:.0f} ms")
     return [("an exact name is clicked at once, the model gets nothing", exact == ["Save"] and model == [] and t < 0.1),
             ("a longer name waits for a correction first", len(longer) == 1 and t2 >= direct.SETTLE_S),
             ("an unknown name goes to the model", unknown == [] and passed == ["Click on the green button."]),
             ("the corrected sentence does not click twice", twice == ["Save"] and passed2 == []),
             ("no click while the user is still speaking", speaking == []),
+            ("'open jobs' clicks the link with that name", jobs == ["Jobs"]),
+            ("'open YouTube' still opens the website, not a link", site == ["open"]),
             ("a button under a pop-up is not clicked", covered == [] and passed3 == ["Click on full screen"]),
             ("a click that was refused goes to the model", back == ["Click on Save"])]
 

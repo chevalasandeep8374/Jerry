@@ -51,7 +51,8 @@ class Button:
 
 def request(text: str) -> str | None:
     """"click on the save button" -> "save button", "skip the ad" -> "skip ad". None = not a click."""
-    m = re.fullmatch(r"(?:click|tap|press|select) (.+)|(skip (?:the |this )?ads?|like (?:the |this )?video)", text)
+    # "open jobs": direct.py tries apps and websites first, then a link with that name on the page.
+    m = re.fullmatch(r"(?:click|tap|press|select|open) (.+)|(skip (?:the |this )?ads?|like (?:the |this )?video)", text)
     if not m:
         return None
     return " ".join(w for w in desktop.words(m[1] or m[2]) if w not in FILLER) or None
