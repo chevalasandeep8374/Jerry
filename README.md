@@ -17,7 +17,7 @@ merge; WebRTC rows: 2026-12-19, before it). Timings are p50 / p95 in ms. **Not m
 | Listens to voice | Streaming speech-to-text (`gemini-transcribe-live-1`) with voice activity detection; partial and final transcripts become versioned `Intent`s. No wake word needed: only sentences that start like a command get through ([talk.py](agent/core/talk.py)); `ACTIVATION=wake` obeys only "Agent, ..." | [listen.py](agent/brain/listen.py) | Measured in wake-word mode: voice benchmark 20/20 clicked correctly; safety test 5/5 casual sentences ignored (0 model calls), 5/5 commands done ([safety_test.py](bench/safety_test.py)) |
 | Under 1 s from end of speech to first action | 4 concurrent loops, session already open, frame prefilled, commands executed while the model streams | [main.py](agent/main.py), [infer.py](agent/brain/infer.py), [execute.py](agent/core/execute.py) | **Not met for voice.** End of audio → first action: 1,067 / 1,643 (speculative ON), 1,189 / 1,798 (OFF); 6 of 20 runs were under 1 s. About 320 ms is ours, the rest is the model ([why](#reading-the-results-honestly)). Typed instruction → first action: **892** / 1,513 over all tasks, so met at p50, not at p95 (26 of 35 runs under 1 s) |
 | Benchmark against a traditional agent | Sequential baseline (screenshot → whole answer → execute → repeat). 7 tasks × N=5, real clicks; the test page reports success | [sequential_agent.py](baseline/sequential_agent.py), [run_bench.py](bench/run_bench.py) | First action p50: 892 vs 1,995 ms (2.2x faster). Success: 34/35 vs 14/35. Wrong clicks: 0 vs 14 |
-| Same underlying model | Both agents call the same `ModelClient.stream()`: same `LIVE_MODEL`, `thinking_budget=0`, low media resolution, temperature 0, prompt and tools. Only the architecture differs | [sequential_agent.py](baseline/sequential_agent.py), [model.py](agent/brain/model.py) | Model name logged in every `model_request_sent`, both agents |
+| Same underlying model | Both agents call the same `ModelClient.stream()`: same `LIVE_MODEL`, `thinking_budget=0`, same media resolution, temperature 0, prompt and tools. Only the architecture differs | [sequential_agent.py](baseline/sequential_agent.py), [model.py](agent/brain/model.py) | Model name logged in every `model_request_sent`, both agents |
 | Screen at 30 FPS, model ~2 decisions/s (back pressure) | A 64×36 thumbnail is compared with the last frame *sent*; unchanged captures are dropped before encoding; size-1 `LatestSlot` (newest frame only, no queue) | [observe.py](agent/core/observe.py), [contracts.py](agent/contracts.py) | Frames sent / captured per run: 3 / 264 (the other 99% are dropped before encoding) |
 | UI changes while the model thinks / during a click | Just before each click: compare the ~60×60 px around the target with the frame the model saw. If it changed: **local re-target** (OpenCV, confident and unique match only), otherwise drop and replan | [execute.py](agent/core/execute.py) | `moving_button` 5/5 and `moving_lookalike` 5/5, 0 wrong clicks (baseline 0/5 each, 9 wrong clicks). Re-target followed the 412 px jump in 10/10 of those runs. On vs off (N=9 each): first action p50 **905 vs 2,400 ms**, 2.3 vs 3.0 calls, both 9/9 correct; it followed 6 of 9 and safely refused 3. Offline test: 7/7 cases ([test_retarget.py](bench/test_retarget.py)) |
 | Instruction changes mid-sentence | Intent versions: infer cancels the old stream (`cancel_all`), and the executor drops commands for an older version | [infer.py](agent/brain/infer.py), [execute.py](agent/core/execute.py) | `change_mind` 5/5, 0 wrong clicks (baseline 0/5, clicked Delete 5×). Corrected instruction → click 748 / 814 |
@@ -25,20 +25,16 @@ merge; WebRTC rows: 2026-12-19, before it). Timings are p50 / p95 in ms. **Not m
 | WebRTC for streaming screen and audio | Optional `--remote` mode: `getDisplayMedia` plus the mic → aiortc, into the same pipeline. Local capture is the default on the same machine (faster, pixel-exact) | [agent/remote/](agent/remote/), [webrtc_latency.py](bench/webrtc_latency.py) | Measured cost of WebRTC: +80 / +145 ms on the screen, +78 / +106 ms on the voice. Whole agent on `click_save`: 526 / 642 remote vs 518 / 625 local (the frame is prefilled before the instruction, so the transport is hidden) |
 | Persistent connections | One Live WebSocket opened at startup and reused, plus a warm standby for interrupts; the speech-to-text session also stays open | [model.py](agent/brain/model.py), [listen.py](agent/brain/listen.py) | Connecting is paid once at startup. Swap on interrupt: the corrected request leaves 9–15 ms after the cancel, with the frame already prefilled (5/5 runs) |
 | Prompt caching | Not possible with this model: Google lists context caching as [not supported](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-live-preview) on it. Instead, the session stays open (prompt and tools are sent once) and is swapped for a fresh one between tasks, so history does not pile up | [model.py](agent/brain/model.py) | **Not met**: `cached_tokens` = 0 in every turn, both agents |
-| Fast model, minimal reasoning | `gemini-3.1-flash-live-preview`, `thinking_budget=0`, low media resolution, temperature 0 | [model.py](agent/brain/model.py) | Model time, request sent → first tool call: 777 / 1,411 (concurrent, prefilled frame) vs 1,126 / 1,668 (baseline) |
+| Fast model, minimal reasoning | `gemini-3.1-flash-live-preview`, `thinking_budget=0`, medium media resolution (the benchmark on this page was measured with low), temperature 0 | [model.py](agent/brain/model.py) | Model time, request sent → first tool call: 777 / 1,411 (concurrent, prefilled frame) vs 1,126 / 1,668 (baseline) |
 | Drop stale frames | Size-1 slot: `put()` overwrites. The WebRTC receiver skips straight to the newest decoded frame. Old commands are dropped (older intent, older than 1.5 s, UI changed) | [contracts.py](agent/contracts.py), [server.py](agent/remote/server.py), [execute.py](agent/core/execute.py) | 6 drops in 35 runs: 1 click in `scroll_bottom` (the page was still moving) and 5 `done` commands older than 1.5 s; 0 wrong clicks |
 | Execute as soon as streamed | Each tool call becomes a `Command` at once, and the executor runs it while the model is still answering (the baseline waits for the whole turn) | [model.py](agent/brain/model.py), [infer.py](agent/brain/infer.py), [execute.py](agent/core/execute.py) | Command parsed → executed: 69 / 153 (concurrent) vs 699 / 1,176 (baseline waits for the end of the turn) |
 | Always-visible overlay (like Sky) | [SkyDive](#skydive-the-desktop-app): a 420×56 px pill at the top of the screen with state, live words, mic level and the last action with its ms. `HWND_TOPMOST`, checked again every 0.5 s | [overlay.py](skydive/overlay.py), [app.py](skydive/app.py) | [test_overlay.py](skydive/test_overlay.py) 20/20 (it comes back on top after another always-on-top window covers it), [test_app.py](skydive/test_app.py) 21/21 |
-| Overlay adds no latency (lag + A/B numbers) | Own thread; the loops only append to a small `deque` (0.5 µs per update) and never wait for the window | [feed.py](skydive/feed.py), [selftest.py](skydive/selftest.py) | Real clicks: event-loop lag 0.52 / 2.16 ms with the overlay (target: p95 < 10). On vs off, dry run\*: lag 0.46 / 1.35 vs 0.45 / 1.31 ms, model time +1 ms (95% interval −226 to +258, N=33 each) |
+| Overlay adds no latency (lag + A/B numbers) | Own thread; the loops only append to a small `deque` (0.5 µs per update) and never wait for the window | [feed.py](skydive/feed.py), [selftest.py](skydive/selftest.py) | Real clicks, on vs off: event-loop lag 0.57 / 3.10 vs 0.57 / 3.09 ms (target: p95 < 10). First action +42 ms with voice (95% interval −67 to +154) and +64 ms typed (−136 to +180): within noise, N=10 each |
 | Overlay excluded from capture | `WDA_EXCLUDEFROMCAPTURE`; if Windows cannot do it, `observe.py` paints the area grey. The method used is logged (`overlay_started`) | [win.py](skydive/win.py), [observe.py](agent/core/observe.py) | 0.0% of the overlay's area differs from the window behind it in our captures; with the protection off the same test finds it (98%) |
-| Overlay never steals focus | `WS_EX_NOACTIVATE` + `WS_EX_TOOLWINDOW`, and the foreground is locked while the window is created. The executor refuses clicks on the overlay | [win.py](skydive/win.py), [execute.py](agent/core/execute.py) | Real clicks: 0 focus changes in 4,684 overlay updates and 6 button presses |
+| Overlay never steals focus | `WS_EX_NOACTIVATE` + `WS_EX_TOOLWINDOW`, and the foreground is locked while the window is created. The executor refuses clicks on the overlay | [win.py](skydive/win.py), [execute.py](agent/core/execute.py) | Real clicks: 0 focus changes in 4,518 overlay updates and 6 button presses |
 | GitHub repository | **Not done**: no remote is set up yet | — | — |
 | Demo | **Not done**: script ready ([60-second demo](#60-second-demo)), video not recorded | — | — |
 | Findings | [Reading the results honestly](#reading-the-results-honestly): what is still over 1 s and why (model time vs our pipeline) | this README, [results.md](bench/results.md) | Final run, 2026-12-20 |
-
-\* Dry run of the [self-test](#self-test-do-the-four-loops-really-work-together) on 2026-12-20: real model and speech-to-text,
-a still picture of the test page as the screen, no real clicks. The overlay OFF half of the real-click run
-is not a fair comparison, because Windows slowed it down (explained in that section).
 
 ## Architecture: 4 loops running at the same time
 
@@ -123,7 +119,7 @@ screen or a new instruction takes effect immediately.
   call is turned into a `Command` and yielded at once, so the executor can
   click while the rest of the answer is still arriving.
 - **Low-overhead settings**: a short fixed system prompt, `thinking_budget=0`
-  (no thinking at all), low media resolution, temperature 0.
+  (no thinking at all), medium media resolution, temperature 0.
 - **Speech-to-text** (`listen.py`). 16 kHz mono audio in 100 ms chunks goes to a
   streaming transcription model (`gemini-transcribe-live-1`). Voice activity
   detection is tuned for a fast end of speech (300 ms of silence). Partial
@@ -188,33 +184,35 @@ without the overlay, plus commands during which the user simply goes on talking.
 often each loop gets a turn, how late a 10 ms timer fires, checks captures and focus, and writes
 `bench/selftest/report.md` and `timeline.png`.
 
-Real clicks, 2026-12-20 ([report.md](bench/selftest/report.md), [timeline.png](bench/selftest/timeline.png)):
+Real clicks, 2026-12-21 ([report.md](bench/selftest/report.md), [timeline.png](bench/selftest/timeline.png)):
 
-| Check | Result |
-|---|---|
-| New audio, a new capture and a still streaming model, all within 60 ms of the click | 22 of 22 clicks |
-| Event-loop lag with the overlay, p50 / p95 | 0.52 / 2.16 ms (target: p95 < 10) |
-| Back pressure | 29.4 captures per second; 26 of 4,697 sent |
-| User stops speaking → first action, overlay ON | 996 / 1,088 ms (N=10): p50 under 1 s, **p95 not** |
-| Typed instruction → first action, overlay ON | 714 / 880 ms (N=10): under 1 s |
-| The right button was clicked | **33 of 44** (overlay ON 20 of 22, OFF 13 of 22) |
+| Check | Overlay ON | Overlay OFF |
+|---|---|---|
+| Typed instruction → first action, p50 / p95 (N=10) | 680 / 886 ms | 616 / 928 ms |
+| User stops speaking → first action, p50 / p95 (N=10) | 946 / 1,090 ms: **p95 not under 1 s** | 904 / 1,231 ms |
+| User goes on talking right after the command → first action | 837 and **2,162 ms** | 699 and 697 ms |
+| The right button was clicked | 22 of 22 | 22 of 22 |
+| Event-loop lag, p50 / p95 (target: p95 < 10) | 0.57 / 3.10 ms | 0.57 / 3.09 ms |
+| New audio, a new capture and a still streaming model, all within 60 ms of the click | 22 of 22 clicks | - |
+| Back pressure | 29.4 captures per second; 24 of 4,536 sent | - |
 
 ![All four loops during one command](bench/selftest/timeline.png)
 
-**Where the time goes (voice, medians):** 172 ms to notice the end of speech, about 50 ms to send the
-request, about 750 ms for the model, about 25 ms to check and click.
+**Where the time goes (voice, overlay ON, medians):** 177 ms to notice the end of speech, about 50 ms to
+send the request, about 680 ms for the model, about 35 ms to check and click.
 
-**The 11 missed clicks:** the model answered y ≈ 396 instead of 346 (0–1000 scale), which is just below
-the buttons, although the picture had not changed. All 11 hit an empty part of the page. Its check
-afterwards still said "done", so nothing corrected them. The times above count these clicks too
-(2 of the 20 commands). **Not solved yet.**
+**The slow one (2,162 ms, the one in the chart):** speech-to-text delivered the last words about 0.4 s later
+than usual. Then "button." arrived, and infer took "Click the gray cancel button." for a changed
+instruction, so it cancelled an answer that was already on its way. **Not solved yet.**
 
-**Overlay ON vs OFF is not a fair comparison in this run.** Windows 11 slows down a program without a
-visible window, so the OFF blocks captured half as fast (42 instead of 21 ms) and had a lag p95 of
-12.49 ms. `full_speed()` in [win.py](skydive/win.py) now switches that off. Measured separately, without
-the model: capture 54 → 24 ms, lag p95 about 12 → 2 ms. The self-test has not been repeated since.
+**What earlier runs found:**
+- *Missed clicks.* On 2026-12-20 only 33 of 44 clicks hit: the model aimed just below the buttons and then
+  said "done". The screenshot now goes to the model in medium instead of low resolution. Same saved
+  pictures, 27 commands each: low 20 hits, medium 27, for about 40 ms more model time.
+- *A slow agent without a window.* Windows 11 slows down a program without a visible window (our overlay can
+  be hidden): capture 54 instead of 24 ms. `full_speed()` in [win.py](skydive/win.py) switches that off.
 
-**What the test found:** if the user went on talking right after a command, the command was lost.
+- *Lost commands.* If the user went on talking right after a command, the command was lost.
 Speech-to-text keeps the old sentence in front ("Click Cancel. The weather is…"), so every new word
 looked like a changed instruction and cancelled the click. [talk.py](agent/core/talk.py) now passes on only what is new.
 
@@ -361,7 +359,7 @@ setup instead.)
 
 - **Same model, same settings, same call**: both agents use `LIVE_MODEL`
   (`gemini-3.1-flash-live-preview`) through the same `ModelClient.stream()`.
-  That means the same Live config (`thinking_budget=0`, low media resolution,
+  That means the same Live config (`thinking_budget=0`, same media resolution,
   temperature 0), the same system prompt and tools, and a session that is
   already connected. The Live model answers as a stream, so the baseline
   **collects the whole turn** (until the model finishes the turn) before

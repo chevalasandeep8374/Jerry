@@ -539,7 +539,7 @@ def summary_md(rows: list[dict], meta: dict) -> str:
     agents = [a for a in AGENTS if any(r["agent"] == a for r in rows)]
     md = (f"Mode: **{meta['mode']}**, N={meta['runs']} runs per task per agent, "
           f"run on {meta['date']}. Both agents use the same model ({meta.get('model', '?')}) "
-          "with the same Live settings (thinking_budget=0, low media resolution, temperature 0).\n\n"
+          "with the same Live settings (thinking_budget=0, medium media resolution, temperature 0).\n\n"
           "Every timing is **p50 / p95 (min–max)** in ms.\n\n"
           + TABLE_HEAD)
     for task in meta["task_ids"]:
