@@ -49,6 +49,9 @@ SENTENCES = {
     "increase the system volume to 60": {"level": 60}, "set the volume to 25%": {"level": 25},
     "decrease the volume by 20": {"change": -20}, "mute": {"mute": True}, "unmute the sound": {"mute": False},
     "increase the system audio.": {"change": 10}, "unmute the volumes": {"mute": False}, "mute the audio": {"mute": True},
+    "press enter.": ["enter"], "Press the enter key": ["enter"], "press escape": "model", "press save": "model",
+    "reload the page.": ["ctrl", "r"], "refresh": ["ctrl", "r"], "go back": ["alt", "left"], "open a new tab": ["ctrl", "t"],
+    "switch to the next tab": ["ctrl", "tab"], "go back to the top": "model",
     "set the volume": "model", "increase the brightness": "model",
     "click on back to top.": "model", "type Sandeep": "model",
 }

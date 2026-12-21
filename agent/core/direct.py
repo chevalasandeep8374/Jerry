@@ -28,7 +28,8 @@ from agent.core import desktop, execute, media
 ENABLED = os.getenv("DIRECT", "1") == "1"
 # Speech-to-text often sends "open anti" first and "open anti-gravity" ~0.5 s later. If a
 # sentence could still grow into another command, wait this long for the correction.
-SETTLE_S = float(os.getenv("DIRECT_SETTLE_S", "0.8"))
+# In two live sessions the slowest correction came after 0.40 s.
+SETTLE_S = float(os.getenv("DIRECT_SETTLE_S", "0.6"))
 REPEAT_S = 1.5       # the same command again within this time is a correction, not a new one
 SCROLL_AMOUNT = 700  # about 6 steps of the mouse wheel
 
@@ -50,6 +51,11 @@ SEARCH = {"google": "https://www.google.com/search?q=",
 _MEDIA = r"(?:(?:the |this |my )?(?:video|song|music|movie)|it|this)"
 _VOLUME = r"(?:(?:the|my|system|laptop|computer) )*(?:volumes?|sounds?|audio)"
 _A_BIT = r"(?: (?:a )?(?:little bit|little|bit|lot|more))*"
+# Keys that mean the same in every program, and shortcuts that every browser knows.
+KEYS = {"enter": "enter", "return": "enter", "tab": "tab", "space": "space", "backspace": "backspace"}
+BROWSER_KEYS = {"reload": ["ctrl", "r"], "refresh": ["ctrl", "r"], "go back": ["alt", "left"],
+                "go forward": ["alt", "right"], "next tab": ["ctrl", "tab"],
+                "previous tab": ["ctrl", "shift", "tab"], "new tab": ["ctrl", "t"], "open new tab": ["ctrl", "t"]}
 LEVELS = {"full": 100, "max": 100, "maximum": 100, "half": 50, "zero": 0}
 THIS = {"", "this", "it", "that"}  # "close", "close this", ...
 
@@ -127,6 +133,14 @@ def resolve(text: str) -> tuple[str, dict] | None:
     if m := re.fullmatch(r"(?:scroll|page) (down|up)(?: (?:a )?(?:little|bit|more|little bit))?", text):
         amount = -SCROLL_AMOUNT if m[1] == "down" else SCROLL_AMOUNT
         return "scroll", {"x": 500, "y": 500, "amount": amount}
+
+    if (m := re.fullmatch(r"(?:press|hit)(?: the)? (\w+)(?: key| button)?", text)) and m[1] in KEYS:
+        return "key", {"keys": [KEYS[m[1]]]}
+    keys = BROWSER_KEYS.get(re.sub(r"^(switch to|go to)(?= (?:the )?(?:next|previous))|\b(the|this|a|page|website)\b", "", text)
+                            .replace("  ", " ").strip())
+    if keys:
+        windows = desktop.list_windows()
+        return ("key", {"keys": keys}) if windows and windows[0].is_browser else None
 
     search = (re.fullmatch(r"(?:open|go to) (?:the )?(?P<where>google|youtube) and search (?:for )?(?P<what>.+)", text)
               or re.fullmatch(r"search (?:on |in )?(?P<where>google|youtube) for (?P<what>.+)", text)
