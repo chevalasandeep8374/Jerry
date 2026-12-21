@@ -62,6 +62,8 @@ Test: 16 commands, two Indian English voices, with room echo and noise, through 
 - "Click on <name>" and "open <link name>" ask Windows for the button instead of the model. The lookup takes
   about 21 ms on a real browser page; big Chrome windows needed 30 - 430 ms on a busy PC, and after 400 ms the
   model takes over. It refuses if several buttons fit, if a pop-up covers it, and for pay / send / delete.
+  A browser prepares its button list only after the first question (about 0.5 s). The app asks while you still say
+  "click on ..."; if that is too late, the first click in a new browser window still goes to the model.
 - "Press enter", "reload the page", "go back / forward" and "new / next / previous tab" need no model.
 - Replayed on the 64 live sentences that went to the model: **12 are now direct and 17 ask for a button by name.**
   The other 35 still need the model (some of them are "open jobs", which now also tries the link).
