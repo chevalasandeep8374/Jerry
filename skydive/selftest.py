@@ -220,6 +220,9 @@ def report(blocks: list[dict]) -> str:
                 f"{p(t, 50):,.0f} ms (N={len(t)} of {len(asked)})")
             add(f"f. {label} → first action, p95 < {TARGET_MS:,} ms", p(t, 95) < TARGET_MS and len(t) == len(asked),
                 f"{p(t, 95):,.0f} ms, slowest {max(t, default=float('nan')):,.0f} ms")
+        talking = [c["ms"] for b in blocks for c in b["commands"] if c["chat"] and "ms" in c]
+        add("f. user goes on talking right after the command → first action < 1,000 ms (all blocks)",
+            bool(talking) and max(talking) < TARGET_MS, ", ".join(f"{t:,.0f}" for t in talking) + " ms")
         if real:
             right = [bool(c.get("correct")) for b in blocks for c in b["commands"]]
             add("f. The right button was clicked (all blocks)", all(right), f"{sum(right)} of {len(right)}")
