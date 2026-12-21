@@ -198,6 +198,9 @@ Real clicks, 2026-12-21 ([report.md](bench/selftest/report.md), [timeline.png](b
 
 ![All four loops during one command](bench/selftest/timeline.png)
 
+**This voice is synthetic and clean.** With a real voice in a real room, commands that need the model took 1,459 ms
+(typical), and direct commands 677 ms: see [latency_report.md](bench/latency_report.md).
+
 **Where the time goes (voice, overlay ON, medians):** 177 ms to notice the end of speech, about 50 ms to
 send the request, about 680 ms for the model, about 35 ms to check and click.
 
