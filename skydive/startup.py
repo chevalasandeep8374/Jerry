@@ -13,6 +13,15 @@ STARTUP_DIR = os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows"
                            "Programs", "Startup")
 
 
+# Words that speech-to-text should expect (agent/brain/listen.py reads STT_CUSTOM_VOCABULARY).
+# Without them it wrote "close broke" for "close Grok" and "was the video" for "pause the video".
+EXPECTED_WORDS = (
+    "open,close,click on,search,type,scroll down,scroll up,pause the video,play the video,skip the ad,"
+    "like the video,full screen,search bar,first video,first link,close this tab,close the window,minimize,"
+    "minimize everything,volume,system audio,mute,unmute,press enter,reload the page,go back,YouTube,Google,"
+    "Chrome,Gmail,LinkedIn,WhatsApp,ChatGPT,Grok,Antigravity,VS Code,Notepad,Settings")
+
+
 def load_settings() -> None:
     """The first place that has a value wins: environment, %APPDATA%\\SkyDive\\config.env, .env"""
     from dotenv import load_dotenv
@@ -23,6 +32,9 @@ def load_settings() -> None:
     else:
         load_dotenv(os.path.join(PROJECT, ".env"))
         os.chdir(PROJECT)
+    # MY_WORDS=Varanasi,Rajamouli  in the settings file adds your own names.
+    words = EXPECTED_WORDS + "," + os.getenv("MY_WORDS", "")
+    os.environ.setdefault("STT_CUSTOM_VOCABULARY", words.strip(","))
 
 
 def shortcut_path(folder: str = STARTUP_DIR) -> str:
