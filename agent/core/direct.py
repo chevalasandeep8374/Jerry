@@ -6,7 +6,7 @@
     "scroll down"            -> one scroll
     "click on Save"          -> the button with that name (buttons.py, only in the Jerry app)
     "minimize this window", "pause the video", "increase the volume", "set the volume to 60"
-    "make it full screen"    -> F (YouTube) or F11
+    "make it full screen"    -> F (YouTube) or F11;  "escape from full screen" -> Esc (YouTube) or F11
 
 Why: the model only sees a picture. Asked to "open YouTube" it clicked the desktop icon
 that looked most like it and opened something else. Windows knows exactly which apps and
@@ -61,7 +61,8 @@ BROWSER_KEYS = {"reload": ["ctrl", "r"], "refresh": ["ctrl", "r"], "go back": ["
 LEVELS = {"full": 100, "max": 100, "maximum": 100, "half": 50, "zero": 0}
 THIS = {"", "this", "it", "that"}  # "close", "close this", ...
 # "make it full screen": YouTube's own key in a YouTube tab, otherwise the window (F11)
-_FULL_SCREEN = r"(?:(?:make|put|turn) (?:it|this|the video|this video) (?:to |in |into )?(?:a )?|go |enter |exit |leave )?full ?screen(?: mode)?"
+_FULL_SCREEN = r"(?:(?:make|put|turn) (?:it|this|the video|this video) (?:to |in |into )?(?:a )?|go |enter )?full ?screen(?: mode)?"
+_EXIT_FULL_SCREEN = r"(?:exit|leave|escape|close|quit|get out of)(?: from)?(?: the)? full ?screen(?: mode)?"
 
 
 def clean(text: str) -> str:
@@ -159,6 +160,16 @@ def resolve(text: str) -> tuple[str, dict] | None:
         args = resolve_open(m[2], sites_only=m[1] in ("go to", "visit"))
         return ("open", args) if args else None
 
+    leave = re.fullmatch(_EXIT_FULL_SCREEN, text)  # before "close": "exit full screen" is no window
+    if leave or re.fullmatch(_FULL_SCREEN, text):
+        windows = desktop.list_windows()
+        if not windows or windows[0].hwnd != desktop.foreground():
+            return None
+        youtube = windows[0].is_browser and "youtube" in windows[0].title.lower()
+        if youtube:  # F switches the video to full screen and back; Esc only leaves it
+            return "key", {"keys": ["escape"] if leave else ["f"]}
+        return "key", {"keys": ["f11"]}  # F11 switches the window both ways
+
     if m := re.fullmatch(r"(?:close|quit|exit)(?: (.+))?", text):
         args = resolve_window(m[1] or "")
         return ("close", args) if args else None
@@ -168,13 +179,6 @@ def resolve(text: str) -> tuple[str, dict] | None:
             return "key", {"keys": ["win", "m"]}
         args = resolve_window(m[1] or "")
         return ("minimize", {"title": args["title"], "hwnd": args["hwnd"]}) if args else None
-
-    if re.fullmatch(_FULL_SCREEN, text):
-        windows = desktop.list_windows()
-        if not windows or windows[0].hwnd != desktop.foreground():
-            return None
-        youtube = windows[0].is_browser and "youtube" in windows[0].title.lower()
-        return "key", {"keys": ["f"] if youtube else ["f11"]}
 
     if re.fullmatch(rf"pause(?: {_MEDIA})?|stop {_MEDIA}", text) and media.has_media():
         return "media", {"action": "pause"}

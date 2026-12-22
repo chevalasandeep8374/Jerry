@@ -57,6 +57,7 @@ SENTENCES = {
     "minimize the screen": 1, "close this screen": ("window", 1),
     "make it full screen": ["f"], "Make it a full screen.": ["f"], "full screen": ["f"],
     "make sure it works": "model",
+    "Escape from full screen.": ["escape"], "exit full screen": ["escape"], "leave the full screen mode": ["escape"],
 }
 
 
@@ -151,7 +152,8 @@ def main() -> None:
     desktop.foreground = lambda: BROWSER.hwnd
     desktop.list_windows = lambda: [NOTEPAD, BROWSER]
     desktop.foreground = lambda: NOTEPAD.hwnd
-    results.append(("full screen outside YouTube -> F11", outcome("make it full screen") == ["f11"]))
+    results.append(("full screen outside YouTube -> F11", outcome("make it full screen") == ["f11"]
+                    and outcome("escape from full screen") == ["f11"]))
     desktop.list_windows = lambda: [BROWSER, NOTEPAD, EDITOR]
     desktop.foreground = lambda: BROWSER.hwnd
     results += asyncio.run(timing())

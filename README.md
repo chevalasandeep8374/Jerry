@@ -430,7 +430,7 @@ Direct commands: "open <app or website>", "close this / this tab / this window /
 "search <words> [on YouTube]", "scroll up / down", "minimize this / <name>",
 "pause / play the video", "increase / decrease the volume", "set the volume to 60", "mute",
 "press enter", "reload the page", "go back / forward", "new / next / previous tab",
-"make it full screen" (F in a YouTube tab, otherwise F11). Offline test: `python -m bench.test_direct`.
+"make it full screen" (F in a YouTube tab, otherwise F11), "escape from / exit full screen" (Esc in a YouTube tab, otherwise F11). Offline test: `python -m bench.test_direct`.
 "close this", "minimize" and "make it full screen" only act on the window in front: when that is the desktop or
 the agent's own terminal or editor, they go to the model instead of closing the window behind it.
 A sentence that could still grow ("close", "close this", "play", "search …", "open whats…") waits up to 0.6 s

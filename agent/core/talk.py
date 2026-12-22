@@ -35,7 +35,8 @@ _MEDIA = r"(?:the|this|my) (?:video|song|music|movie)"
 # "like" alone is no command word: people say "like I told you".
 _LIKE = r"like (?:the|this|that|my) (?:video|song|post|photo|picture|comment|page|reel)"
 # "Make it full screen" (not "make" alone: "make sure you ...")
-_FULL = r"(?:(?:make|put|turn) (?:it|this|the video|this video) (?:to |in |into )?(?:a )?|go |enter |exit |leave )?full ?screen"
+_FULL = (r"(?:(?:make|put|turn) (?:it|this|the video|this video) (?:to |in |into )?(?:a )?|go |enter "
+         r"|(?:exit|leave|escape|get out of)(?: from)?(?: the)? )?full ?screen")
 _COMMAND = re.compile(rf"(?:{'|'.join(COMMAND_WORDS)}|stop {_MEDIA}|{_LIKE}|{_FULL})\b", re.IGNORECASE)
 # Speech-to-text often writes "pass the video" for "pause the video".
 _PAUSE_MISHEARD = re.compile(rf"^pass(?:ed)?(?= {_MEDIA}\b)", re.IGNORECASE)

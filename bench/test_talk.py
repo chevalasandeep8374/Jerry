@@ -34,7 +34,8 @@ SENTENCES = {
     "Like I told you, it works": None, "Like the last time we met": None,
     "first link. Scroll down.": "Scroll down.",  # rest of the previous sentence in front
     "Make it full screen.": "Make it full screen.", "make it a full screen": "make it a full screen",
-    "Make sure it is saved": None,
+    "Make sure it is saved": None, "Escape from full screen": "Escape from full screen",
+    "exit full screen": "exit full screen", "I want to escape from here": None,
     # heard in live sessions, not meant for the agent
     "Isn't": None, "what can": None, "The": None, "Yeah.": None, "Hello.": None, "stimmt": None,
     "My voice is not clearly": None, "I will give you all the details about": None,
