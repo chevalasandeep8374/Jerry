@@ -6,8 +6,8 @@ import unicodedata
 
 # Trailing nouns/fillers that clarify a target without changing command meaning.
 BENIGN_SUFFIX_WORDS = {
-    "button", "btn", "field", "box", "input", "checkbox", "link", "tab",
-    "icon", "item", "option", "menu", "page", "screen", "please", "now", "it",
+    "button", "btn", "field", "box", "input", "checkbox", "link",
+    "icon", "item", "option", "menu", "please", "now", "it",
 }
 
 # Polite/trailing qualifiers that don't make a complete instruction incomplete,
@@ -89,7 +89,12 @@ _TYPE_INTENT_RE = re.compile(
 
 # High-consequence / side-effecting click targets that must NEVER be clicked twice by retries.
 _NON_REPEATABLE_CLICK_RE = re.compile(
-    r"\b(?:send|sending|pay|paying|payment|buy|buying|order|ordering|submit|submitting|delete|deleting)\b",
+    r"\b(?:"
+    r"send|sending|pay|paying|payment|buy|buying|order|ordering|"
+    r"submit|submitting|delete|deleting|"
+    r"checkout|confirm|confirming|purchase|purchasing|post|posting|"
+    r"publish|publishing|transfer|transferring|book|booking|remove|removing"
+    r")\b",
     re.IGNORECASE,
 )
 
@@ -263,12 +268,12 @@ def allows_type_text(instruction: str) -> bool:
 
 
 def is_non_repeatable_click_intent(instruction: str) -> bool:
-    """True when instruction triggers a side-effecting click (send, pay, buy, order, submit, delete)."""
+    """True when instruction triggers a side-effecting click that must never be repeated."""
     return bool(_NON_REPEATABLE_CLICK_RE.search(instruction or ""))
 
 
 def is_single_target_non_repeatable_click(instruction: str) -> bool:
-    """True for single-target send/pay/buy/order/submit/delete commands (at most 1 click allowed)."""
+    """True for single-target side-effecting commands where at most one click is ever allowed."""
     if not is_non_repeatable_click_intent(instruction):
         return False
     if allows_type_text(instruction):
