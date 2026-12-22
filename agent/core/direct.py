@@ -24,7 +24,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from urllib.parse import quote_plus
 
 from agent.contracts import Command, Intent, LatestSlot, SharedState, now
-from agent.core import buttons, desktop, execute, media
+from agent.core import buttons, desktop, execute, media, observe
 
 ENABLED = os.getenv("DIRECT", "1") == "1"
 # Speech-to-text often sends "open anti" first and "open anti-gravity" ~0.5 s later. If a
@@ -263,6 +263,7 @@ async def run(spoken: LatestSlot[Intent], state: SharedState, loading: Future) -
                 found = await buttons.find(button, state.metrics)  # the page may have moved
             action = ("click", found[0]) if found else None
         if action is None:
+            await observe.fresh_frame(state)  # pictures paused for a video: the model needs one now
             state.intent.put(intent)
             state.state_changed.set()
             continue

@@ -428,6 +428,9 @@ In the SkyDive app also "click on <name>": Windows (UI Automation) tells where t
 no picture and no model are needed. If no button or several fit, a pop-up covers it, or it has consequences (pay, send,
 delete, ...), the model decides as before. `DIRECT_CLICK=0` turns it off; `python -m agent.main`, the benchmark and the
 self-test never use it. Test: `python -m bench.test_buttons` (`--window`: reads a real browser page, clicks nothing).
+**Video pause** (SkyDive app, `VIDEO_PAUSE=1`): when every screen capture has changed for 2 s without a break
+(a video plays), observe stops taking pictures. A command you give brings back one fresh picture at once
+(about 30 ms) before the model sees it; after 3 s without commands, pictures stop again. Test: `python -m bench.test_video`.
 Talk mode test: `python -m bench.test_talk` (`--voice`: a spoken conversation, dry run).
 
 ### SkyDive.exe (optional)
@@ -772,7 +775,7 @@ The self-test uses a synthetic voice, so also keep one take with your own.
 ```
 agent/contracts.py      shared types: Frame, Intent, Command, LatestSlot, SharedState, Metrics
 agent/main.py           builds the model client, starts the 4 loops, Esc kill switch, --mock / --text / --remote
-agent/core/observe.py   screen capture + change detection (back pressure); mss or WebRTC frames
+agent/core/observe.py   screen capture + change detection (back pressure), video pause; mss or WebRTC frames
 agent/core/execute.py   stale checks, local re-target (OpenCV), taskbar guard, pyautogui actions
 agent/core/talk.py      talk mode: which sentences are commands (no wake word)
 agent/core/direct.py    direct commands (open, close, search, scroll) without the model

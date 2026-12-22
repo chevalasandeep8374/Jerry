@@ -7,6 +7,11 @@ Back pressure, in three steps:
   3. If it changed, encode a small JPEG and put it in state.latest_frame, a
      size-1 slot. The old frame is overwritten, never queued.
 The model always sees the newest screen and never works through a backlog.
+
+Video pause (VIDEO_PAUSE=1, the SkyDive app): while a video plays, every capture is
+"changed", so we would encode pictures that nobody needs. When every capture has
+changed for 2 s without a break, we stop taking pictures, until the user gives a command
+(or the agent asks for a picture). Then we take one at once and go on as normal.
 """
 from __future__ import annotations
 
@@ -56,6 +61,12 @@ paused = False
 # Only if Windows cannot hide the SkyDive overlay from screen capture: its rectangle
 # (left, top, right, bottom) in screen pixels, painted grey in everything we capture.
 mask_rect: tuple[int, int, int, int] | None = None
+
+VIDEO_PAUSE = os.getenv("VIDEO_PAUSE", "0") == "1"
+VIDEO_SECONDS = 2.0     # every capture changed for this long, without a break = a video is playing
+VIDEO_MIN_CAPTURES = 4  # and at least this many captures in that time (not one capture after a long gap)
+AWAKE_S = 3.0           # after a command, keep taking pictures at least this long
+video_paused = False    # True while we take no pictures because of a video
 
 TRACE = os.getenv("TRACE") == "1"  # self-test only: also log every single capture
 
@@ -160,6 +171,27 @@ def capture_frame(frame_id: int) -> Frame:
     return make_frame(grab(), frame_id, ts, 1.0)
 
 
+async def fresh_frame(state: SharedState, timeout: float = 0.3) -> None:
+    """If pictures are paused for a video, take one now and wait until it is there."""
+    if not video_paused:
+        return
+    seen = state.latest_frame.seq
+    request_frame()
+    with contextlib.suppress(asyncio.TimeoutError):
+        await asyncio.wait_for(state.latest_frame.get_newer(seen), timeout)
+
+
+async def _wait_for_command(state: SharedState) -> str:
+    """No pictures until the user gives a command or the agent asks for a picture."""
+    seq = state.intent.seq
+    while True:
+        if state.intent.seq != seq:
+            return "command"
+        if _requested_at is not None:
+            return "picture_asked"
+        await asyncio.sleep(0.02)
+
+
 def _capture():
     """Raw grab + thumbnail. The full image is only decoded if we decide to send it."""
     if _remote is not None:
@@ -179,8 +211,10 @@ async def run(state: SharedState) -> None:
     stats_t = now()
     total_captured = total_sent = 0
 
-    global _requested_at
+    global _requested_at, video_paused
     no_screen = False
+    changing_since, changed_run = None, 0  # since when every capture changed, and how many
+    awake_until, intent_seq = 0.0, state.intent.seq
     try:
         while True:
             start = now()
@@ -204,6 +238,24 @@ async def run(state: SharedState) -> None:
             if TRACE:
                 state.metrics.log_at(start, "capture", ms=round((now() - start) * 1000, 1))
             ratio = changed_ratio(thumb, last_sent_thumb)
+            if ratio > CHANGE_THRESHOLD:
+                changing_since, changed_run = changing_since or start, changed_run + 1
+            else:
+                changing_since, changed_run = None, 0
+            if state.intent.seq != intent_seq or _requested_at is not None:
+                intent_seq, awake_until = state.intent.seq, start + AWAKE_S  # a command is running
+
+            video = changing_since is not None and start - changing_since >= VIDEO_SECONDS
+            if VIDEO_PAUSE and video and changed_run >= VIDEO_MIN_CAPTURES and start > awake_until:
+                video_paused = True
+                state.metrics.log("video_paused", changed_captures=changed_run)
+                reason = await _wait_for_command(state)
+                video_paused = False
+                changing_since, changed_run = None, 0
+                intent_seq, awake_until = state.intent.seq, now() + AWAKE_S
+                state.metrics.log("video_resumed", reason=reason)
+                request_frame()  # the picture from before the pause is old: send the next one
+                continue
 
             asked = _requested_at is not None and start >= _requested_at
             if (ratio > CHANGE_THRESHOLD or asked) and not paused:
