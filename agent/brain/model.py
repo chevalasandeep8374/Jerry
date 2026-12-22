@@ -42,6 +42,8 @@ VIDEO_MOTION_WINDOW_S = float(os.getenv("VIDEO_MOTION_WINDOW_S", "1.2"))
 VIDEO_MOTION_MIN_FRAMES = int(os.getenv("VIDEO_MOTION_MIN_FRAMES", "4"))
 # Gemini Live drops idle WebSockets with 1008 after ~120-150s; recycle silently before then.
 LIVE_IDLE_REFRESH_S = float(os.getenv("LIVE_IDLE_REFRESH_S", "90.0"))
+# A changed screen replaces the picture sent ahead at most this often (each time = one swap).
+PREFILL_REFRESH_S = float(os.getenv("PREFILL_REFRESH_S", "1.0"))
 
 # Short, fixed system instruction so prefix/prompt caching hits on every turn.
 SYSTEM_INSTRUCTION = (
@@ -433,6 +435,21 @@ class ModelClient:
             self._log("frame_prefill_error", frame_id=frame.id, standby=standby, error=str(exc)[:160])
             return False
 
+    def _standby_ready(self) -> bool:
+        """A warm standby that will not time out soon: swapping to it takes 0 ms."""
+        return (
+            self._standby_session is not None
+            and now() - self._standby_opened_ts < LIVE_IDLE_REFRESH_S * 0.75
+        )
+
+    async def _prefill_primary(self, frame: Frame) -> None:
+        """Put this screen into the clean primary session. Caller holds _session_lock."""
+        if await self._send_frame_prefill(self._session, frame, standby=False):
+            self._prefilled_frame_id = frame.id
+            self._last_primary_prefill_ts = self._session_last_activity_ts = now()
+        else:
+            self._should_reconnect = True
+
     def _record_frame_arrival(self, frame: Optional[Frame]) -> None:
         if frame is not None and frame.id > self._last_observed_frame_id:
             self._last_observed_frame_id = frame.id
@@ -580,7 +597,11 @@ class ModelClient:
                             and self._session is not None
                             and (now() - self._session_last_activity_ts) >= LIVE_IDLE_REFRESH_S
                         ):
+                            had_picture = self._prefilled_frame_id is not None
                             await self._swap_to_standby_or_open()
+                            latest = self._latest_screen_frame()
+                            if had_picture and latest is not None and not self._is_video_playing():
+                                await self._prefill_primary(latest)  # the new session sees the screen too
                 # 2. Refresh standby earlier (0.75*T) so primary swaps never meet an old standby.
                 elif (
                     self._standby_session is not None
@@ -630,14 +651,13 @@ class ModelClient:
                 self._ensure_standby_warming()
 
     async def refresh_standby(self, frame: Optional[Frame] = None) -> None:
-        """Keep the picture-free warm standby session ready for 0 ms swap."""
+        """The task is done: get a clean session that already has this screen (prefill_frame)."""
         if self._closing:
             return
-        if frame is not None:
-            self._record_frame_arrival(frame)
-            if self._latest_prefill_frame is None or frame.id >= self._latest_prefill_frame.id:
-                self._latest_prefill_frame = frame
-        self._ensure_standby_warming()
+        if frame is None:
+            self._ensure_standby_warming()
+            return
+        await self.prefill_frame(frame)
 
     async def _refresh_standby_after_task(self) -> None:
         """Ensure a healthy picture-free standby session is ready after a task ends."""
@@ -646,38 +666,41 @@ class ModelClient:
         self._ensure_standby_warming()
 
     async def prefill_frame(self, frame: Frame) -> None:
-        """Send at most one quiet idle frame onto a fresh primary session; never churn standby."""
+        """Send the quiet screen to the model BEFORE the command, so the command is text only.
+
+        infer calls this only while no task is running. If the primary session was used by an
+        earlier task, or holds an older picture, it is first swapped for the clean warm standby
+        (0 ms): the model never sees two pictures or the history of an old task.
+        """
         if self._closing:
             return
         self._record_frame_arrival(frame)
         if self._latest_prefill_frame is None or frame.id >= self._latest_prefill_frame.id:
             self._latest_prefill_frame = frame
-        if self._is_video_playing():
-            return
-
-        # If primary is busy or already used, keep standby warm and picture-free; stream() will
-        # swap in 0 ms and send the latest frame inline.
-        if self._session_lock.locked() or self._session_turns > 0:
+        if self._is_video_playing() or self._session_lock.locked():  # locked: a task is running
             self._ensure_standby_warming()
             return
 
         async with self._session_lock:
-            if self._closing:
-                return
-            if self._session is None or self._should_reconnect:
-                await self._ensure_connected(target_frame_id=frame.id)
+            if self._closing or frame.id <= (self._prefilled_frame_id or 0):
+                return  # this screen (or a newer one) is already there
+            if self._session is None:
+                await self._ensure_connected(target_frame_id=frame.id)  # first start
+            elif self._session_turns > 0 or self._should_reconnect or self._prefilled_frame_id is not None:
+                if not self._standby_ready() or now() - self._last_primary_prefill_ts < PREFILL_REFRESH_S:
+                    self._ensure_standby_warming()
+                    return  # never wait for a new connection here: a command may come any moment
+                await self._swap_to_standby_or_open(target_frame_id=frame.id)
             if self._prefilled_frame_id is None and not self._is_video_playing():
-                ok = await self._send_frame_prefill(self._session, frame, standby=False)
-                if ok:
-                    self._prefilled_frame_id = frame.id
-                    self._last_primary_prefill_ts = now()
-                    self._session_last_activity_ts = self._last_primary_prefill_ts
-                else:
-                    self._should_reconnect = True
+                await self._prefill_primary(frame)
 
     async def reset_session(self, target_frame: Optional[Frame] = None) -> None:
         """Swap cleanly to the warm standby session (< 1 ms) so the next task starts fresh."""
         async with self._session_lock:
+            if self._session is not None and self._session_turns == 0 and not self._should_reconnect:
+                # Already clean (prefill_frame swapped after the last task): keep its picture.
+                self._log("session_reset", prefilled_frame_id=self._prefilled_frame_id, kept=True)
+                return
             target_id = target_frame.id if target_frame is not None else None
             await self._swap_to_standby_or_open(target_frame_id=target_id)
             self._log("session_reset", prefilled_frame_id=self._prefilled_frame_id)
