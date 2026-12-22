@@ -241,11 +241,22 @@ class _TranscriptCoordinator:
             if self.utterance_closed_utt == self.utterance_id
             else self.utterance_id - 1
         )
-        prevs = [
-            (s, prev_ts)
-            for uid, s, prev_ts in self.prev_utterance_texts
-            if uid <= cutoff_uid
-        ]
+        # Never let an older recorded fragment strip words the open utterance already began with
+        # (e.g. prior utterance "Open" eating the start of "Open" -> "Open Chrome.").
+        active_w = (
+            _normalize_words(self.utterance_interim)
+            if self.utterance_closed_utt != self.utterance_id and self.utterance_interim
+            else []
+        )
+        prevs: list[tuple[str, float]] = []
+        for uid, s, prev_ts in self.prev_utterance_texts:
+            if uid > cutoff_uid:
+                continue
+            if active_w:
+                sw = _normalize_words(s)
+                if sw and len(active_w) >= len(sw) and active_w[: len(sw)] == sw:
+                    continue
+            prevs.append((s, prev_ts))
         return _strip_finished_sentences(raw_text, prevs, ts)
 
     def reset_on_reconnect(self) -> None:
