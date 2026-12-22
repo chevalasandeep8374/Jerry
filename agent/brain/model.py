@@ -40,6 +40,8 @@ LIVE_MEDIA_RESOLUTION = _MEDIA_RESOLUTIONS.get(
 PREFILL_REPLACE_COOLDOWN_S = float(os.getenv("PREFILL_REPLACE_COOLDOWN_S", "4.0"))
 VIDEO_MOTION_WINDOW_S = float(os.getenv("VIDEO_MOTION_WINDOW_S", "1.2"))
 VIDEO_MOTION_MIN_FRAMES = int(os.getenv("VIDEO_MOTION_MIN_FRAMES", "4"))
+# Gemini Live drops idle WebSockets with 1008 after ~120-150s; recycle silently before then.
+LIVE_IDLE_REFRESH_S = float(os.getenv("LIVE_IDLE_REFRESH_S", "90.0"))
 
 # Short, fixed system instruction so prefix/prompt caching hits on every turn.
 SYSTEM_INSTRUCTION = (
@@ -257,8 +259,12 @@ class ModelClient:
         self._standby_session: Any = None
         self._standby_task: Optional[asyncio.Task] = None
         self._post_task_refresh_task: Optional[asyncio.Task] = None
+        self._idle_watchdog_task: Optional[asyncio.Task] = None
         self._bg_tasks: set[asyncio.Task] = set()
         self._closing = False
+
+        self._session_last_activity_ts: float = 0.0
+        self._standby_opened_ts: float = 0.0
 
         self._should_reconnect = False
         self._prefilled_frame_id: Optional[int] = None
@@ -466,6 +472,7 @@ class ModelClient:
                 # Always keep standby clean and without a picture so old screenshots
                 # never invalidate it and swaps take 0 ms with zero cold reconnects.
                 self._standby_prefilled_frame_id = None
+                self._standby_opened_ts = now()
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
@@ -489,26 +496,38 @@ class ModelClient:
 
         async with self._standby_lock:
             if self._standby_session is not None:
-                self._session_cm = self._standby_cm
-                self._session = self._standby_session
-                promoted_prefill_id = self._standby_prefilled_frame_id
-                self._standby_cm = None
-                self._standby_session = None
-                self._standby_prefilled_frame_id = None
-                self._should_reconnect = False
-                self._prefilled_frame_id = promoted_prefill_id
-                self._session_turns = 0
-                self._last_standby_prefill_ts = 0.0
-                self._last_primary_prefill_ts = now() if promoted_prefill_id is not None else 0.0
-                if had_session:
-                    self._swap_count += 1
-                self._log(
-                    "live_swapped_standby",
-                    model=self.live_model,
-                    prefilled_frame_id=promoted_prefill_id,
-                )
-                self._ensure_standby_warming()
-                return
+                standby_age = now() - self._standby_opened_ts
+                if self._standby_opened_ts > 0 and standby_age >= LIVE_IDLE_REFRESH_S:
+                    cm_old = self._standby_cm
+                    self._standby_cm = None
+                    self._standby_session = None
+                    self._standby_prefilled_frame_id = None
+                    self._standby_opened_ts = 0.0
+                    if cm_old is not None:
+                        self._spawn_bg(self._close_cm(cm_old))
+                else:
+                    self._session_cm = self._standby_cm
+                    self._session = self._standby_session
+                    promoted_prefill_id = self._standby_prefilled_frame_id
+                    self._standby_cm = None
+                    self._standby_session = None
+                    self._standby_prefilled_frame_id = None
+                    self._standby_opened_ts = 0.0
+                    self._should_reconnect = False
+                    self._prefilled_frame_id = promoted_prefill_id
+                    self._session_turns = 0
+                    self._last_standby_prefill_ts = 0.0
+                    self._last_primary_prefill_ts = now() if promoted_prefill_id is not None else 0.0
+                    self._session_last_activity_ts = now()
+                    if had_session:
+                        self._swap_count += 1
+                    self._log(
+                        "live_swapped_standby",
+                        model=self.live_model,
+                        prefilled_frame_id=promoted_prefill_id,
+                    )
+                    self._ensure_standby_warming()
+                    return
 
         cm, session = await self._open_session()
         self._session_cm = cm
@@ -518,6 +537,7 @@ class ModelClient:
         self._session_turns = 0
         self._last_standby_prefill_ts = 0.0
         self._last_primary_prefill_ts = 0.0
+        self._session_last_activity_ts = now()
         if had_session:
             self._swap_count += 1
         self._log("live_connected", model=self.live_model, modalities=self._live_modalities)
@@ -525,10 +545,61 @@ class ModelClient:
 
     async def _ensure_connected(self, target_frame_id: Optional[int] = None) -> None:
         """Open, swap, or reuse the persistent Gemini Live WebSocket. Caller holds _session_lock."""
+        if (
+            self._session is not None
+            and not self._should_reconnect
+            and self._session_last_activity_ts > 0
+            and (now() - self._session_last_activity_ts) >= LIVE_IDLE_REFRESH_S
+        ):
+            self._should_reconnect = True
         if self._session is not None and not self._should_reconnect:
             self._ensure_standby_warming()
             return
         await self._swap_to_standby_or_open(target_frame_id=target_frame_id)
+
+    async def _idle_keepalive_loop(self) -> None:
+        """Staggered idle refresh so primary (<T) & standby (<0.75*T) never hit 1008 timeout."""
+        step = min(15.0, max(0.05, LIVE_IDLE_REFRESH_S / 4.0))
+        standby_ttl = LIVE_IDLE_REFRESH_S * 0.75
+        while not self._closing:
+            await asyncio.sleep(step)
+            if self._closing:
+                return
+            try:
+                t = now()
+                # 1. Recycle primary onto the fresher standby at T, warming a new standby right away.
+                if (
+                    not self._session_lock.locked()
+                    and self._session is not None
+                    and self._session_last_activity_ts > 0
+                    and (t - self._session_last_activity_ts) >= LIVE_IDLE_REFRESH_S
+                ):
+                    async with self._session_lock:
+                        if (
+                            not self._closing
+                            and self._session is not None
+                            and (now() - self._session_last_activity_ts) >= LIVE_IDLE_REFRESH_S
+                        ):
+                            await self._swap_to_standby_or_open()
+                # 2. Refresh standby earlier (0.75*T) so primary swaps never meet an old standby.
+                elif (
+                    self._standby_session is not None
+                    and self._standby_opened_ts > 0
+                    and (t - self._standby_opened_ts) >= standby_ttl
+                ):
+                    async with self._standby_lock:
+                        if (
+                            not self._closing
+                            and self._standby_session is not None
+                            and (now() - self._standby_opened_ts) >= standby_ttl
+                        ):
+                            self._standby_opened_ts = 0.0
+                            self._retire_standby_in_bg()
+                            self._ensure_standby_warming()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                self._log("standby_warm_error", model=self.live_model, error=str(exc)[:160])
 
     async def connect(self, frame_getter: Optional[Callable[[], Optional[Frame]]] = None) -> None:
         """Open (or reuse) the persistent Live session and start warming the standby."""
@@ -539,6 +610,11 @@ class ModelClient:
 
         async with self._session_lock:
             await self._ensure_connected()
+        if (
+            LIVE_IDLE_REFRESH_S > 0
+            and (self._idle_watchdog_task is None or self._idle_watchdog_task.done())
+        ):
+            self._idle_watchdog_task = asyncio.create_task(self._idle_keepalive_loop())
 
     async def _prefill_standby(self, frame: Frame) -> None:
         """Keep the standby session warm without uploading a picture (never retire for old picture)."""
@@ -595,6 +671,7 @@ class ModelClient:
                 if ok:
                     self._prefilled_frame_id = frame.id
                     self._last_primary_prefill_ts = now()
+                    self._session_last_activity_ts = self._last_primary_prefill_ts
                 else:
                     self._should_reconnect = True
 
@@ -608,7 +685,7 @@ class ModelClient:
     async def close(self) -> None:
         """Close both primary and standby Live sessions cleanly."""
         self._closing = True
-        for t in (self._standby_task, self._post_task_refresh_task):
+        for t in (self._idle_watchdog_task, self._standby_task, self._post_task_refresh_task):
             if t is not None and not t.done():
                 t.cancel()
                 with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -702,6 +779,7 @@ class ModelClient:
                         turns=types.Content(role="user", parts=parts),
                         turn_complete=True,
                     )
+                    self._session_last_activity_ts = now()
 
                     async for msg in session.receive():
                         if msg.go_away is not None:
@@ -745,6 +823,7 @@ class ModelClient:
                                 )
                             # Acknowledge tool calls immediately so the server can emit the next step.
                             await session.send_tool_response(function_responses=responses)
+                            self._session_last_activity_ts = now()
                             tool_rounds += 1
                             if tool_rounds >= 12:
                                 self._should_reconnect = True

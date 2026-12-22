@@ -609,6 +609,7 @@ async def _stream_worker(
         and not run_ctx.saw_done
         and run_ctx.generation == state.generation
     ):
+        run_ctx.saw_done = True
         await state.actions.put(
             Command("done", {}, run_ctx.frame.id, run_ctx.intent.version, now())
         )
@@ -1549,7 +1550,22 @@ async def run(
                 active.buffer.clear()
                 active = None
 
-            # 3. Launch the streaming model call on latest (frame, intent).
+            # 3. Skip incomplete final utterances immediately (no model call or token burn).
+            incomplete_final = intent.final and not looks_complete_instruction(intent.text)
+            if incomplete_final and not verify_replan and not no_change_replan:
+                pending_idle_prefill = None
+                last_intent_version = intent.version
+                last_intent_text = intent.text
+                last_frame_id = frame.id
+                last_call_ts = now()
+                last_call_generation = state.generation
+                done_intent_version = intent.version
+                completed_task_exists = True
+                _safe_log(state, "incomplete_intent", text=intent.text, intent_version=intent.version)
+                await state.actions.put(Command("done", {}, frame.id, intent.version, now()))
+                continue
+
+            # Launch the streaming model call on latest (frame, intent).
             pending_idle_prefill = None
             recent_frame_ts.clear()
             last_idle_prefill_ts = 0.0
@@ -1567,7 +1583,6 @@ async def run(
             last_call_generation = state.generation
 
             is_speculative = not intent.final
-            incomplete_final = intent.final and not looks_complete_instruction(intent.text)
             if incomplete_final:
                 _safe_log(state, "incomplete_intent", text=intent.text, intent_version=intent.version)
             hold_done = (

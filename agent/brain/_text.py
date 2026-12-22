@@ -202,11 +202,13 @@ def strip_leftover_prefix(text: str, previous_texts: list[str] | tuple[str, ...]
         if words[: len(pw)] == pw:
             cut = spans[len(pw) - 1][2]
             rest = cleaned[cut:].lstrip(" ,:.-!;।")
-            if rest and (
-                prev.rstrip()[-1:] in ".?!।"
-                or extract_wake_command(rest) is not None
-                or rest[0].isupper()
-            ):
+            if not rest:
+                continue
+            has_punct = prev.rstrip()[-1:] in ".?!।"
+            has_wake = extract_wake_command(rest) is not None
+            # Single-word fragments (e.g. "Open") only strip before a wake command, and
+            # unpunctuated multi-word prefixes never match capitalized nouns (e.g. "Chrome").
+            if has_wake or (len(pw) >= 2 and has_punct):
                 return rest
 
     # Also catch partial tail leftover from the end of a previous utterance immediately
