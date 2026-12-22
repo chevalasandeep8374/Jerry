@@ -114,6 +114,12 @@ screen or a new instruction takes effect immediately.
   screenshot upload and image processing are already done. If the screen
   changed since the prefill, the client uses a clean session and sends frame +
   text together, so the coordinates always refer to the frame the model saw.
+  After a finished task the used session is swapped for the clean standby (0 ms)
+  and the quiet screen is sent to it, so the next command is text only again; a
+  newer quiet screen replaces that picture at most once a second, and never by
+  waiting for a new connection. Offline test: `python -m bench.test_prefill`.
+  Real model, nothing executed (2026-12-22, N=6 each): request → first command
+  1,016 ms with the picture sent ahead vs 1,286 ms with it sent with the command.
 - **Streaming tool calls**. The 6 actions (`click`, `double_click`,
   `type_text`, `press_key`, `scroll`, `done`) are function tools. Each tool
   call is turned into a `Command` and yielded at once, so the executor can
@@ -423,10 +429,16 @@ command, wake word, push-to-talk key, or obey everything), `RETARGET=0/1`, `VERI
 Direct commands: "open <app or website>", "close this / this tab / this window / <name>",
 "search <words> [on YouTube]", "scroll up / down", "minimize this / <name>",
 "pause / play the video", "increase / decrease the volume", "set the volume to 60", "mute",
-"press enter", "reload the page", "go back / forward", "new / next / previous tab". Offline test: `python -m bench.test_direct`.
+"press enter", "reload the page", "go back / forward", "new / next / previous tab",
+"make it full screen" (F in a YouTube tab, otherwise F11). Offline test: `python -m bench.test_direct`.
+"close this", "minimize" and "make it full screen" only act on the window in front: when that is the desktop or
+the agent's own terminal or editor, they go to the model instead of closing the window behind it.
+A sentence that could still grow ("close", "close this", "play", "search …", "open whats…") waits up to 0.6 s
+for speech-to-text's longer version; in the live logs that came up to 0.68 s later ("close" → "close YouTube").
+"close it" and the name of an installed app ("open WhatsApp") do not wait.
 In the SkyDive app also "click on <name>": Windows (UI Automation) tells where the button with that name is, so
 no picture and no model are needed. If no button or several fit, a pop-up covers it, or it has consequences (pay, send,
-delete, ...), the model decides as before. `DIRECT_CLICK=0` turns it off; `python -m agent.main`, the benchmark and the
+delete, ...), the model decides as before. A shortcut hint in the name ("Full screen (f)") is ignored. `DIRECT_CLICK=0` turns it off; `python -m agent.main`, the benchmark and the
 self-test never use it. Test: `python -m bench.test_buttons` (`--window`: reads a real browser page, clicks nothing).
 **Video pause** (SkyDive app, `VIDEO_PAUSE=1`): when every screen capture has changed for 2 s without a break
 (a video plays), observe stops taking pictures. A command you give brings back one fresh picture at once
@@ -794,5 +806,6 @@ agent/brain/listen.py   microphone -> streaming speech-to-text -> Intent
 agent/brain/mock_model.py   fake model for tests without the API
 baseline/               sequential agent (+ temp_mock.py, only used if agent/brain is missing)
 bench/                  tasks, test page, runners (run_bench, voice_bench, webrtc_latency),
-                        test_retarget.py, test_direct.py, test_talk.py, safety_test.py, results
+                        test_retarget.py, test_direct.py, test_talk.py, test_buttons.py, test_video.py,
+                        test_brain_text.py, test_prefill.py, safety_test.py, results
 ```
