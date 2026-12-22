@@ -31,7 +31,22 @@ INCOMPLETE_ENDINGS = {
 # Single-word instructions complete on their own.
 STANDALONE_COMMANDS = {
     "scroll", "stop", "done", "cancel", "enter", "escape", "back", "refresh",
+    # Buttons and actions people say as one word ("Next", "Skip", "Accept", "Subscribe").
+    "next", "previous", "skip", "accept", "subscribe", "continue", "ok", "okay", "play",
+    "pause", "mute", "unmute", "reload", "save", "close", "minimize", "maximize", "undo",
+    "redo", "copy", "paste", "like", "share", "retry", "home",
 }
+
+# Two-word endings that look cut off ("in", "all", "more") but are complete UI phrases.
+_COMPLETE_ENDINGS = {
+    ("sign", "in"), ("log", "in"), ("zoom", "in"), ("opt", "in"), ("check", "in"),
+    ("select", "all"), ("accept", "all"), ("reject", "all"), ("see", "all"), ("show", "all"),
+    ("view", "all"), ("show", "more"), ("see", "more"), ("read", "more"), ("load", "more"),
+    ("turn", "on"), ("switch", "on"), ("it", "on"),
+}
+# "Click on more", "Click all": a short button name right after the click verb.
+_CLICK_VERBS = {"click", "tap", "press", "select", "on"}
+_SHORT_BUTTON_NAMES = {"more", "all", "next", "new", "back", "in"}
 
 # Modifiers that are incomplete after "the/a/my" ("Click the next"), unless used as nav/scroll direction.
 _DET_MODIFIERS = {
@@ -316,6 +331,10 @@ def looks_complete_instruction(text: str) -> bool:
         w = w[:-1]
     if len(w) == 1:
         return w[0] in STANDALONE_COMMANDS
+    if (w[-2], w[-1]) in _COMPLETE_ENDINGS:
+        return True
+    if w[-2] in _CLICK_VERBS and w[-1] in _SHORT_BUTTON_NAMES:
+        return True
     if w[-1] in INCOMPLETE_ENDINGS:
         return False
     if w[-2] in _DETERMINERS and w[-1] in _DET_MODIFIERS:
