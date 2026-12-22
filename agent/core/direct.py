@@ -6,6 +6,7 @@
     "scroll down"            -> one scroll
     "click on Save"          -> the button with that name (buttons.py, only in the SkyDive app)
     "minimize this window", "pause the video", "increase the volume", "set the volume to 60"
+    "make it full screen"    -> F (YouTube) or F11
 
 Why: the model only sees a picture. Asked to "open YouTube" it clicked the desktop icon
 that looked most like it and opened something else. Windows knows exactly which apps and
@@ -59,6 +60,8 @@ BROWSER_KEYS = {"reload": ["ctrl", "r"], "refresh": ["ctrl", "r"], "go back": ["
                 "previous tab": ["ctrl", "shift", "tab"], "new tab": ["ctrl", "t"], "open new tab": ["ctrl", "t"]}
 LEVELS = {"full": 100, "max": 100, "maximum": 100, "half": 50, "zero": 0}
 THIS = {"", "this", "it", "that"}  # "close", "close this", ...
+# "make it full screen": YouTube's own key in a YouTube tab, otherwise the window (F11)
+_FULL_SCREEN = r"(?:(?:make|put|turn) (?:it|this|the video|this video) (?:to |in |into )?(?:a )?|go |enter |exit |leave )?full ?screen(?: mode)?"
 
 
 def clean(text: str) -> str:
@@ -89,10 +92,10 @@ def resolve_window(name: str) -> dict | None:
     """Which window (or browser tab) is meant: "this", "the window", "YouTube". None = not found."""
     windows = desktop.list_windows()
     name = re.sub(r"^(the |my |current )+|( (app|application|website|site))+$", "", name)
-    this = re.fullmatch(r"(?:(?:this|that|the|current) )*(tab|window|app|browser|)", name)
+    this = re.fullmatch(r"(?:(?:this|that|the|current) )*(tab|window|app|browser|screen|)", name)
     if name in THIS or this:
-        if not windows:
-            return None
+        if not windows or windows[0].hwnd != desktop.foreground():
+            return None  # the window in front is the desktop or the agent's own: never close the one behind
         win, what = windows[0], this[1] if this else ""
         if not what:  # just "close this": in a browser only the tab, not all tabs
             what = "tab" if win.is_browser else "window"
@@ -166,6 +169,13 @@ def resolve(text: str) -> tuple[str, dict] | None:
         args = resolve_window(m[1] or "")
         return ("minimize", {"title": args["title"], "hwnd": args["hwnd"]}) if args else None
 
+    if re.fullmatch(_FULL_SCREEN, text):
+        windows = desktop.list_windows()
+        if not windows or windows[0].hwnd != desktop.foreground():
+            return None
+        youtube = windows[0].is_browser and "youtube" in windows[0].title.lower()
+        return "key", {"keys": ["f"] if youtube else ["f11"]}
+
     if re.fullmatch(rf"pause(?: {_MEDIA})?|stop {_MEDIA}", text) and media.has_media():
         return "media", {"action": "pause"}
     if re.fullmatch(rf"(play|resume)(?: {_MEDIA})?", text) and media.has_media():
@@ -203,11 +213,13 @@ def may_continue(text: str) -> bool:
     if text in ("scroll", "play", "minimize", "minimise") or re.match(r"(search|google|open google and|open youtube and)\b", text):
         return True  # free text: more words can always follow
     if m := re.fullmatch(r"close(?: (.+))?", text):
-        return (m[1] or "") in THIS  # "close this" ... "tab"
+        return (m[1] or "") in ("", "this", "that")  # "close this" ... "tab". "close it" ends there.
     if m := re.fullmatch(r"(?:open|launch|start|go to|visit) (?:the )?(.+)", text):
         said, now_opens = desktop.squash(m[1]), resolve_open(m[1])
+        # "open WhatsApp" opens the installed app: the website "WhatsApp Web" is no reason to wait.
+        longer = desktop.apps if desktop.find_app(m[1]) else [*SITES, *desktop.apps]
         return any(desktop.squash(known).startswith(said) and resolve_open(known) != now_opens
-                   for known in [*SITES, *desktop.apps])
+                   for known in longer)
     return False
 
 

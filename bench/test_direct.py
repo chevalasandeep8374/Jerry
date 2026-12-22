@@ -21,7 +21,7 @@ from agent.contracts import Command, Intent, LatestSlot, Metrics, SharedState, n
 from agent.core import desktop, direct, media  # noqa: E402
 from bench import run_bench as rb  # noqa: E402
 
-APPS = {"YouTube": "web", "Antigravity": "a", "Google Chrome": "c", "Notepad": "n", "Docker Desktop": "d",
+APPS = {"YouTube": "web", "WhatsApp": "w", "Antigravity": "a", "Google Chrome": "c", "Notepad": "n", "Docker Desktop": "d",
         "Telegram Desktop": "t", "Visual Studio Code": "v", "Settings": "s"}
 BROWSER = desktop.Window(1, "lofi music - YouTube - Google Chrome", "chrome")
 NOTEPAD = desktop.Window(2, "todo.txt - Notepad", "notepad")
@@ -54,6 +54,9 @@ SENTENCES = {
     "switch to the next tab": ["ctrl", "tab"], "go back to the top": "model",
     "set the volume": "model", "increase the brightness": "model",
     "click on back to top.": "model", "type Sandeep": "model",
+    "minimize the screen": 1, "close this screen": ("window", 1),
+    "make it full screen": ["f"], "Make it a full screen.": ["f"], "full screen": ["f"],
+    "make sure it works": "model",
 }
 
 
@@ -71,6 +74,7 @@ async def play(*said: tuple[float, str, bool]) -> tuple[list, list, SharedState]
     ran, log = [], Metrics("test_direct", log_dir=tempfile.gettempdir())
     windows = [BROWSER, NOTEPAD, EDITOR]
     desktop.list_windows = lambda: list(windows)
+    desktop.foreground = lambda: windows[0].hwnd if windows else 0
 
     def on_event(event: str, **f) -> None:
         if event != "command_executed" or f["kind"] == "done":
@@ -109,6 +113,8 @@ async def timing() -> list[tuple[str, bool]]:
     _, partial, _ = await play((0.2, "open YouTube", False))
     _, click, kept = await play((0.2, "click Save", True))
     once, idle, state = await play((0.2, "open YouTube.", True))
+    it, _, _ = await play((0.2, "close it", True))
+    wa, _, _ = await play((0.2, "open WhatsApp", True))
     return [("'open anti' waits for 'open anti-gravity'", late == [("open", "Antigravity")]),
             ("'close this' waits for 'window'", tab == [("close", "window")]),
             ("a repeated 'close tab' closes one tab", twice == [("close", "tab")]),
@@ -119,6 +125,10 @@ async def timing() -> list[tuple[str, bool]]:
             ("'close this tab' and then 'close notepad' do both", both == [("close", "tab"), ("close", "window")]),
             ("nothing opens while the user is still speaking", partial == []),
             ("other commands reach the model unchanged", click == ["click Save"] and kept.generation == 0),
+            ("'close it' does not wait for more words", it == [("close", "tab")] and not direct.may_continue("close it")
+             and direct.may_continue("close this")),
+            ("'open WhatsApp' opens the app (no wait for 'WhatsApp Web')", wa == [("open", "WhatsApp")]
+             and not direct.may_continue("open WhatsApp") and direct.may_continue("open whats")),
             ("a direct command cancels the model's old work",
              once == [("open", "YouTube")] and idle == [""] and state.actions.empty() and state.generation == 1)]
 
@@ -126,6 +136,7 @@ async def timing() -> list[tuple[str, bool]]:
 def main() -> None:
     desktop.load_apps = lambda: desktop.apps.update(APPS)
     desktop.list_windows = lambda: [BROWSER, NOTEPAD, EDITOR]
+    desktop.foreground = lambda: BROWSER.hwnd
     desktop.load_apps()
     media.has_media = lambda: True
     results = [(f"{text!r} -> {outcome(text)}", outcome(text) == want) for text, want in SENTENCES.items()]
@@ -133,6 +144,16 @@ def main() -> None:
         for task in yaml.safe_load(f)["tasks"]:  # the benchmark must keep measuring the model
             for text in filter(None, (task["text"], task.get("change_to"))):
                 results.append((f"benchmark {task['id']} -> {outcome(text)}", outcome(text) == "model"))
+    desktop.foreground = lambda: 99  # the agent's own terminal is in front (not listed)
+    for text in ("close this", "close it", "minimize", "make it full screen"):
+        results.append((f"own window in front: {text!r} -> {outcome(text)}", outcome(text) == "model"))
+    results.append(("named windows still work then", outcome("close notepad") == ("window", 2)))
+    desktop.foreground = lambda: BROWSER.hwnd
+    desktop.list_windows = lambda: [NOTEPAD, BROWSER]
+    desktop.foreground = lambda: NOTEPAD.hwnd
+    results.append(("full screen outside YouTube -> F11", outcome("make it full screen") == ["f11"]))
+    desktop.list_windows = lambda: [BROWSER, NOTEPAD, EDITOR]
+    desktop.foreground = lambda: BROWSER.hwnd
     results += asyncio.run(timing())
     for name, ok in results:
         print("ok  " if ok else "FAIL", name)

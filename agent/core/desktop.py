@@ -131,6 +131,11 @@ def _own_window() -> tuple[int, set[int]]:
     return console, pids
 
 
+def foreground() -> int:
+    """The window the user is working in (0 = none)."""
+    return (_user32().GetForegroundWindow() or 0) if sys.platform == "win32" else 0
+
+
 def list_windows() -> list[Window]:
     """Open app windows, the one in use first, without the agent's own terminal."""
     if sys.platform != "win32":
