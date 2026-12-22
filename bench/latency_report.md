@@ -100,3 +100,33 @@ this; it reaches under 1 s only when the first words are heard correctly.
 6. Never repeat a click on: checkout, confirm, purchase, post, publish, transfer, book, remove.
 7. Wait longer than 0.8 s before repeating a click without a visible change (a slow page got two clicks on "Save"
    in a test with a fake model).
+
+## Review of the brain code, 2026-12-22
+
+Antigravity made all 7 changes above. Then the whole `agent/brain` code was checked again.
+
+**Today's live session (`live_skydive_3`) failed** because "Open Chrome" and "Open YouTube" arrived as
+"Chrome." and "YouTube.": after a lone "Open", that word was cut off every later sentence. Antigravity's
+commit 8274090 fixes it (merged). Replay with real speech-to-text, 2 voices:
+
+| Test | master before | now |
+|---|---|---|
+| "Open", "Open Chrome", "Open YouTube", ... (16) | 8 right | **16 right** |
+| The 32 noisy commands from above | 25 - 27 right | **32 right**, text ready 665 / 1,002 ms |
+
+**Fixed in the brain today:**
+1. Real commands were judged "cut off" and silently dropped: "Accept all", "Sign in", "Click on log in",
+   "Show more", "Zoom in", "Select all", "Subscribe", "Next", "Skip". The listener also waited 0.7 s longer for
+   them. Test: `python -m bench.test_brain_text`.
+2. The fix in 8274090 also kept complete earlier commands: "Close this tab" first arrived as "Open Chrome. Close
+   this". Now only unfinished fragments like "Open" are kept.
+
+**Checked, no change needed:** the model connection (a spare without a picture, swap in under 1 ms, refresh
+before the 1008 timeout), the safety rules for typing, keys and repeated clicks.
+
+**Still slow, and why:** speech-to-text needs about 0.6 s after your voice ends, and the model about 0.75 s.
+While a video plays with sound, the microphone also hears the video, so the end of your sentence is noticed
+later. Headphones help.
+
+**New: video pause.** While a video plays, no screen pictures are taken until you give a command
+(live session 1 sent 512 pictures in 20 minutes while a video played).
