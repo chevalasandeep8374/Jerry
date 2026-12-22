@@ -8,7 +8,7 @@ Back pressure, in three steps:
      size-1 slot. The old frame is overwritten, never queued.
 The model always sees the newest screen and never works through a backlog.
 
-Video pause (VIDEO_PAUSE=1, the SkyDive app): while a video plays, every capture is
+Video pause (VIDEO_PAUSE=1, the Jerry app): while a video plays, every capture is
 "changed", so we would encode pictures that nobody needs. When every capture has
 changed for 2 s without a break, we stop taking pictures, until the user gives a command
 (or the agent asks for a picture). Then we take one at once and go on as normal.
@@ -55,10 +55,10 @@ def request_frame() -> None:
     _requested_at = now()
 
 
-# SkyDive pause: while True, the screen is still watched but nothing is sent to the model.
+# Jerry pause: while True, the screen is still watched but nothing is sent to the model.
 paused = False
 
-# Only if Windows cannot hide the SkyDive overlay from screen capture: its rectangle
+# Only if Windows cannot hide the Jerry overlay from screen capture: its rectangle
 # (left, top, right, bottom) in screen pixels, painted grey in everything we capture.
 mask_rect: tuple[int, int, int, int] | None = None
 

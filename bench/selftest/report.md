@@ -1,4 +1,4 @@
-# SkyDive self-test
+# Jerry self-test
 
 2026-12-21 09:37 · real clicks · blocks: ON, OFF, OFF, ON · synthetic voice (Windows text-to-speech) instead of a microphone · real model
 

@@ -4,7 +4,7 @@
     "close this tab"         -> Ctrl+W        "close this window" -> closes the window
     "search cats on YouTube" -> opens the search results
     "scroll down"            -> one scroll
-    "click on Save"          -> the button with that name (buttons.py, only in the SkyDive app)
+    "click on Save"          -> the button with that name (buttons.py, only in the Jerry app)
     "minimize this window", "pause the video", "increase the volume", "set the volume to 60"
     "make it full screen"    -> F (YouTube) or F11
 

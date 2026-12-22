@@ -1,13 +1,13 @@
-"""Paths, settings, and "Start SkyDive when Windows starts" (off by default)."""
+"""Paths, settings, and "Start Jerry when Windows starts" (off by default)."""
 from __future__ import annotations
 
 import os
 import subprocess
 import sys
 
-FROZEN = getattr(sys, "frozen", False)  # True inside SkyDive.exe
+FROZEN = getattr(sys, "frozen", False)  # True inside Jerry.exe
 PROJECT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CONFIG_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "SkyDive")
+CONFIG_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "Jerry")
 CONFIG = os.path.join(CONFIG_DIR, "config.env")  # GEMINI_API_KEY=... , same format as .env
 STARTUP_DIR = os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Start Menu",
                            "Programs", "Startup")
@@ -23,7 +23,7 @@ EXPECTED_WORDS = (
 
 
 def load_settings() -> None:
-    """The first place that has a value wins: environment, %APPDATA%\\SkyDive\\config.env, .env"""
+    """The first place that has a value wins: environment, %APPDATA%\\Jerry\\config.env, .env"""
     from dotenv import load_dotenv
     load_dotenv(CONFIG)
     if FROZEN:
@@ -38,7 +38,7 @@ def load_settings() -> None:
 
 
 def shortcut_path(folder: str = STARTUP_DIR) -> str:
-    return os.path.join(folder, "SkyDive.lnk")
+    return os.path.join(folder, "Jerry.lnk")
 
 
 def starts_with_windows(folder: str = STARTUP_DIR) -> bool:
@@ -56,7 +56,7 @@ def set_start_with_windows(on: bool, folder: str = STARTUP_DIR) -> None:
         target, arguments, where = sys.executable, "", os.path.dirname(sys.executable)
     else:  # pythonw = python without a console window
         target = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
-        arguments, where = "-m skydive", PROJECT
+        arguments, where = "-m jerry", PROJECT
     quote = lambda s: "'" + s.replace("'", "''") + "'"
     script = (f"$s = (New-Object -ComObject WScript.Shell).CreateShortcut({quote(path)}); "
               f"$s.TargetPath = {quote(target)}; $s.Arguments = {quote(arguments)}; "

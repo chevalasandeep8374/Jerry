@@ -1,6 +1,6 @@
 """Test of the overlay without any real click, model or microphone.
 
-Run:  python -m skydive.test_overlay      (shows the overlay for a few seconds)
+Run:  python -m jerry.test_overlay      (shows the overlay for a few seconds)
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import tempfile
 import threading
 import time
 
-from skydive import win
+from jerry import win
 
 win.make_dpi_aware()
 os.environ["DRY_RUN"] = "1"
@@ -22,11 +22,11 @@ import numpy as np  # noqa: E402
 
 from agent.contracts import Command, Metrics, SharedState, now  # noqa: E402
 from agent.core import execute, observe  # noqa: E402
-from skydive.feed import Feed, Status, describe  # noqa: E402
-from skydive.overlay import HEIGHT, WIDTH, Overlay  # noqa: E402
+from jerry.feed import Feed, Status, describe  # noqa: E402
+from jerry.overlay import HEIGHT, WIDTH, Overlay  # noqa: E402
 
 # A window of another program that is also "always on top", over the same place.
-RIVAL = ("import sys; sys.path.insert(0, r'{root}'); from skydive import win; win.make_dpi_aware(); "
+RIVAL = ("import sys; sys.path.insert(0, r'{root}'); from jerry import win; win.make_dpi_aware(); "
          "win.user32.LockSetForegroundWindow(1); import tkinter as tk; r = tk.Tk(); r.withdraw(); "
          "r.overrideredirect(True); r.config(bg='magenta'); r.geometry('300x60+{x}+{y}'); "
          "r.update_idletasks(); h = win.top_window(r.winfo_id()); win.set_overlay_style(h, False); "

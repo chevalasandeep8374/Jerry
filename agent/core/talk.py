@@ -102,7 +102,7 @@ def find_command(text: str) -> str | None:
     return None
 
 
-awake = True  # False after "Stop listening". The SkyDive play button sets it back to True.
+awake = True  # False after "Stop listening". The Jerry play button sets it back to True.
 
 
 async def run(heard: LatestSlot[Intent], commands: LatestSlot[Intent], state: SharedState) -> None:

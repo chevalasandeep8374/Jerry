@@ -4,7 +4,7 @@ Feed  : the channel between the agent's thread and the UI thread. The agent only
         to a deque with a maximum length: that never waits, and when it is full the oldest
         update is dropped (the same latest-only idea as the frame slot).
 Status: turns events into a state, a transcript and the last actions. No window code, so it
-        can be tested on its own (python -m skydive.test_overlay).
+        can be tested on its own (python -m jerry.test_overlay).
 """
 from __future__ import annotations
 

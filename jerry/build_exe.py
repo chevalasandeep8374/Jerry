@@ -1,35 +1,35 @@
-"""Build one file, dist/SkyDive.exe, and check that no secret is inside.
+"""Build one file, dist/Jerry.exe, and check that no secret is inside.
 
     pip install pyinstaller
-    python -m skydive.build_exe
+    python -m jerry.build_exe
 
-The exe reads the API key from the environment or from %APPDATA%\\SkyDive\\config.env.
-Its logs go to %APPDATA%\\SkyDive\\bench\\logs. (--selftest works only from the source.)
+The exe reads the API key from the environment or from %APPDATA%\\Jerry\\config.env.
+Its logs go to %APPDATA%\\Jerry\\bench\\logs. (--selftest works only from the source.)
 """
 from __future__ import annotations
 
 import os
 import sys
 
-from skydive.startup import PROJECT
+from jerry.startup import PROJECT
 
-EXE = os.path.join(PROJECT, "dist", "SkyDive.exe")
+EXE = os.path.join(PROJECT, "dist", "Jerry.exe")
 
 
 def build() -> None:
     import PyInstaller.__main__
     work = os.path.join(PROJECT, "build")
     os.makedirs(work, exist_ok=True)
-    icon = os.path.join(work, "skydive.ico")
-    from skydive.tray import picture
+    icon = os.path.join(work, "jerry.ico")
+    from jerry.tray import picture
     picture().resize((256, 256)).save(icon)
     PyInstaller.__main__.run([
-        os.path.join(PROJECT, "skydive", "__main__.py"), "--name", "SkyDive", "--onefile", "--windowed",
+        os.path.join(PROJECT, "jerry", "__main__.py"), "--name", "Jerry", "--onefile", "--windowed",
         "--noconfirm", "--log-level", "WARN", "--icon", icon, "--paths", PROJECT,
         "--distpath", os.path.dirname(EXE), "--workpath", work, "--specpath", work,
         "--collect-submodules", "agent", "--collect-all", "winrt", "--hidden-import", "pystray._win32",
         # not needed to run the agent
-        "--exclude-module", "bench", "--exclude-module", "skydive.selftest", "--exclude-module", "matplotlib",
+        "--exclude-module", "bench", "--exclude-module", "jerry.selftest", "--exclude-module", "matplotlib",
         "--exclude-module", "aiortc", "--exclude-module", "agent.remote",
     ])
 

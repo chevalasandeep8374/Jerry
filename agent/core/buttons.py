@@ -4,7 +4,7 @@
 named buttons, links and text boxes of the front window. If exactly one fits, its position is
 known: no picture and no model needed. If none or several fit, the model does it as before.
 
-DIRECT_CLICK=1 turns it on. The SkyDive app does that; agent.main and the benchmark do not,
+DIRECT_CLICK=1 turns it on. The Jerry app does that; agent.main and the benchmark do not,
 because they measure the model.
 """
 from __future__ import annotations

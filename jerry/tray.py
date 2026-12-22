@@ -7,7 +7,7 @@ import pystray
 from PIL import Image, ImageDraw
 
 from agent.core import execute
-from skydive import startup
+from jerry import startup
 
 MODES = {"talk": "Just talk (no wake word)", "wake": "Wake word: \"Agent, ...\"",
          "ptt": "Push-to-talk (hold right Ctrl)", "always": "Always (obeys everything)"}
@@ -33,7 +33,7 @@ def create(app) -> pystray.Icon:
 
     modes = [item(text, do(app.set_mode, mode), radio=True, checked=lambda _, m=mode: app.mode() == m)
              for mode, text in MODES.items()]
-    return pystray.Icon("SkyDive", picture(), "SkyDive", menu(
+    return pystray.Icon("Jerry", picture(), "Jerry", menu(
         item(lambda _: ("Hide overlay" if app.overlay.visible else "Show overlay") + keys("S"), do(app.toggle_overlay),
              default=True),
         item(lambda _: ("Resume" if app.paused or not app.running() else "Pause") + keys("P"), do(app.toggle_pause)),
@@ -43,6 +43,6 @@ def create(app) -> pystray.Icon:
              checked=lambda _: app.overlay.click_through),
         menu.SEPARATOR,
         item("Open logs", lambda icon, entry: os.startfile(os.path.abspath("bench/logs"))),
-        item("Start SkyDive when Windows starts", do(app.toggle_startup),
+        item("Start Jerry when Windows starts", do(app.toggle_startup),
              checked=lambda _: startup.starts_with_windows()),
         item("Quit", do(app.quit))))

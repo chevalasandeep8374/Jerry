@@ -1,6 +1,6 @@
-# Low-latency computer-use agent
+# Jerry: a low-latency computer-use agent
 
-You speak, it acts on your screen. The target is **under 1 second from the end of
+You speak, Jerry acts on your screen. The target is **under 1 second from the end of
 your sentence to the first action**. To check the target, the repo includes a
 traditional sequential agent that uses **the same model**, and a benchmark that
 compares the two on the same tasks with real clicks.
@@ -28,10 +28,10 @@ merge; WebRTC rows: 2026-12-19, before it). Timings are p50 / p95 in ms. **Not m
 | Fast model, minimal reasoning | `gemini-3.1-flash-live-preview`, `thinking_budget=0`, medium media resolution (the benchmark on this page was measured with low), temperature 0 | [model.py](agent/brain/model.py) | Model time, request sent → first tool call: 777 / 1,411 (concurrent, prefilled frame) vs 1,126 / 1,668 (baseline) |
 | Drop stale frames | Size-1 slot: `put()` overwrites. The WebRTC receiver skips straight to the newest decoded frame. Old commands are dropped (older intent, older than 1.5 s, UI changed) | [contracts.py](agent/contracts.py), [server.py](agent/remote/server.py), [execute.py](agent/core/execute.py) | 6 drops in 35 runs: 1 click in `scroll_bottom` (the page was still moving) and 5 `done` commands older than 1.5 s; 0 wrong clicks |
 | Execute as soon as streamed | Each tool call becomes a `Command` at once, and the executor runs it while the model is still answering (the baseline waits for the whole turn) | [model.py](agent/brain/model.py), [infer.py](agent/brain/infer.py), [execute.py](agent/core/execute.py) | Command parsed → executed: 69 / 153 (concurrent) vs 699 / 1,176 (baseline waits for the end of the turn) |
-| Always-visible overlay (like Sky) | [SkyDive](#skydive-the-desktop-app): a 420×56 px pill at the top of the screen with state, live words, mic level and the last action with its ms. `HWND_TOPMOST`, checked again every 0.5 s | [overlay.py](skydive/overlay.py), [app.py](skydive/app.py) | [test_overlay.py](skydive/test_overlay.py) 20/20 (it comes back on top after another always-on-top window covers it), [test_app.py](skydive/test_app.py) 21/21 |
-| Overlay adds no latency (lag + A/B numbers) | Own thread; the loops only append to a small `deque` (0.5 µs per update) and never wait for the window | [feed.py](skydive/feed.py), [selftest.py](skydive/selftest.py) | Real clicks, on vs off: event-loop lag 0.57 / 3.10 vs 0.57 / 3.09 ms (target: p95 < 10). First action +42 ms with voice (95% interval −67 to +154) and +64 ms typed (−136 to +180): within noise, N=10 each |
-| Overlay excluded from capture | `WDA_EXCLUDEFROMCAPTURE`; if Windows cannot do it, `observe.py` paints the area grey. The method used is logged (`overlay_started`) | [win.py](skydive/win.py), [observe.py](agent/core/observe.py) | 0.0% of the overlay's area differs from the window behind it in our captures; with the protection off the same test finds it (98%) |
-| Overlay never steals focus | `WS_EX_NOACTIVATE` + `WS_EX_TOOLWINDOW`, and the foreground is locked while the window is created | [win.py](skydive/win.py), [execute.py](agent/core/execute.py) | Real clicks: 0 focus changes in 4,518 overlay updates and 6 button presses |
+| Always-visible overlay (like Sky) | [Jerry](#jerry-the-desktop-app): a 420×56 px pill at the top of the screen with state, live words, mic level and the last action with its ms. `HWND_TOPMOST`, checked again every 0.5 s | [overlay.py](jerry/overlay.py), [app.py](jerry/app.py) | [test_overlay.py](jerry/test_overlay.py) 20/20 (it comes back on top after another always-on-top window covers it), [test_app.py](jerry/test_app.py) 21/21 |
+| Overlay adds no latency (lag + A/B numbers) | Own thread; the loops only append to a small `deque` (0.5 µs per update) and never wait for the window | [feed.py](jerry/feed.py), [selftest.py](jerry/selftest.py) | Real clicks, on vs off: event-loop lag 0.57 / 3.10 vs 0.57 / 3.09 ms (target: p95 < 10). First action +42 ms with voice (95% interval −67 to +154) and +64 ms typed (−136 to +180): within noise, N=10 each |
+| Overlay excluded from capture | `WDA_EXCLUDEFROMCAPTURE`; if Windows cannot do it, `observe.py` paints the area grey. The method used is logged (`overlay_started`) | [win.py](jerry/win.py), [observe.py](agent/core/observe.py) | 0.0% of the overlay's area differs from the window behind it in our captures; with the protection off the same test finds it (98%) |
+| Overlay never steals focus | `WS_EX_NOACTIVATE` + `WS_EX_TOOLWINDOW`, and the foreground is locked while the window is created | [win.py](jerry/win.py), [execute.py](agent/core/execute.py) | Real clicks: 0 focus changes in 4,518 overlay updates and 6 button presses |
 | GitHub repository | **Not done**: no remote is set up yet | — | — |
 | Demo | **Not done**: script ready ([60-second demo](#60-second-demo)), video not recorded | — | — |
 | Findings | [Reading the results honestly](#reading-the-results-honestly): what is still over 1 s and why (model time vs our pipeline) | this README, [results.md](bench/results.md) | Final run, 2026-12-20 |
@@ -144,9 +144,9 @@ screen or a new instruction takes effect immediately.
   `state.generation` and asks the model again on the fresh frame, even if the
   old plan had already said `done`.
 
-## SkyDive: the desktop app
+## Jerry: the desktop app
 
-`python -m skydive` starts the agent with a small overlay at the top of the screen, always
+`python -m jerry` starts the agent with a small overlay at the top of the screen, always
 visible above other windows, and an icon in the system tray.
 
 - **Shows**: the state (Idle, Listening, Thinking, Acting, Blocked, Paused), the microphone
@@ -156,7 +156,7 @@ visible above other windows, and an icon in the system tray.
 - **Buttons**: Pause / Resume (the microphone sends silence, no frames leave, the current task is
   cancelled) and Stop (the same as Esc; play starts the agent again).
 - **Keys**: Ctrl+Alt+S show / hide, Ctrl+Alt+P pause, Ctrl+Alt+T let clicks pass through. If
-  another program already uses one, SkyDive takes Ctrl+Alt+Shift+… and the tray menu shows it.
+  another program already uses one, Jerry takes Ctrl+Alt+Shift+… and the tray menu shows it.
 - **Tray**: show / hide, pause, activation mode, dry run, logs, start with Windows (off by
   default: one shortcut in your Startup folder), quit.
 
@@ -175,16 +175,16 @@ visible above other windows, and an icon in the system tray.
 canvas is enough for a pill, and both need the main thread anyway, so the agent runs in a
 background thread. The window reads a queue; the four loops never call it.
 
-**Timers.** asyncio on Windows (Python 3.12) reads a clock that moves every 15.6 ms. SkyDive uses
-the same event loop with the precise clock (`PreciseLoop` in [app.py](skydive/app.py)). A 10 ms timer is then late by 0.4 / 1.6 ms instead of 5.9 / 6.7 ms (p50 / p95, idle loop, 8 runs each).
+**Timers.** asyncio on Windows (Python 3.12) reads a clock that moves every 15.6 ms. Jerry uses
+the same event loop with the precise clock (`PreciseLoop` in [app.py](jerry/app.py)). A 10 ms timer is then late by 0.4 / 1.6 ms instead of 5.9 / 6.7 ms (p50 / p95, idle loop, 8 runs each).
 `python -m agent.main` and the benchmark still use the normal one.
 
 **Recording it:** Windows hides the overlay from *every* recorder, not only from our agent. For a
-video, start `python -m skydive --recordable`: recorders see it, and the agent paints the area grey.
+video, start `python -m jerry --recordable`: recorders see it, and the agent paints the area grey.
 
 ### Self-test: do the four loops really work together?
 
-`python -m skydive --selftest` runs the real agent on `bench/test_page.html` with a synthetic
+`python -m jerry --selftest` runs the real agent on `bench/test_page.html` with a synthetic
 voice, in four blocks (overlay ON, OFF, OFF, ON): 10 spoken and 10 typed commands with and 10 + 10
 without the overlay, plus commands during which the user simply goes on talking. It counts how
 often each loop gets a turn, how late a 10 ms timer fires, checks captures and focus, and writes
@@ -219,7 +219,7 @@ instruction, so it cancelled an answer that was already on its way. **Not solved
   said "done". The screenshot now goes to the model in medium instead of low resolution. Same saved
   pictures, 27 commands each: low 20 hits, medium 27, for about 40 ms more model time.
 - *A slow agent without a window.* Windows 11 slows down a program without a visible window (our overlay can
-  be hidden): capture 54 instead of 24 ms. `full_speed()` in [win.py](skydive/win.py) switches that off.
+  be hidden): capture 54 instead of 24 ms. `full_speed()` in [win.py](jerry/win.py) switches that off.
 
 - *Lost commands.* If the user went on talking right after a command, the command was lost.
 Speech-to-text keeps the old sentence in front ("Click Cancel. The weather is…"), so every new word
@@ -399,10 +399,10 @@ python -m agent.main
 python -m bench.live                   # the same on the test page, showing what it heard, did and the ms
 
 # 2b. The desktop app: overlay + tray icon + agent
-python -m skydive                      # --dry: nothing is clicked; --recordable: visible in screen recordings
-python -m skydive --selftest           # four loops together, with numbers (real clicks: don't touch the PC)
-python -m skydive.test_overlay         # overlay: always on top, no focus, not captured (no clicks)
-python -m skydive.test_app             # start, pause, stop, hotkeys, tray (fake model, no clicks)
+python -m jerry                      # --dry: nothing is clicked; --recordable: visible in screen recordings
+python -m jerry --selftest           # four loops together, with numbers (real clicks: don't touch the PC)
+python -m jerry.test_overlay         # overlay: always on top, no focus, not captured (no clicks)
+python -m jerry.test_app             # start, pause, stop, hotkeys, tray (fake model, no clicks)
 
 # 3. Real model, typed instruction (the benchmark uses this)
 python -m agent.main --text "click the Save button" --exit-on-done
@@ -436,26 +436,26 @@ the agent's own terminal or editor, they go to the model instead of closing the 
 A sentence that could still grow ("close", "close this", "play", "search …", "open whats…") waits up to 0.6 s
 for speech-to-text's longer version; in the live logs that came up to 0.68 s later ("close" → "close YouTube").
 "close it" and the name of an installed app ("open WhatsApp") do not wait.
-In the SkyDive app also "click on <name>": Windows (UI Automation) tells where the button with that name is, so
+In the Jerry app also "click on <name>": Windows (UI Automation) tells where the button with that name is, so
 no picture and no model are needed. If no button or several fit, a pop-up covers it, or it has consequences (pay, send,
 delete, ...), the model decides as before. A shortcut hint in the name ("Full screen (f)") is ignored. `DIRECT_CLICK=0` turns it off; `python -m agent.main`, the benchmark and the
 self-test never use it. Test: `python -m bench.test_buttons` (`--window`: reads a real browser page, clicks nothing).
-**Video pause** (SkyDive app, `VIDEO_PAUSE=1`): when every screen capture has changed for 2 s without a break
+**Video pause** (Jerry app, `VIDEO_PAUSE=1`): when every screen capture has changed for 2 s without a break
 (a video plays), observe stops taking pictures. A command you give brings back one fresh picture at once
 (about 30 ms) before the model sees it; after 3 s without commands, pictures stop again. Test: `python -m bench.test_video`.
 Talk mode test: `python -m bench.test_talk` (`--voice`: a spoken conversation, dry run).
 
-### SkyDive.exe (optional)
+### Jerry.exe (optional)
 
 ```bash
 pip install pyinstaller
-python -m skydive.build_exe            # about 3 minutes -> dist/SkyDive.exe, one file, 97 MB
+python -m jerry.build_exe            # about 3 minutes -> dist/Jerry.exe, one file, 97 MB
 ```
 
 The API key is never put into the exe: the build searches the finished file for the key and for
 `.env` files, and deletes the exe if it finds one. The exe reads `GEMINI_API_KEY` from your
-environment, or from `%APPDATA%\SkyDive\config.env` (same format as `.env`; also put the other settings
-like `LIVE_MODEL` there). Logs go to `%APPDATA%\SkyDive\bench\logs`. The self-test needs the source.
+environment, or from `%APPDATA%\Jerry\config.env` (same format as `.env`; also put the other settings
+like `LIVE_MODEL` there). Logs go to `%APPDATA%\Jerry\bench\logs`. The self-test needs the source.
 Speech-to-text gets a list of the command words; add your own names with `MY_WORDS=Varanasi,Rajamouli`
 in the same file.
 
@@ -472,7 +472,7 @@ in the same file.
   listening" first, or use `ACTIVATION=wake`, which is stricter.
 - Clicks outside the Windows work area (on the taskbar) are never performed,
   in both agents (`command_blocked`). A guessed click there opens another app.
-- SkyDive's own overlay may cover a target (for example YouTube's search box). A click of the agent goes
+- Jerry's own overlay may cover a target (for example YouTube's search box). A click of the agent goes
   through it to the page, never to the overlay's buttons. If that is not possible (also with
   `--recordable`), the click is refused (`command_blocked`, reason `overlay`).
 - "Close" never picks the agent's own terminal, closes one tab or window at a time, and
@@ -765,13 +765,13 @@ check, not a proof.
 
 ## 60-second demo
 
-Real clicks: set `DRY_RUN=0`, open the test page, and start `python -m skydive --recordable`
+Real clicks: set `DRY_RUN=0`, open the test page, and start `python -m jerry --recordable`
 (without `--recordable` the overlay is missing in the video). Esc stops everything. Record the
 parts separately and cut the start-up.
 
 | Time | Show | Do / say |
 |---|---|---|
-| 0–7 s | Start SkyDive; the pill appears over a normal app | Start `SkyDive.exe --recordable` (or the command). "This is SkyDive. It always floats on top and never takes the focus." |
+| 0–7 s | Start Jerry; the pill appears over a normal app | Start `Jerry.exe --recordable` (or the command). "This is Jerry. It always floats on top and never takes the focus." |
 | 7–20 s | Listening → Thinking → Acting, with the ms in the pill | First "I told him to click save": nothing happens. Then "Click the green Save button." |
 | 20–32 s | Change of mind: Cancel is clicked, never Delete | "Click the red Delete button... no wait, click the gray Cancel button." |
 | 32–38 s | Hover: the last 3 actions. Then Pause and Resume | "It shows everything it did, and I can stop it at any time." |
@@ -792,13 +792,13 @@ agent/core/execute.py   stale checks, local re-target (OpenCV), taskbar guard, p
 agent/core/talk.py      talk mode: which sentences are commands (no wake word)
 agent/core/direct.py    direct commands (open, close, search, scroll) without the model
 agent/core/desktop.py   Windows helpers: Start menu apps, open windows
-agent/core/buttons.py   "click on <name>" without the model (UI Automation), only in the SkyDive app
+agent/core/buttons.py   "click on <name>" without the model (UI Automation), only in the Jerry app
 agent/core/media.py     Windows sound: exact volume, pause / play (not a toggle)
-skydive/app.py          the desktop app: agent in a background thread, pause / stop / restart
-skydive/overlay.py      the pill (tkinter); feed.py: events -> what it shows; win.py: Windows calls
-skydive/tray.py         tray icon; mic.py: level and pause; startup.py: settings, start with Windows
-skydive/selftest.py     --selftest: report and chart; selftest_child.py: one measured block
-skydive/build_exe.py    SkyDive.exe, and the check that no key is inside; test_overlay.py, test_app.py
+jerry/app.py          the desktop app: agent in a background thread, pause / stop / restart
+jerry/overlay.py      the pill (tkinter); feed.py: events -> what it shows; win.py: Windows calls
+jerry/tray.py         tray icon; mic.py: level and pause; startup.py: settings, start with Windows
+jerry/selftest.py     --selftest: report and chart; selftest_child.py: one measured block
+jerry/build_exe.py    Jerry.exe, and the check that no key is inside; test_overlay.py, test_app.py
 agent/remote/           optional WebRTC input: page.html (screen + mic) and server.py (aiortc)
 agent/brain/model.py    Gemini Live client (streaming) + decide_once (request/response)
 agent/brain/infer.py    inference loop: interrupts, speculative start, cost gates

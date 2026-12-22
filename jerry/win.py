@@ -56,8 +56,8 @@ def scale() -> float:
     return user32.GetDpiForSystem() / 96
 
 
-def only_instance(name: str = "SkyDiveAgent") -> bool:
-    """False if SkyDive already runs (two agents would both hear and both click)."""
+def only_instance(name: str = "JerryAgent") -> bool:
+    """False if Jerry already runs (two agents would both hear and both click)."""
     ctypes.set_last_error(0)
     only_instance.handle = kernel32.CreateMutexW(None, False, name)  # kept until we exit
     return ctypes.get_last_error() != 183  # ERROR_ALREADY_EXISTS

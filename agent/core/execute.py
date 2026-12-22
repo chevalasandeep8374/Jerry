@@ -17,7 +17,7 @@ Coordinates arrive normalized 0-1000 and are converted to screen pixels here.
 DRY_RUN=1 logs every command and never touches the mouse or keyboard.
 Safety (not a stale check): a click outside the Windows work area, i.e. on the
 taskbar, is never performed ("command_blocked"): it would open another app.
-A click on the SkyDive overlay means the page underneath, because the model cannot see the
+A click on the Jerry overlay means the page underneath, because the model cannot see the
 overlay: it lets this one click through, or the click is refused (reason "overlay").
 
 Some extra kinds come only from direct.py, never from the model:
@@ -144,7 +144,7 @@ def outside_work_area(cmd: Command, screen_w: int, screen_h: int) -> bool:
     return not (left <= px < right and top <= py < bottom)
 
 
-# Set by the SkyDive overlay: its rectangle (left, top, right, bottom) in screen pixels,
+# Set by the Jerry overlay: its rectangle (left, top, right, bottom) in screen pixels,
 # or None when it is hidden or lets clicks through.
 overlay_rect: tuple[int, int, int, int] | None = None
 # Also set by the overlay: open_overlay(True) lets the mouse through it and says if that worked,

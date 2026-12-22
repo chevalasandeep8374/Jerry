@@ -190,7 +190,7 @@ async def start_remote(state: SharedState, args: argparse.Namespace):
 
 
 async def main(args: argparse.Namespace, on_start=None) -> None:
-    """Run the agent until it is stopped. on_start(state, stop_event) lets the SkyDive app
+    """Run the agent until it is stopped. on_start(state, stop_event) lets the Jerry app
     listen to the events and stop the agent like the Esc key does."""
     state = SharedState(metrics=Metrics(args.run))
     esc_pressed = start_kill_switch(asyncio.get_running_loop())

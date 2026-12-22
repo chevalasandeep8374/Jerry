@@ -1,7 +1,7 @@
 """Test of the app around the agent: start, pause, stop, restart, hotkeys, tray, quit.
 
 Fake model, fake microphone and DRY_RUN=1: nothing is clicked, nothing is sent anywhere.
-Run:  python -m skydive.test_app
+Run:  python -m jerry.test_app
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import threading
 import time
 import types
 
-from skydive import win
+from jerry import win
 
 win.make_dpi_aware()
 os.environ.update(DRY_RUN="1", ACTIVATION="talk")
@@ -21,9 +21,9 @@ import numpy as np  # noqa: E402
 
 from agent.contracts import now  # noqa: E402
 from agent.core import execute, observe, talk  # noqa: E402
-from skydive import mic, startup  # noqa: E402
-from skydive.app import AgentThread, App  # noqa: E402
-from skydive.feed import Feed  # noqa: E402
+from jerry import mic, startup  # noqa: E402
+from jerry.app import AgentThread, App  # noqa: E402
+from jerry.feed import Feed  # noqa: E402
 
 results: list[tuple[str, bool]] = []
 
@@ -129,7 +129,7 @@ def whole_app() -> None:
     check("tray icon is up", app.icon is not None and app.icon.visible)
     menu = [str(i.text).split("\t")[0] for i in app.icon.menu.items]
     check(f"tray menu: {', '.join(m for m in menu if m != '- - - -')}",
-          {"Hide overlay", "Activation", "Open logs", "Quit", "Start SkyDive when Windows starts"} <= set(menu))
+          {"Hide overlay", "Activation", "Open logs", "Quit", "Start Jerry when Windows starts"} <= set(menu))
     check("the focus never moved", win.foreground() == before)
 
     closed = []
@@ -147,7 +147,7 @@ def shortcut() -> None:
         made = startup.starts_with_windows(folder)
         startup.set_start_with_windows(False, folder)
         check("start-with-Windows shortcut: created and removed", made and not startup.starts_with_windows(folder))
-    check("SkyDive does not start with Windows unless the user asks", True if startup.starts_with_windows()
+    check("Jerry does not start with Windows unless the user asks", True if startup.starts_with_windows()
           else not os.path.exists(startup.shortcut_path()))
 
 

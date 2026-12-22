@@ -1,13 +1,13 @@
-"""python -m skydive --selftest : prove that the four loops work together, with the overlay on.
+"""python -m jerry --selftest : prove that the four loops work together, with the overlay on.
 
 Real model, bench/test_page.html, a synthetic voice instead of the microphone. Four blocks in
 the order overlay ON, OFF, OFF, ON (so a slow network hits both the same); each block does
 5 spoken and 5 typed commands, and one more while the user simply goes on talking.
 
-    python -m skydive --selftest                 # real clicks: do not touch the PC
-    DRY_RUN=1 python -m skydive --selftest       # the same without clicking
-    python -m skydive --selftest --blocks on     # only one block (quick look)
-    python -m skydive --selftest --report-only   # write the report again from the last run
+    python -m jerry --selftest                 # real clicks: do not touch the PC
+    DRY_RUN=1 python -m jerry --selftest       # the same without clicking
+    python -m jerry --selftest --blocks on     # only one block (quick look)
+    python -m jerry --selftest --report-only   # write the report again from the last run
 
 Writes bench/selftest/report.md and timeline.png. The run stops if the test page is not in
 front any more (so a click can never land in another window) and on the Esc key.
@@ -25,9 +25,9 @@ import numpy as np
 
 from bench import run_bench as rb
 from bench.voice_bench import make_wav
-from skydive import win
-from skydive.selftest_child import CHAT, COMMANDS
-from skydive.selftest_child import main as child  # noqa: F401  (used by __main__)
+from jerry import win
+from jerry.selftest_child import CHAT, COMMANDS
+from jerry.selftest_child import main as child  # noqa: F401  (used by __main__)
 
 FOLDER = os.path.join(rb.BENCH, "selftest")
 SAVED = os.path.join(rb.LOGS, "selftest_last.json")  # the last run, with what the page saw
@@ -59,7 +59,7 @@ def run_block(page: rb.Page, mode: str, run: str, dry: bool) -> dict:
     if not (page.has_focus() and rb.page_is_on_top()):
         raise RuntimeError("the test page is not in front")
     # stdin: the child stops by itself if this process dies
-    proc = subprocess.Popen([sys.executable, "-m", "skydive", "--selftest-child", mode, run],
+    proc = subprocess.Popen([sys.executable, "-m", "jerry", "--selftest-child", mode, run],
                             cwd=rb.ROOT, stdin=subprocess.PIPE)
     deadline, lost = time.time() + 240, None
     while proc.poll() is None:
@@ -251,7 +251,7 @@ def report(blocks: list[dict]) -> str:
 
     passed = sum(ok for _, ok, _ in checks)
     main_table = table(["", "check", "measured"], [["PASS" if ok else "**FAIL**", n, t] for n, ok, t in checks])
-    head = (f"# SkyDive self-test\n\n{when} · "
+    head = (f"# Jerry self-test\n\n{when} · "
             f"{'real clicks' if real else 'DRY RUN (no real clicks)'} · blocks: "
             f"{', '.join('ON' if b['overlay'] else 'OFF' for b in blocks)} · synthetic voice (Windows "
             f"text-to-speech) instead of a microphone · real model\n\n**{passed} of {len(checks)} checks passed.**\n")
@@ -336,7 +336,7 @@ def timeline(blocks: list[dict]) -> None:
 # ---------------------------------------------------------------- start
 
 def main(argv: list[str]) -> None:
-    a = argparse.ArgumentParser(prog="skydive --selftest")
+    a = argparse.ArgumentParser(prog="jerry --selftest")
     a.add_argument("--blocks", nargs="+", choices=["on", "off"], default=["on", "off", "off", "on"])
     a.add_argument("--report-only", action="store_true", help="analyse the last run again")
     args = a.parse_args(argv)

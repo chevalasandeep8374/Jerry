@@ -1,4 +1,4 @@
-"""The SkyDive app: overlay + tray icon + hotkeys in front, the agent behind.
+"""The Jerry app: overlay + tray icon + hotkeys in front, the agent behind.
 
     main thread   : the overlay (tkinter) and everything the user clicks
     agent thread  : asyncio with the four loops, exactly agent/main.py
@@ -21,8 +21,8 @@ import traceback
 from agent import main as agent_main
 from agent.contracts import Intent, now
 from agent.core import execute, observe, talk
-from skydive import mic, startup, win
-from skydive.feed import Feed
+from jerry import mic, startup, win
+from jerry.feed import Feed
 
 
 class PreciseLoop(asyncio.ProactorEventLoop):
@@ -131,7 +131,7 @@ class App:
 
     def __init__(self, arguments: list[str] = (), visible_to_recorders: bool = False,
                  agent: AgentThread | None = None, tray: bool = True) -> None:
-        from skydive.overlay import Overlay
+        from jerry.overlay import Overlay
         self.feed = agent.feed if agent else Feed()
         self.agent = agent or AgentThread(self.feed, arguments)
         self.asked: queue.SimpleQueue = queue.SimpleQueue()  # orders from other threads
@@ -144,7 +144,7 @@ class App:
         self.hotkeys.start()
         self.icon = None
         if tray:
-            from skydive import tray as tray_module
+            from jerry import tray as tray_module
             self.icon = tray_module.create(self)
             self.icon.run_detached()
         self.overlay.root.after(50, self._work)
@@ -244,12 +244,12 @@ class App:
 
 def main(arguments: list[str], visible_to_recorders: bool = False) -> None:
     if not win.only_instance():
-        win.user32.MessageBoxW(None, "SkyDive is already running. Look for its icon in the system tray.",
-                               "SkyDive", 0x40)
+        win.user32.MessageBoxW(None, "Jerry is already running. Look for its icon in the system tray.",
+                               "Jerry", 0x40)
         return
     if not os.getenv("GEMINI_API_KEY"):
         os.makedirs(startup.CONFIG_DIR, exist_ok=True)
         win.user32.MessageBoxW(None, "No Gemini API key found. Put this line in the file\n"
-                               f"{startup.CONFIG}\n\nGEMINI_API_KEY=your key", "SkyDive", 0x30)
+                               f"{startup.CONFIG}\n\nGEMINI_API_KEY=your key", "Jerry", 0x30)
         sys.exit(1)
     App(arguments, visible_to_recorders).run()

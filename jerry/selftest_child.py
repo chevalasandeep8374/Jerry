@@ -1,5 +1,5 @@
 """One block of the self-test: the real agent, with or without the overlay, does 5 spoken and
-5 typed commands. Started by skydive/selftest.py, which owns the test page and the report.
+5 typed commands. Started by jerry/selftest.py, which owns the test page and the report.
 
 What is measured, and how:
   heartbeats : every task of a loop is wrapped (Counted), so we know each time asyncio gave
@@ -26,9 +26,9 @@ from agent import main as agent_main
 from agent.contracts import now
 from agent.core import execute, observe
 from bench.voice_bench import load_speech
-from skydive import win
-from skydive.app import AgentThread, App
-from skydive.feed import Feed
+from jerry import win
+from jerry.app import AgentThread, App
+from jerry.feed import Feed
 
 LOOPS = ("observe", "listen", "infer", "execute", "talk", "direct")  # order of main.build_loops
 COMMANDS = [("Click the green Save button.", "save"), ("Click the gray Cancel button.", "cancel"),
@@ -330,6 +330,6 @@ class Block:
 
 
 def main(overlay_on: bool, run: str) -> None:
-    from skydive.selftest import speech_files
+    from jerry.selftest import speech_files
     observe.TRACE = True
     Block(overlay_on, run, speech_files(), not execute.dry_run()).go()

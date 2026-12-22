@@ -1720,7 +1720,7 @@ async def run(
                 )
                 if b_reason == "overlay":
                     note_parts.append(
-                        f"your last click at ({bx}, {by}) was blocked: that area is the SkyDive overlay. "
+                        f"your last click at ({bx}, {by}) was blocked: that area is the Jerry overlay. "
                         "Aim at a different spot on the target away from that area (or call done() if covered)."
                     )
                 else:

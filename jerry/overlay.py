@@ -4,7 +4,7 @@ Why tkinter: it comes with Python, one Canvas is enough for a pill, and it can o
 thread while the asyncio agent runs in another thread. The agent never waits for this window:
 every 33 ms the window itself collects what is new (Feed) and redraws only what changed.
 
-Windows rules it follows (skydive/win.py):
+Windows rules it follows (jerry/win.py):
   always on top, never takes the focus, no taskbar or Alt+Tab entry, left out of screen
   captures (so the model never sees it), and a click of the agent goes through it to the
   page underneath, never to our buttons.
@@ -16,8 +16,8 @@ import tkinter.font as tkfont
 
 from agent.contracts import now
 from agent.core import execute, observe
-from skydive import win
-from skydive.feed import Feed, Status
+from jerry import win
+from jerry.feed import Feed, Status
 
 WIDTH, HEIGHT, EXPANDED = 420, 56, 130  # logical px (x1.25 on a 125% display)
 TOP_MARGIN = 8
@@ -45,7 +45,7 @@ class Overlay:
         win.user32.LockSetForegroundWindow(1)
         self.root = tk.Tk()
         self.root.withdraw()
-        self.root.title("SkyDive")
+        self.root.title("Jerry")
         self.root.overrideredirect(True)            # no title bar
         self.root.config(bg=KEY)
         self.root.attributes("-topmost", True, "-alpha", 0.92, "-transparentcolor", KEY)

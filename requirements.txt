@@ -26,6 +26,6 @@ matplotlib>=3.8
 google-genai
 webrtcvad-wheels>=2.0   # local end-of-speech detection (without it: a cruder loudness check)
 
-# SkyDive desktop app (skydive/): tray icon. The overlay itself is tkinter (part of Python).
+# Jerry desktop app (jerry/): tray icon. The overlay itself is tkinter (part of Python).
 pystray>=0.19
-# pyinstaller                   # only to build SkyDive.exe, see README
+# pyinstaller                   # only to build Jerry.exe, see README
