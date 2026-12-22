@@ -1,0 +1,35 @@
+{"t": 898602.3753263, "event": "agent_started", "mode": "baseline", "mock": false, "call": "stream_collected", "dry_run": false, "text": "Scroll down to the bottom of the page and click the 'Back to top' button."}
+{"t": 898602.9727192, "event": "speech_end", "source": "text", "text": "Scroll down to the bottom of the page and click the 'Back to top' button.", "intent_version": 1}
+{"t": 898603.0867355, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 21270, "capture_ms": 110.0}
+{"t": 898603.0868112, "event": "model_request_sent", "frame_id": 1, "intent_version": 1}
+{"t": 898603.6928343, "event": "model_first_token", "intent_version": 1}
+{"t": 898603.6952358, "event": "command_parsed", "kind": "scroll", "args": {"x": 500, "y": 500, "amount": -1000}}
+{"t": 898604.1094405, "event": "model_usage", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 1, "intent_version": 1, "input_tokens": 1119, "output_tokens": 11, "cached_tokens": 0}
+{"t": 898604.109604, "event": "model_turn_complete", "intent_version": 1, "commands": 1}
+{"t": 898604.1213874, "event": "command_executed", "kind": "scroll", "args": {"x": 500, "y": 500, "amount": -1000}, "frame_id": 1, "intent_version": 1, "latency_ms": 428.6, "dry_run": false}
+{"t": 898604.3235165, "event": "frame_captured", "frame_id": 2, "changed_ratio": 1.0, "bytes": 12681, "capture_ms": 97.7}
+{"t": 898604.3237352, "event": "model_request_sent", "frame_id": 2, "intent_version": 1}
+{"t": 898604.8895909, "event": "model_first_token", "intent_version": 1}
+{"t": 898604.889689, "event": "command_parsed", "kind": "scroll", "args": {"x": 500, "y": 500, "amount": -1000}}
+{"t": 898605.5011751, "event": "model_usage", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 2, "intent_version": 1, "input_tokens": 1441, "output_tokens": 11, "cached_tokens": 0}
+{"t": 898605.5013109, "event": "model_turn_complete", "intent_version": 1, "commands": 1}
+{"t": 898605.512527, "event": "command_executed", "kind": "scroll", "args": {"x": 500, "y": 500, "amount": -1000}, "frame_id": 2, "intent_version": 1, "latency_ms": 622.9, "dry_run": false}
+{"t": 898605.711121, "event": "frame_captured", "frame_id": 3, "changed_ratio": 1.0, "bytes": 12805, "capture_ms": 90.4}
+{"t": 898605.7113293, "event": "model_request_sent", "frame_id": 3, "intent_version": 1}
+{"t": 898606.2857494, "event": "model_first_token", "intent_version": 1}
+{"t": 898606.2859151, "event": "command_parsed", "kind": "scroll", "args": {"x": 500, "y": 500, "amount": -1000}}
+{"t": 898606.9548195, "event": "model_usage", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 3, "intent_version": 1, "input_tokens": 1763, "output_tokens": 11, "cached_tokens": 0}
+{"t": 898606.9551806, "event": "model_turn_complete", "intent_version": 1, "commands": 1}
+{"t": 898606.9665351, "event": "command_executed", "kind": "scroll", "args": {"x": 500, "y": 500, "amount": -1000}, "frame_id": 3, "intent_version": 1, "latency_ms": 680.8, "dry_run": false}
+{"t": 898607.1602738, "event": "frame_captured", "frame_id": 4, "changed_ratio": 1.0, "bytes": 13947, "capture_ms": 85.1}
+{"t": 898607.1604873, "event": "model_request_sent", "frame_id": 4, "intent_version": 1}
+{"t": 898607.7615156, "event": "model_first_token", "intent_version": 1}
+{"t": 898607.7617023, "event": "command_parsed", "kind": "scroll", "args": {"x": 500, "y": 500, "amount": -1000}}
+{"t": 898607.7618797, "event": "command_parsed", "kind": "click", "args": {"x": 95, "y": 887}}
+{"t": 898607.7620689, "event": "command_parsed", "kind": "done", "args": {}}
+{"t": 898608.1524983, "event": "model_usage", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 4, "intent_version": 1, "input_tokens": 1119, "output_tokens": 4, "cached_tokens": 0}
+{"t": 898608.1526761, "event": "model_turn_complete", "intent_version": 1, "commands": 3}
+{"t": 898608.1638665, "event": "command_executed", "kind": "scroll", "args": {"x": 500, "y": 500, "amount": -1000}, "frame_id": 4, "intent_version": 1, "latency_ms": 402.4, "dry_run": false}
+{"t": 898608.1835336, "event": "command_executed", "kind": "click", "args": {"x": 95, "y": 887}, "frame_id": 4, "intent_version": 1, "latency_ms": 421.7, "dry_run": false}
+{"t": 898608.1836471, "event": "command_executed", "kind": "done", "args": {}, "frame_id": 4, "intent_version": 1, "latency_ms": 421.6, "dry_run": false}
+{"t": 898608.2597693, "event": "agent_stopped", "reason": "done"}

@@ -1,0 +1,33 @@
+{"t": 898361.7432432, "event": "agent_started", "mode": "concurrent", "mock": false, "dry_run": false, "text": "Click the red Delete button."}
+{"t": 898366.2124339, "event": "direct_ready", "apps": 162}
+{"t": 898367.7485889, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 21257, "capture_ms": 228.1}
+{"t": 898368.1217758, "event": "live_connected", "model": "gemini-3.1-flash-live-preview", "modalities": ["AUDIO"]}
+{"t": 898368.1272477, "event": "frame_prefilled", "frame_id": 1, "bytes": 21257, "standby": false}
+{"t": 898370.5401965, "event": "speech_end", "source": "text", "text": "Click the red Delete button.", "intent_version": 1}
+{"t": 898370.5409014, "event": "transcript", "text": "Click the red Delete button.", "final": true, "version": 1}
+{"t": 898370.580358, "event": "infer_call", "call_count": 1, "frame_id": 1, "intent_version": 1, "speculative": false, "changed_ratio": 1.0, "verify_done": false}
+{"t": 898370.5811606, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 1, "intent_version": 1, "intent_text": "Click the red Delete button.", "prefilled": true}
+{"t": 898370.9495897, "event": "speech_end", "source": "text", "text": "No wait, click the Cancel button instead.", "intent_version": 2}
+{"t": 898370.9500849, "event": "transcript", "text": "No wait, click the Cancel button instead.", "final": true, "version": 2}
+{"t": 898370.951312, "event": "intent_changed", "text": "No wait, click the Cancel button instead.", "version": 2, "previous_version": 1, "speculative_cancelled": false}
+{"t": 898370.9519122, "event": "cancelled", "generation": 1, "reason": "intent_changed"}
+{"t": 898370.9714277, "event": "infer_call", "call_count": 2, "frame_id": 1, "intent_version": 2, "speculative": false, "changed_ratio": 1.0, "verify_done": false}
+{"t": 898370.972599, "event": "live_swapped_standby", "model": "gemini-3.1-flash-live-preview", "prefilled_frame_id": null}
+{"t": 898370.9726701, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 1, "intent_version": 2, "intent_text": "No wait, click the Cancel button instead.", "prefilled": false}
+{"t": 898371.4796394, "event": "model_first_token", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 1, "intent_version": 2}
+{"t": 898371.4798474, "event": "command_parsed", "mode": "live_stream", "kind": "click", "args": {"x": 161, "y": 343}, "frame_id": 1, "intent_version": 2}
+{"t": 898371.485923, "event": "command_parsed", "mode": "live_stream", "kind": "done", "args": {}, "frame_id": 1, "intent_version": 2}
+{"t": 898371.5563164, "event": "command_executed", "kind": "click", "args": {"x": 161, "y": 343}, "frame_id": 1, "intent_version": 2, "latency_ms": 76.5, "exec_ms": 68.2, "dry_run": false, "region_change": 0.038}
+{"t": 898371.9422539, "event": "model_usage", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 1, "intent_version": 2, "input_tokens": 1110, "output_tokens": 4, "cached_tokens": 0}
+{"t": 898372.2183208, "event": "frame_captured", "frame_id": 2, "changed_ratio": 0.0017, "bytes": 21585, "capture_ms": 101.5}
+{"t": 898372.2430643, "event": "infer_call", "call_count": 3, "frame_id": 2, "intent_version": 2, "speculative": false, "changed_ratio": 0.0017, "verify_done": true}
+{"t": 898372.2438647, "event": "model_request_sent", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 2, "intent_version": 2, "intent_text": "No wait, click the Cancel button instead.", "prefilled": false}
+{"t": 898372.5431799, "event": "observe_stats", "captured": 120, "sent": 2, "dropped": 118}
+{"t": 898372.7622589, "event": "model_first_token", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 2, "intent_version": 2}
+{"t": 898372.7624774, "event": "command_parsed", "mode": "live_stream", "kind": "done", "args": {}, "frame_id": 2, "intent_version": 2}
+{"t": 898373.1947916, "event": "model_usage", "mode": "live_stream", "model": "gemini-3.1-flash-live-preview", "frame_id": 2, "intent_version": 2, "input_tokens": 1546, "output_tokens": 4, "cached_tokens": 0}
+{"t": 898373.2159547, "event": "live_swapped_standby", "model": "gemini-3.1-flash-live-preview", "prefilled_frame_id": null}
+{"t": 898373.2183551, "event": "frame_prefilled", "frame_id": 2, "bytes": 21585, "standby": false}
+{"t": 898373.2187156, "event": "command_executed", "kind": "done", "args": {}, "frame_id": 2, "intent_version": 2, "latency_ms": 456.2, "exec_ms": 23.6, "dry_run": false}
+{"t": 898373.2259617, "event": "agent_stopped", "reason": "done"}
+{"t": 898373.2262382, "event": "observe_stats", "captured": 17, "sent": 0, "dropped": 17, "final": true, "total_captured": 137, "total_sent": 2}
