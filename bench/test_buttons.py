@@ -143,6 +143,8 @@ real_windows = desktop.list_windows
 
 def main() -> None:
     results = [(f"{text!r} -> {outcome(text)}", outcome(text) == want) for text, want in SENTENCES.items()]
+    results.append(("'full screen' is the exact name of 'Full screen (f)' (no extra wait)",
+                    buttons.choose("full screen", PAGE)[1] is True))
     if "--window" in sys.argv:
         results += window()
     desktop.load_apps = lambda: None

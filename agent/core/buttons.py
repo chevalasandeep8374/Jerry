@@ -69,7 +69,9 @@ def choose(wanted: str, buttons: list[Button]) -> tuple[Button, bool] | None:
         said = said[:-1]
     if RISKY & set(said):
         return None
-    named = [(b, desktop.words(b.name)) for b in buttons if not kinds or b.kind in kinds]
+    # "Full screen (f)": YouTube adds the keyboard shortcut to the name. Nobody says it.
+    named = [(b, desktop.words(re.sub(r"\s*\([^()]{1,15}\)$", "", b.name)))
+             for b in buttons if not kinds or b.kind in kinds]
 
     for name in [" ".join(said), *OTHER_NAMES.get(" ".join(said), [])]:
         if found := [b for b, words in named if words == name.split()]:
