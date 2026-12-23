@@ -35,7 +35,7 @@ from agent.brain._text import (
     strip_finished_sentences as _strip_finished_sentences,
     strip_leftover_prefix as _strip_leftover_prefix,
 )
-from agent.contracts import Intent, SharedState, now
+from agent.contracts import Intent, SharedState, new_version, now
 
 SAMPLE_RATE = 16_000
 CHANNELS = 1
@@ -90,7 +90,7 @@ DEFAULT_STT_MODELS = (
 
 def _next_version(state: SharedState) -> int:
     current = state.intent.get()
-    return (current.version if current is not None else 0) + 1
+    return new_version((current.version if current is not None else 0) + 1)
 
 
 def _publish_intent(

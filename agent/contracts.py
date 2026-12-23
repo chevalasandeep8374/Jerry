@@ -54,6 +54,20 @@ class Intent:
     ts: float     # now()
 
 
+_version_lock = threading.Lock()
+_last_version = 0
+
+
+def new_version(at_least: int = 0) -> int:
+    """The next intent version, never used before. listen, the planner (agent/core/task.py)
+    and typed instructions all take theirs from here, so versions only go up: execute and
+    infer treat a smaller version as old (and listen starts again on every "Hey Jerry")."""
+    global _last_version
+    with _version_lock:
+        _last_version = max(_last_version + 1, at_least)
+        return _last_version
+
+
 @dataclass
 class Command:
     """One UI action. Coordinates are NORMALIZED 0-1000 on x and y.

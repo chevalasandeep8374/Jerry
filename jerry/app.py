@@ -19,7 +19,7 @@ import time
 import traceback
 
 from agent import main as agent_main
-from agent.contracts import Intent, now
+from agent.contracts import Intent, new_version, now
 from agent.core import assistant, execute, observe, talk
 from jerry import mic, startup, win
 from jerry.feed import Feed
@@ -102,7 +102,7 @@ class AgentThread:
         """A typed instruction takes the same way as a spoken one."""
         def put() -> None:
             slot, metrics = self.state.heard, self.state.metrics
-            version = (slot.get().version if slot.get() else 0) + 1
+            version = new_version((slot.get().version if slot.get() else 0) + 1)
             metrics.log("speech_end", source="text", text=text, intent_version=version)
             slot.put(Intent(text, version, True, now()))
             self.state.state_changed.set()

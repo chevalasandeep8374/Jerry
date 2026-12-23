@@ -327,6 +327,9 @@ def looks_complete_instruction(text: str) -> bool:
     w = normalize_words(text)
     if not w:
         return False
+    # "Hey Jerry, open": the wake words say nothing about the command ("open" is unfinished).
+    while len(w) > 1 and w[0] in ("hey", "jerry", "ok", "okay"):
+        w = w[1:]
     while len(w) > 1 and w[-1] in _TRAILING_POLITE_WORDS:
         w = w[:-1]
     if len(w) == 1:
