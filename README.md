@@ -430,7 +430,9 @@ Direct commands: "open <app or website>", "close this / this tab / this window /
 "search <words> [on YouTube]", "scroll up / down", "minimize this / <name>",
 "pause / play the video", "increase / decrease the volume", "set the volume to 60", "mute",
 "press enter", "reload the page", "go back / forward", "new / next / previous tab",
-"make it full screen" (F in a YouTube tab, otherwise F11), "escape from / exit full screen" (Esc in a YouTube tab, otherwise F11). Offline test: `python -m bench.test_direct`.
+"make it full screen" (F in a YouTube tab, otherwise F11), "escape from / exit full screen" (Esc in a YouTube tab, otherwise F11).
+A word said twice counts once ("Pause. Pause." = "pause"). A search with a second step ("search a picture
+and set it as my status") goes to the model. Offline test: `python -m bench.test_direct`.
 "close this", "minimize" and "make it full screen" only act on the window in front: when that is the desktop or
 the agent's own terminal or editor, they go to the model instead of closing the window behind it.
 A sentence that could still grow ("close", "close this", "play", "search …", "open whats…") waits up to 0.6 s
@@ -461,7 +463,9 @@ in the same file.
 
 ### Safety
 - `DRY_RUN=1`: every action is logged, the mouse and keyboard are never touched.
-- **Esc** (pressed anywhere) stops all loops immediately (pynput kill switch).
+- **Esc** (pressed anywhere) stops all loops immediately (pynput kill switch). An Esc that the
+  agent presses itself ("exit full screen", or the model's `press_key`) is ignored for 0.3 s, so
+  the agent does not stop itself. Test with two real Esc presses: `python -m bench.test_esc`.
 - `pyautogui.FAILSAFE` stays on: moving the mouse into a screen corner stops the agent.
 - The benchmark only clicks for real while the test page is the focused
   window *and* really the window under the click points. If it loses focus or is
@@ -808,5 +812,5 @@ agent/brain/mock_model.py   fake model for tests without the API
 baseline/               sequential agent (+ temp_mock.py, only used if agent/brain is missing)
 bench/                  tasks, test page, runners (run_bench, voice_bench, webrtc_latency),
                         test_retarget.py, test_direct.py, test_talk.py, test_buttons.py, test_video.py,
-                        test_brain_text.py, test_prefill.py, safety_test.py, results
+                        test_brain_text.py, test_prefill.py, test_esc.py, safety_test.py, results
 ```
