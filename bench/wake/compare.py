@@ -1,6 +1,7 @@
 """Compare the two local wake-word detectors on YOUR recordings (bench/wake/record.py).
 
-    python -m bench.wake.compare            -> table + bench/wake/results.md
+    python -m bench.wake.compare                  -> table + bench/wake/results.md
+    python -m bench.wake.compare --folder set2    -> the second set (results_set2.md)
 
 Per detector: "Hey Jerry" found (target >= 18/20), one-breath "Hey Jerry, open YouTube" found,
 stop phrases found and how fast after the end of the phrase (target < 300 ms), "Stop the
@@ -9,6 +10,7 @@ Only the summary numbers are written to the results file, never the audio.
 """
 from __future__ import annotations
 
+import argparse
 import glob
 import os
 import statistics
@@ -43,8 +45,25 @@ def events(spotter, audio: np.ndarray) -> list[tuple[str, float]]:
     return found
 
 
+def bad_take(audio: np.ndarray) -> bool:
+    """No speech, or speech from the first moment on: the start was cut off (old recorder)."""
+    frames = audio[: len(audio) // 320 * 320].astype(np.float32).reshape(-1, 320)
+    loud = np.flatnonzero(np.sqrt((frames ** 2).mean(axis=1)) > 300)
+    return loud.size < 5 or loud[0] * 0.02 < 0.2
+
+
 def files(prefix: str) -> list[str]:
-    return sorted(glob.glob(os.path.join(REC, f"{prefix}_[0-9]*.wav")))
+    """Only good takes; the bad ones are listed in SKIPPED."""
+    good = []
+    for f in sorted(glob.glob(os.path.join(REC, f"{prefix}_[0-9]*.wav"))):
+        if prefix != "talk" and bad_take(load(f)):
+            SKIPPED.add(os.path.basename(f))
+        else:
+            good.append(f)
+    return good
+
+
+SKIPPED: set[str] = set()
 
 
 def evaluate(name: str, spotter) -> dict:
@@ -98,10 +117,16 @@ def fmt(hit_n_delays) -> str:
 
 
 def main() -> None:
+    global REC
+    p = argparse.ArgumentParser()
+    p.add_argument("--folder", default="")
+    args = p.parse_args()
+    REC = os.path.join(HERE, "recordings", args.folder)
     if not files("hey_jerry"):
         raise SystemExit("No recordings yet: run  python -m bench.wake.record  first.")
     detectors = [("Vosk, Indian English model", lambda: wake.VoskSpotter("vosk-model-small-en-in-0.4")),
-                 ("Vosk, US English model", lambda: wake.VoskSpotter("vosk-model-small-en-us-0.15"))]
+                 ("Vosk, US English model", lambda: wake.VoskSpotter("vosk-model-small-en-us-0.15")),
+                 ("Vosk, both models (either one)", lambda: wake.make("vosk2"))]
     if os.path.exists(os.path.join(wake.MODELS, "hey_jerry_oww.npz")):
         detectors.append(("openWakeWord + our classifier", lambda: wake.OwwSpotter()))
     rows = [evaluate(name, make()) for name, make in detectors]
@@ -113,11 +138,14 @@ def main() -> None:
                      f"| {r['not_stop'][3]}/{r['not_stop'][1]} | {r['near'][3]}/{r['near'][1]} "
                      f"| {r['talk_events']} in {r['talk_min']:.1f} min | {r['cpu'] * 100:.1f}% of one core |")
     table = "\n".join(lines)
-    print(table)
-    with open(os.path.join(HERE, "results.md"), "w", encoding="utf-8") as f:
+    skipped = (f"Skipped {len(SKIPPED)} takes with no speech or a cut-off start: "
+               + ", ".join(sorted(SKIPPED))) if SKIPPED else "No takes skipped."
+    print(table + "\n" + skipped)
+    name = f"results_{args.folder}.md" if args.folder else "results.md"
+    with open(os.path.join(HERE, name), "w", encoding="utf-8") as f:
         f.write("# Wake word: Vosk vs openWakeWord on the user's voice\n\n"
                 f"Run {time.strftime('%Y-%m-%d %H:%M')}. Recordings: bench/wake/record.py (not in git).\n\n"
-                + table + "\n")
+                + table + "\n\n" + skipped + "\n")
 
 
 if __name__ == "__main__":

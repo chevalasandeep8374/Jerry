@@ -1,6 +1,7 @@
 """Record YOUR voice to test the wake word (about 7 minutes). Run it yourself in a terminal:
 
-    python -m bench.wake.record
+    python -m bench.wake.record                     -> bench/wake/recordings/
+    python -m bench.wake.record --folder set2 --without talk   -> a second set, for a fair test
 
 Each phrase: a beep, then speak while the line says RECORDING. Files go to
 bench/wake/recordings/ (git ignores this folder: your voice is never committed).
@@ -9,6 +10,7 @@ To redo one take, delete its .wav file and run the script again.
 """
 from __future__ import annotations
 
+import argparse
 import os
 import sys
 import time
@@ -48,31 +50,62 @@ def save(path: str, audio: np.ndarray) -> None:
         f.writeframes(audio.tobytes())
 
 
+def problem(audio: np.ndarray) -> str:
+    """Why a take is no good, or "" if it is fine."""
+    frames = audio[: len(audio) // 320 * 320].astype(np.float32).reshape(-1, 320)
+    loud = np.flatnonzero(np.sqrt((frames ** 2).mean(axis=1)) > 300)
+    if loud.size < 5:
+        return "I heard nothing"
+    if loud[0] * 0.02 < 0.1:
+        return "you started before the beep ended"
+    if (loud[-1] + 1) * 0.02 > len(audio) / RATE - 0.1:
+        return "you were still speaking when the time ended"
+    return ""
+
+
 def main() -> None:
-    os.makedirs(OUT, exist_ok=True)
+    p = argparse.ArgumentParser()
+    p.add_argument("--folder", default="", help="a sub-folder of recordings/, e.g. set2")
+    p.add_argument("--without", nargs="*", default=[], help="sets to skip, e.g. talk")
+    args = p.parse_args()
+    out = os.path.join(OUT, args.folder)
+    os.makedirs(out, exist_ok=True)
     print(f"Microphone: {sd.query_devices(kind='input')['name']}")
-    print("Sit as you normally use the laptop. Speak at your normal volume.\n")
+    print("Sit as you normally use the laptop. Speak at your normal volume.")
+    print("Start speaking right AFTER the beep.\n")
+    # ONE stream for the whole session: opening a new one after every beep lost the start of "Hey".
+    stream = sd.InputStream(samplerate=RATE, channels=1, dtype="int16")
+    stream.start()
     counts: dict[str, int] = {}
     for prefix, phrase, times, seconds in SETS:
+        if prefix in args.without:
+            continue
         todo = []
         for _ in range(times):
             counts[prefix] = counts.get(prefix, 0) + 1
-            path = os.path.join(OUT, f"{prefix}_{counts[prefix]:02d}.wav")
+            path = os.path.join(out, f"{prefix}_{counts[prefix]:02d}.wav")
             if not os.path.exists(path):
                 todo.append(path)
         if not todo:
             continue
         input(f'\nNext: say  "{phrase}"  {len(todo)} time(s). Press Enter to start...')
-        for i, path in enumerate(todo, 1):
+        i = 0
+        while i < len(todo):
             time.sleep(0.6)
             beep()
-            print(f"  [{i}/{len(todo)}] RECORDING {seconds:.0f} s ...", end="", flush=True)
-            audio = sd.rec(int(seconds * RATE), samplerate=RATE, channels=1, dtype="int16")
-            sd.wait()
-            save(path, audio[:, 0])
-            level = int(np.abs(audio).max())
-            print(" saved" + ("   (very quiet: speak a bit louder?)" if level < 1500 else ""))
-    print(f"\nDone. {len(os.listdir(OUT))} files in {OUT}")
+            stream.read(stream.read_available)  # forget what came before the end of the beep
+            print(f"  [{i + 1}/{len(todo)}] RECORDING {seconds:.0f} s ...", end="", flush=True)
+            audio, _ = stream.read(int(seconds * RATE))
+            audio = audio[:, 0].copy()
+            why = problem(audio) if prefix != "talk" else ""
+            if why:
+                print(f" {why}: once more")
+                continue
+            save(todo[i], audio)
+            i += 1
+            print(" saved")
+    stream.stop()
+    print(f"\nDone. {len(os.listdir(out))} files in {out}")
 
 
 if __name__ == "__main__":

@@ -1,7 +1,8 @@
 """Local wake word and stop phrase: "Hey Jerry" wakes Jerry, "Hey Jerry, stop" / "Stop now" /
 "Go to sleep" stop it. Runs on this PC only: no audio goes to the cloud for this.
 
-Two detectors with the same interface; bench/wake/compare.py measures both on the user's voice:
+Two detectors with the same interface; bench/wake/compare.py measures both on the user's voice
+(the default, "vosk2", runs the Indian and the US Vosk models together: best on the user's takes):
 
     spotter.feed(pcm)  -> "wake", "stop" or None      pcm: int16 numpy array, 16 kHz mono
     spotter.reset()
@@ -128,7 +129,35 @@ class OwwSpotter:
         return event
 
 
-def make(name: str = "") -> VoskSpotter | OwwSpotter:
-    """WAKE_ENGINE=vosk|oww chooses (bench/wake/compare.py says which is better)."""
-    name = name or os.getenv("WAKE_ENGINE", "vosk")
-    return OwwSpotter() if name == "oww" else VoskSpotter()
+class EitherSpotter:
+    """Several detectors on the same audio: an event if ANY of them hears it. The Indian and
+    the US Vosk models miss different takes of the user's voice."""
+
+    def __init__(self, *spotters) -> None:
+        self.spotters = spotters
+        self.reset()
+
+    def reset(self) -> None:
+        for s in self.spotters:
+            s.reset()
+        self.recent: dict[str, int] = {}  # kind -> chunks since it fired (no double events)
+
+    def feed(self, pcm: np.ndarray) -> str | None:
+        kinds = [s.feed(pcm) for s in self.spotters]
+        for kind in self.recent:
+            self.recent[kind] += 1
+        for kind in kinds:
+            if kind and self.recent.get(kind, 99) > 25:  # 1.5 s at 60 ms chunks
+                self.recent[kind] = 0
+                return kind
+        return None
+
+
+def make(name: str = "") -> VoskSpotter | OwwSpotter | EitherSpotter:
+    """WAKE_ENGINE=vosk|vosk2|oww chooses (bench/wake/compare.py says which is better)."""
+    name = name or os.getenv("WAKE_ENGINE", "vosk2")  # both Vosk models: best on the user's voice
+    if name == "oww":
+        return OwwSpotter()
+    if name == "vosk2":
+        return EitherSpotter(VoskSpotter("vosk-model-small-en-in-0.4"), VoskSpotter("vosk-model-small-en-us-0.15"))
+    return VoskSpotter()
