@@ -27,6 +27,10 @@ STOP_PHRASES = ("hey jerry stop", "jerry stop", "stop now", "go to sleep")
 DECOYS = ("hey", "stop", "jerry", "hey jenny", "hey cherry", "hey very", "hey there", "hey sorry", "hey merry",
           "jenny", "cherry", "very", "sorry", "stop the", "stop it", "go to", "sleep", "now",
           "go to settings", "go to school", "settings", "school", "go to see", "slip")
+# Words that often follow "Hey Jerry" in one breath ("Hey Jerry, open YouTube"). Without them
+# Vosk must explain the rest of the sentence with our few words, and misses the wake word
+# (user's set 2: one breath 3/5 -> 5/5; 32 words were no better and cost more CPU).
+COMMAND_WORDS = ("open", "play", "search", "youtube", "the", "to", "set", "close")  # 8 words: as good as 32
 
 
 def kind_of(text: str) -> str | None:
@@ -50,7 +54,7 @@ class VoskSpotter:
         self.min_conf, self.use_partial = min_conf, use_partial
         # Decoys: with only our phrases to choose from, Vosk hears "Hey Jenny" as "hey jerry".
         # Words that sound close give it something else to pick.
-        phrases = [*WAKE_PHRASES, *STOP_PHRASES, *DECOYS, "[unk]"]
+        phrases = [*WAKE_PHRASES, *STOP_PHRASES, *DECOYS, *COMMAND_WORDS, "[unk]"]
         self.grammar = json.dumps(phrases)
         self.reset()
 

@@ -46,10 +46,11 @@ def events(spotter, audio: np.ndarray) -> list[tuple[str, float]]:
 
 
 def bad_take(audio: np.ndarray) -> bool:
-    """No speech, or speech from the first moment on: the start was cut off (old recorder)."""
+    """No speech, or speech from the first moment on: the start was cut off (the first recorder
+    opened the mic after the beep; record.py's own check is the same, < 0.1 s)."""
     frames = audio[: len(audio) // 320 * 320].astype(np.float32).reshape(-1, 320)
     loud = np.flatnonzero(np.sqrt((frames ** 2).mean(axis=1)) > 300)
-    return loud.size < 5 or loud[0] * 0.02 < 0.2
+    return loud.size < 5 or loud[0] * 0.02 < 0.1
 
 
 def files(prefix: str) -> list[str]:
@@ -64,20 +65,23 @@ def files(prefix: str) -> list[str]:
 
 
 SKIPPED: set[str] = set()
+NOTES = """Notes:
+- Set 2 has no talk recording: its "normal talk" column uses set 1's 3 minutes.
+- Vosk is not perfectly repeatable: on the same talk the US model sometimes hears one "stop"
+  (a borderline "hey it ..."), sometimes none. A stop in IDLE does nothing.
+- CPU, measured on the live microphone in a quiet room for 60 s (not in this script):
+  one Vosk model 3.0% of one core, both models 5.7% of one core (0.4% of the whole CPU).
+"""
 
 
 def evaluate(name: str, spotter) -> dict:
     r: dict = {"name": name}
-    started = time.process_time()
-    audio_s = 0.0
 
     def run(prefix: str, want: str | None) -> tuple[int, int, list[float], int]:
-        nonlocal audio_s
         hit = n = wrong = 0
         delays = []
         for f in files(prefix):
             a = load(f)
-            audio_s += len(a) / RATE + 1
             got = events(spotter, a)
             n += 1
             kinds = [e for e, _ in got]
@@ -97,14 +101,12 @@ def evaluate(name: str, spotter) -> dict:
     r["stop"] = (sum(s[0] for s in stops), sum(s[1] for s in stops), [d for s in stops for d in s[2]], 0)
     r["not_stop"] = run("not_stop", None)
     r["near"] = run("near", None)
-    talk = files("talk")
+    talk = files("talk") or sorted(glob.glob(os.path.join(HERE, "recordings", "talk_[0-9]*.wav")))  # set 2 has none
     r["talk_events"], r["talk_min"] = 0, 0.0
     for f in talk:
         a = load(f)
-        audio_s += len(a) / RATE
         r["talk_events"] += len(events(spotter, a))
         r["talk_min"] += len(a) / RATE / 60
-    r["cpu"] = (time.process_time() - started) / max(audio_s, 1)  # CPU seconds per second of audio
     return r
 
 
@@ -131,12 +133,12 @@ def main() -> None:
         detectors.append(("openWakeWord + our classifier", lambda: wake.OwwSpotter()))
     rows = [evaluate(name, make()) for name, make in detectors]
     lines = ["| Detector | \"Hey Jerry\" found | one breath + command | stop found | \"Stop the music\" stopped it "
-             "| sound-alikes that fired | false events in normal talk | CPU |",
-             "|---|---|---|---|---|---|---|---|"]
+             "| sound-alikes that fired | false events in normal talk |",
+             "|---|---|---|---|---|---|---|"]
     for r in rows:
         lines.append(f"| {r['name']} | {fmt(r['wake'])} | {fmt(r['wake_cmd'])} | {fmt(r['stop'])} "
                      f"| {r['not_stop'][3]}/{r['not_stop'][1]} | {r['near'][3]}/{r['near'][1]} "
-                     f"| {r['talk_events']} in {r['talk_min']:.1f} min | {r['cpu'] * 100:.1f}% of one core |")
+                     f"| {r['talk_events']} in {r['talk_min']:.1f} min |")
     table = "\n".join(lines)
     skipped = (f"Skipped {len(SKIPPED)} takes with no speech or a cut-off start: "
                + ", ".join(sorted(SKIPPED))) if SKIPPED else "No takes skipped."
@@ -145,7 +147,7 @@ def main() -> None:
     with open(os.path.join(HERE, name), "w", encoding="utf-8") as f:
         f.write("# Wake word: Vosk vs openWakeWord on the user's voice\n\n"
                 f"Run {time.strftime('%Y-%m-%d %H:%M')}. Recordings: bench/wake/record.py (not in git).\n\n"
-                + table + "\n\n" + skipped + "\n")
+                + table + "\n\n" + skipped + "\n\n" + NOTES)
 
 
 if __name__ == "__main__":
