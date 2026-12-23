@@ -17,7 +17,8 @@ SHOWN_EVENTS = {
     "agent_started", "agent_stopped", "stt_connected", "stt_error", "audio_end", "speech_end",
     "transcript", "speech_ignored", "intent_changed", "model_request_sent", "command_executed",
     "command_retargeted", "command_dropped_stale", "command_blocked", "listening", "not_listening",
-    "jerry_state",
+    "jerry_state", "plan_made", "plan_extended", "plan_changed", "step_started", "step_failed",
+    "task_question", "task_explained", "task_finished",
 }
 
 
@@ -159,6 +160,20 @@ class Status:
             why = REASONS.get(f.get("reason"), f.get("reason"))
             self.add_action(f"{f.get('kind')} stopped: {why}", False)
             self.set("Blocked")
+        elif event in ("plan_made", "plan_extended", "plan_changed"):
+            self.note = f"plan: {len(f.get('steps', []))} steps" + (" (changed)" if event == "plan_changed" else "")
+        elif event == "step_started":
+            self.note = f"step {f.get('step')}/{f.get('of')}: {f.get('goal', '')}"
+        elif event == "step_failed":
+            self.add_action(f"step {f.get('step')} did not work: {f.get('why', '')}", False)
+        elif event == "task_question":
+            self.text, self.final, self.text_t = f.get("text", ""), True, now()
+            self.note = f.get("text", "")
+        elif event == "task_explained":
+            self.add_action(f.get("text", ""), False)
+            self.note = f.get("text", "")
+        elif event == "task_finished" and f.get("ok"):
+            self.note = f"done: {f.get('steps')} steps in {f.get('seconds')} s"
         elif event == "not_listening":
             self.note = "say 'Start listening'"
             self.set("Paused")

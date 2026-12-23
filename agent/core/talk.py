@@ -104,6 +104,10 @@ def find_command(text: str) -> str | None:
 
 
 awake = True  # False after "Stop listening". The Jerry play button sets it back to True.
+# main.py sets it when agent/core/task.py runs: "And also mute it" is passed on as "and mute it",
+# so the planner adds the step to the plan instead of replacing the steps not done yet.
+mark_additions = False
+_ADDITION = re.compile(r"\W*(?:and|also|then)\b", re.IGNORECASE)
 
 
 async def run(heard: LatestSlot[Intent], commands: LatestSlot[Intent], state: SharedState) -> None:
@@ -138,5 +142,7 @@ async def run(heard: LatestSlot[Intent], commands: LatestSlot[Intent], state: Sh
             continue
         if intent.final:
             given.remember(intent.text)
+        if mark_additions and command and _ADDITION.match(text):
+            command = "and " + command
         commands.put(Intent(command, intent.version, intent.final, intent.ts))
         state.state_changed.set()

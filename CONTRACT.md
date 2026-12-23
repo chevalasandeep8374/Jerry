@@ -37,6 +37,11 @@ audio_end, model_usage
   jerry_state (state in idle|listening|planning|acting|waiting_approval, reason),
   wake_word (kind in wake|stop, state, delay_ms), wake_ready (engine, follow_up_s).
   In idle, listen and infer do not run: no audio, frames or model calls go to the cloud.
+- Plans of several steps (agent/core/task.py): plan_made / plan_extended / plan_changed (steps),
+  task_started, step_started (step, of, goal, tool), step_done (check), step_failed (why, tries),
+  task_question / task_answer, task_explained (text), task_finished (ok, why, actions, seconds).
+- Intent versions come from contracts.new_version(): they only go up (listen restarts on every wake).
+- Direct command "media" also takes action "next" and "previous".
 
 ## Module entry points
 - agent/core/observe.py     → async def run(state)   (Claude Code)

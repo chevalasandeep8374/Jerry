@@ -6,6 +6,8 @@
     wakes it, and listen and infer only run while it is awake (agent/core/assistant.py). Then agent/core/direct.py handles "open YouTube", "close this
     tab", "search ..." and "scroll down" without the model. DIRECT=0 turns it off.)
 
+    (talk -> agent/core/task.py: a sentence with several steps becomes a plan, run step by step.)
+
     observe  -> state.latest_frame  (newest changed screen)
     listen   -> state.intent        (what the user wants)
     infer    -> state.actions       (commands, streamed as the model answers)
@@ -31,7 +33,7 @@ import sys
 from dotenv import load_dotenv
 
 from agent.contracts import Intent, LatestSlot, Metrics, SharedState, now
-from agent.core import direct, execute, observe, talk
+from agent.core import direct, execute, observe, talk, task
 
 
 def parse_args(argv=None) -> argparse.Namespace:
@@ -124,6 +126,11 @@ def build_loops(state: SharedState, args: argparse.Namespace) -> list:
     steps = []
     if use_talk:
         steps.append(talk.run(heard.intent, commands, state))
+    if use_talk and direct.ENABLED:  # talk -> task (plans of several steps) -> direct
+        planned = LatestSlot()
+        talk.mark_additions = True
+        steps.append(task.run(commands, planned, heard.intent, state, loading))
+        commands = planned
     if direct.ENABLED:
         steps.append(direct.run(commands if use_talk else heard.intent, state, loading))
     if not steps:  # nothing in between: listen talks to infer
@@ -133,6 +140,8 @@ def build_loops(state: SharedState, args: argparse.Namespace) -> list:
         listen_loop = typed_listen(heard, args.text, args.change_to, args.change_after,
                                    args.warmup)
     elif brain_ready("listen"):
+        if activation == "jerry":  # "open YouTube and ...": wait longer for the rest of the sentence
+            os.environ.setdefault("INCOMPLETE_PAUSE_GRACE_MS", "1500")
         from agent.brain import listen
         # In talk mode listen passes on everything and talk.py chooses.
         def start_listen():

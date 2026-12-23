@@ -1,41 +1,91 @@
-{"t": 4578.6427023, "event": "agent_started", "mode": "concurrent", "mock": true, "dry_run": true, "text": null}
-{"t": 4579.2055038, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 31896, "capture_ms": 71.3}
-{"t": 4579.7986573, "event": "wake_ready", "engine": "EitherSpotter", "follow_up_s": 4.0}
-{"t": 4579.7987269, "event": "jerry_state", "state": "idle", "reason": "started"}
-{"t": 4579.8183939, "event": "direct_ready", "apps": 162}
-{"t": 4582.679265, "event": "wake_word", "kind": "wake", "state": "idle", "delay_ms": 0.1}
-{"t": 4583.0377074, "event": "jerry_state", "state": "listening", "reason": "hey jerry"}
-{"t": 4583.7094582, "event": "frame_captured", "frame_id": 2, "changed_ratio": 0.0004, "bytes": 31980, "capture_ms": 38.8}
-{"t": 4584.0735027, "event": "stt_connected", "model": "gemini-transcribe-live-1", "language_codes": ["en-IN", "en-US"], "vocab_mode": "custom_vocabulary"}
-{"t": 4584.1364011, "event": "observe_stats", "captured": 109, "sent": 2, "dropped": 107}
-{"t": 4584.6624242, "event": "transcript", "text": "Hey", "final": false, "version": 1}
-{"t": 4584.074205, "event": "audio_end", "source": "local_vad", "utterance_id": 1}
-{"t": 4584.8172548, "event": "speech_end", "source": "local_vad", "text": "Hey Jerry", "intent_version": 1}
-{"t": 4584.8172681, "event": "jerry_state", "state": "planning", "reason": "heard a sentence"}
-{"t": 4584.8173187, "event": "transcript", "text": "Hey Jerry", "final": true, "version": 2}
-{"t": 4584.8174123, "event": "speech_ignored", "text": "Hey Jerry", "activation": "talk", "reason": "not_a_command"}
-{"t": 4584.817426, "event": "jerry_state", "state": "listening", "reason": "not a command"}
-{"t": 4585.1329319, "event": "transcript", "text": "Hey Jerry, open YouTube.", "final": true, "version": 3}
-{"t": 4585.1329876, "event": "intent_corrected", "early_text": "Hey Jerry", "final_text": "Hey Jerry, open YouTube.", "previous_version": 2, "version": 3}
-{"t": 4585.1354058, "event": "cancelled", "generation": 1, "reason": "direct command"}
-{"t": 4585.13545, "event": "command_parsed", "mode": "direct", "kind": "open", "args": {"name": "YouTube", "target": "YouTube"}, "frame_id": 2, "intent_version": 3}
-{"t": 4585.1356766, "event": "command_executed", "kind": "open", "args": {"name": "YouTube", "target": "YouTube"}, "frame_id": 2, "intent_version": 3, "latency_ms": 0.2, "exec_ms": 0.2, "dry_run": true}
-{"t": 4585.1357167, "event": "jerry_state", "state": "acting", "reason": "open"}
-{"t": 4585.1357439, "event": "command_parsed", "mode": "direct", "kind": "done", "args": {}, "frame_id": 2, "intent_version": 3}
-{"t": 4585.1358678, "event": "command_executed", "kind": "done", "args": {}, "frame_id": 2, "intent_version": 3, "latency_ms": 0.1, "exec_ms": 0.1, "dry_run": true}
-{"t": 4585.1358842, "event": "jerry_state", "state": "listening", "reason": "task done"}
-{"t": 4589.1514208, "event": "jerry_state", "state": "idle", "reason": "4 s without a command"}
-{"t": 4589.1518343, "event": "infer_summary", "total_model_calls": 0}
-{"t": 4589.1582408, "event": "observe_stats", "captured": 145, "sent": 0, "dropped": 145}
-{"t": 4591.7993192, "event": "wake_word", "kind": "wake", "state": "idle", "delay_ms": 0.1}
-{"t": 4591.7998238, "event": "jerry_state", "state": "listening", "reason": "hey jerry"}
-{"t": 4592.227798, "event": "frame_captured", "frame_id": 3, "changed_ratio": 0.0, "bytes": 32001, "capture_ms": 40.6}
-{"t": 4592.4844571, "event": "stt_connected", "model": "gemini-transcribe-live-1", "language_codes": ["en-IN", "en-US"], "vocab_mode": "custom_vocabulary"}
-{"t": 4592.5199267, "event": "wake_word", "kind": "stop", "state": "listening", "delay_ms": 0.1}
-{"t": 4592.5199971, "event": "cancelled", "generation": 2, "reason": "hey jerry stop"}
-{"t": 4592.5204372, "event": "jerry_state", "state": "idle", "reason": "stop"}
-{"t": 4592.5206573, "event": "infer_summary", "total_model_calls": 0}
-{"t": 4594.1931391, "event": "observe_stats", "captured": 134, "sent": 1, "dropped": 133}
-{"t": 4599.2206689, "event": "observe_stats", "captured": 142, "sent": 0, "dropped": 142}
-{"t": 4601.1423493, "event": "agent_stopped", "reason": "timeout"}
-{"t": 4601.1424903, "event": "observe_stats", "captured": 53, "sent": 0, "dropped": 53, "final": true, "total_captured": 583, "total_sent": 3}
+{"t": 15065.1946271, "event": "agent_started", "mode": "concurrent", "mock": true, "dry_run": true, "text": null}
+{"t": 15067.8661376, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 14227, "capture_ms": 218.5}
+{"t": 15068.9819674, "event": "frame_captured", "frame_id": 2, "changed_ratio": 0.0187, "bytes": 16358, "capture_ms": 157.2}
+{"t": 15069.1201197, "event": "frame_captured", "frame_id": 3, "changed_ratio": 0.0208, "bytes": 16265, "capture_ms": 137.8}
+{"t": 15069.2386612, "event": "frame_captured", "frame_id": 4, "changed_ratio": 0.0252, "bytes": 16684, "capture_ms": 118.2}
+{"t": 15069.3540143, "event": "frame_captured", "frame_id": 5, "changed_ratio": 0.1359, "bytes": 24906, "capture_ms": 115.0}
+{"t": 15069.3549151, "event": "direct_ready", "apps": 162}
+{"t": 15069.4666439, "event": "frame_captured", "frame_id": 6, "changed_ratio": 0.013, "bytes": 24915, "capture_ms": 111.5}
+{"t": 15069.5841616, "event": "frame_captured", "frame_id": 7, "changed_ratio": 0.0395, "bytes": 25513, "capture_ms": 117.4}
+{"t": 15069.6852438, "event": "frame_captured", "frame_id": 8, "changed_ratio": 0.1128, "bytes": 34385, "capture_ms": 100.5}
+{"t": 15069.7851568, "event": "frame_captured", "frame_id": 9, "changed_ratio": 0.0161, "bytes": 34136, "capture_ms": 99.8}
+{"t": 15069.9009631, "event": "frame_captured", "frame_id": 10, "changed_ratio": 0.0321, "bytes": 33654, "capture_ms": 115.5}
+{"t": 15070.1086566, "event": "frame_captured", "frame_id": 11, "changed_ratio": 0.0195, "bytes": 34036, "capture_ms": 116.3}
+{"t": 15070.2144198, "event": "frame_captured", "frame_id": 12, "changed_ratio": 0.2639, "bytes": 31352, "capture_ms": 105.5}
+{"t": 15070.2990168, "event": "frame_captured", "frame_id": 13, "changed_ratio": 0.1749, "bytes": 34932, "capture_ms": 84.4}
+{"t": 15070.4478799, "event": "frame_captured", "frame_id": 14, "changed_ratio": 0.0573, "bytes": 34157, "capture_ms": 104.0}
+{"t": 15070.5583232, "event": "frame_captured", "frame_id": 15, "changed_ratio": 0.171, "bytes": 35307, "capture_ms": 110.2}
+{"t": 15070.6609496, "event": "frame_captured", "frame_id": 16, "changed_ratio": 0.1254, "bytes": 34674, "capture_ms": 102.4}
+{"t": 15071.0935235, "event": "wake_ready", "engine": "EitherSpotter", "follow_up_s": 4.0}
+{"t": 15071.0937016, "event": "jerry_state", "state": "idle", "reason": "started"}
+{"t": 15071.7120701, "event": "frame_captured", "frame_id": 17, "changed_ratio": 0.056, "bytes": 34979, "capture_ms": 108.6}
+{"t": 15071.8185762, "event": "frame_captured", "frame_id": 18, "changed_ratio": 0.0547, "bytes": 34716, "capture_ms": 106.2}
+{"t": 15071.9033281, "event": "frame_captured", "frame_id": 19, "changed_ratio": 0.0538, "bytes": 35100, "capture_ms": 84.4}
+{"t": 15072.012808, "event": "frame_captured", "frame_id": 20, "changed_ratio": 0.0299, "bytes": 35867, "capture_ms": 109.2}
+{"t": 15072.1234874, "event": "frame_captured", "frame_id": 21, "changed_ratio": 0.0226, "bytes": 36642, "capture_ms": 110.4}
+{"t": 15072.2976591, "event": "frame_captured", "frame_id": 22, "changed_ratio": 0.1432, "bytes": 36480, "capture_ms": 93.8}
+{"t": 15072.4071997, "event": "frame_captured", "frame_id": 23, "changed_ratio": 0.2218, "bytes": 39558, "capture_ms": 109.2}
+{"t": 15072.4746948, "event": "frame_captured", "frame_id": 24, "changed_ratio": 0.204, "bytes": 38031, "capture_ms": 67.2}
+{"t": 15072.5477284, "event": "frame_captured", "frame_id": 25, "changed_ratio": 0.1662, "bytes": 37333, "capture_ms": 72.9}
+{"t": 15072.6404043, "event": "frame_captured", "frame_id": 26, "changed_ratio": 0.1532, "bytes": 38198, "capture_ms": 92.5}
+{"t": 15072.6831972, "event": "observe_stats", "captured": 72, "sent": 26, "dropped": 46}
+{"t": 15072.7776819, "event": "frame_captured", "frame_id": 27, "changed_ratio": 0.0174, "bytes": 38042, "capture_ms": 94.3}
+{"t": 15072.9526396, "event": "frame_captured", "frame_id": 28, "changed_ratio": 0.0182, "bytes": 38244, "capture_ms": 95.0}
+{"t": 15073.0583654, "event": "frame_captured", "frame_id": 29, "changed_ratio": 0.013, "bytes": 38452, "capture_ms": 105.4}
+{"t": 15073.1643289, "event": "frame_captured", "frame_id": 30, "changed_ratio": 0.013, "bytes": 38295, "capture_ms": 105.5}
+{"t": 15073.2669727, "event": "frame_captured", "frame_id": 31, "changed_ratio": 0.2296, "bytes": 36819, "capture_ms": 102.4}
+{"t": 15073.3746285, "event": "frame_captured", "frame_id": 32, "changed_ratio": 0.263, "bytes": 37204, "capture_ms": 107.3}
+{"t": 15073.4870084, "event": "frame_captured", "frame_id": 33, "changed_ratio": 0.2001, "bytes": 33844, "capture_ms": 112.1}
+{"t": 15073.5928658, "event": "frame_captured", "frame_id": 34, "changed_ratio": 0.2309, "bytes": 33101, "capture_ms": 105.6}
+{"t": 15073.6949051, "event": "frame_captured", "frame_id": 35, "changed_ratio": 0.0347, "bytes": 32634, "capture_ms": 101.8}
+{"t": 15073.8933416, "event": "frame_captured", "frame_id": 36, "changed_ratio": 0.0265, "bytes": 32093, "capture_ms": 70.8}
+{"t": 15073.9763419, "event": "wake_word", "kind": "wake", "state": "idle", "delay_ms": 0.3}
+{"t": 15073.9820738, "event": "jerry_state", "state": "listening", "reason": "hey jerry"}
+{"t": 15076.4704273, "event": "frame_captured", "frame_id": 37, "changed_ratio": 0.0252, "bytes": 31818, "capture_ms": 2576.9}
+{"t": 15076.5819129, "event": "frame_captured", "frame_id": 38, "changed_ratio": 0.8585, "bytes": 33797, "capture_ms": 111.2}
+{"t": 15076.9817077, "event": "stt_connected", "model": "gemini-transcribe-live-1", "language_codes": ["en-IN", "en-US"], "vocab_mode": "custom_vocabulary"}
+{"t": 15077.4329755, "event": "frame_captured", "frame_id": 39, "changed_ratio": 0.0104, "bytes": 33922, "capture_ms": 130.6}
+{"t": 15077.5500819, "event": "frame_captured", "frame_id": 40, "changed_ratio": 0.036, "bytes": 34645, "capture_ms": 116.8}
+{"t": 15077.5532257, "event": "transcript", "text": "Hey", "final": false, "version": 2}
+{"t": 15077.662159, "event": "frame_captured", "frame_id": 41, "changed_ratio": 0.0204, "bytes": 34333, "capture_ms": 108.6}
+{"t": 15077.7661566, "event": "transcript", "text": "Hey Jerry", "final": false, "version": 3}
+{"t": 15077.7698533, "event": "frame_captured", "frame_id": 42, "changed_ratio": 0.8416, "bytes": 31885, "capture_ms": 107.3}
+{"t": 15077.7700193, "event": "observe_stats", "captured": 34, "sent": 16, "dropped": 18}
+{"t": 15077.9790958, "event": "transcript", "text": "Hey Jerry,", "final": false, "version": 4}
+{"t": 15076.9851073, "event": "audio_end", "source": "server_vad", "utterance_id": 1}
+{"t": 15078.0312915, "event": "speech_end", "source": "server_vad", "text": "Hey Jerry, open YouTube.", "intent_version": 4}
+{"t": 15078.0314534, "event": "jerry_state", "state": "planning", "reason": "heard a sentence"}
+{"t": 15078.0316016, "event": "transcript", "text": "Hey Jerry, open YouTube.", "final": true, "version": 5}
+{"t": 15078.0479571, "event": "cancelled", "generation": 1, "reason": "direct command"}
+{"t": 15078.0484471, "event": "command_parsed", "mode": "direct", "kind": "open", "args": {"name": "YouTube", "target": "YouTube"}, "frame_id": 42, "intent_version": 5}
+{"t": 15078.0496448, "event": "command_executed", "kind": "open", "args": {"name": "YouTube", "target": "YouTube"}, "frame_id": 42, "intent_version": 5, "latency_ms": 1.2, "exec_ms": 1.0, "dry_run": true}
+{"t": 15078.0498783, "event": "jerry_state", "state": "acting", "reason": "open"}
+{"t": 15078.0499889, "event": "command_parsed", "mode": "direct", "kind": "done", "args": {}, "frame_id": 42, "intent_version": 5}
+{"t": 15078.0506461, "event": "command_executed", "kind": "done", "args": {}, "frame_id": 42, "intent_version": 5, "latency_ms": 0.6, "exec_ms": 0.6, "dry_run": true}
+{"t": 15078.0508495, "event": "jerry_state", "state": "listening", "reason": "task done"}
+{"t": 15079.0220241, "event": "frame_captured", "frame_id": 43, "changed_ratio": 0.2248, "bytes": 26778, "capture_ms": 117.4}
+{"t": 15081.0911595, "event": "frame_captured", "frame_id": 44, "changed_ratio": 0.0382, "bytes": 27290, "capture_ms": 93.6}
+{"t": 15081.1876638, "event": "frame_captured", "frame_id": 45, "changed_ratio": 0.8633, "bytes": 33858, "capture_ms": 96.3}
+{"t": 15081.2989816, "event": "frame_captured", "frame_id": 46, "changed_ratio": 0.0304, "bytes": 33809, "capture_ms": 110.9}
+{"t": 15082.2917428, "event": "jerry_state", "state": "idle", "reason": "4 s without a command"}
+{"t": 15082.298282, "event": "infer_summary", "total_model_calls": 0}
+{"t": 15082.8602364, "event": "frame_captured", "frame_id": 47, "changed_ratio": 0.1658, "bytes": 31501, "capture_ms": 102.9}
+{"t": 15082.8604045, "event": "observe_stats", "captured": 108, "sent": 5, "dropped": 103}
+{"t": 15083.2380011, "event": "frame_captured", "frame_id": 48, "changed_ratio": 0.033, "bytes": 30984, "capture_ms": 102.2}
+{"t": 15083.2863115, "event": "wake_word", "kind": "wake", "state": "idle", "delay_ms": 0.2}
+{"t": 15083.2873411, "event": "jerry_state", "state": "listening", "reason": "hey jerry"}
+{"t": 15085.3331933, "event": "wake_word", "kind": "stop", "state": "listening", "delay_ms": 1516.9}
+{"t": 15085.3333745, "event": "cancelled", "generation": 2, "reason": "hey jerry stop"}
+{"t": 15085.3353405, "event": "jerry_state", "state": "idle", "reason": "stop"}
+{"t": 15085.33562, "event": "frame_captured", "frame_id": 49, "changed_ratio": 0.0408, "bytes": 30217, "capture_ms": 2097.3}
+{"t": 15085.3409963, "event": "infer_summary", "total_model_calls": 0}
+{"t": 15085.4443245, "event": "frame_captured", "frame_id": 50, "changed_ratio": 0.0803, "bytes": 31274, "capture_ms": 108.0}
+{"t": 15085.5449921, "event": "frame_captured", "frame_id": 51, "changed_ratio": 0.0278, "bytes": 31537, "capture_ms": 100.4}
+{"t": 15086.1702819, "event": "frame_captured", "frame_id": 52, "changed_ratio": 0.0868, "bytes": 31352, "capture_ms": 51.7}
+{"t": 15086.2078841, "event": "frame_captured", "frame_id": 53, "changed_ratio": 0.4049, "bytes": 27761, "capture_ms": 37.5}
+{"t": 15086.2520256, "event": "frame_captured", "frame_id": 54, "changed_ratio": 0.204, "bytes": 28063, "capture_ms": 44.1}
+{"t": 15086.2950692, "event": "frame_captured", "frame_id": 55, "changed_ratio": 0.1489, "bytes": 27070, "capture_ms": 42.9}
+{"t": 15086.3415533, "event": "frame_captured", "frame_id": 56, "changed_ratio": 0.0495, "bytes": 27852, "capture_ms": 46.4}
+{"t": 15087.879083, "event": "observe_stats", "captured": 64, "sent": 9, "dropped": 55}
+{"t": 15089.6548363, "event": "agent_stopped", "reason": "timeout"}
+{"t": 15089.6549922, "event": "observe_stats", "captured": 38, "sent": 0, "dropped": 38, "final": true, "total_captured": 316, "total_sent": 56}

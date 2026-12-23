@@ -9,10 +9,10 @@ from __future__ import annotations
 import asyncio
 import io
 import wave
-from xml.sax.saxutils import escape
-
 import numpy as np
 from scipy.signal import resample_poly
+
+from agent.core.voice import synthesize
 
 RATE = 16000
 
@@ -22,26 +22,9 @@ def voices() -> list[str]:
     return [v.display_name for v in ss.SpeechSynthesizer.all_voices]
 
 
-async def _say(text: str, voice: str, rate: float, pitch: str) -> bytes:
-    import winrt.windows.media.speechsynthesis as ss
-    from winrt.windows.storage.streams import DataReader
-
-    synth = ss.SpeechSynthesizer()
-    chosen = next(v for v in ss.SpeechSynthesizer.all_voices if v.display_name == voice)
-    synth.voice = chosen
-    ssml = (f'<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="{chosen.language}">'
-            f'<prosody rate="{rate}" pitch="{pitch}">{escape(text)}</prosody></speak>')
-    stream = await synth.synthesize_ssml_to_stream_async(ssml)
-    reader = DataReader(stream.get_input_stream_at(0))
-    await reader.load_async(stream.size)
-    data = bytearray(stream.size)
-    reader.read_bytes(data)
-    return bytes(data)
-
-
 def say(text: str, voice: str, rate: float = 1.0, pitch: str = "+0%") -> np.ndarray:
     """The spoken text as 16 kHz mono int16, silence at both ends trimmed to ~0.1 s."""
-    wav_bytes = asyncio.run(_say(text, voice, rate, pitch))
+    wav_bytes = asyncio.run(synthesize(text, voice, rate, pitch))
     with wave.open(io.BytesIO(wav_bytes)) as f:
         rate_in, channels = f.getframerate(), f.getnchannels()
         audio = np.frombuffer(f.readframes(f.getnframes()), dtype=np.int16).reshape(-1, channels)[:, 0]

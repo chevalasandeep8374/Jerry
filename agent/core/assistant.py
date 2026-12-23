@@ -32,7 +32,7 @@ import types
 import numpy as np
 
 from agent.contracts import Intent, SharedState, now
-from agent.core import execute, observe, talk, wake
+from agent.core import execute, observe, talk, task, voice, wake
 
 IDLE, LISTENING, PLANNING, ACTING, WAITING_APPROVAL = (
     "idle", "listening", "planning", "acting", "waiting_approval")
@@ -45,7 +45,8 @@ MODIFIERS = ("ctrl", "shift", "alt", "win")
 current: "Assistant | None" = None  # the running one, for the app's play button
 # Events that mean "something is still going on": they keep Jerry awake.
 ACTIVE_EVENTS = {"transcript", "audio_end", "speech_end", "intent_changed", "model_request_sent",
-                 "command_executed"}
+                 "command_executed", "plan_made", "plan_extended", "plan_changed", "step_started",
+                 "step_done", "step_failed", "task_question", "task_finished"}
 
 
 class Microphone:
@@ -78,8 +79,9 @@ class Microphone:
         chunk = np.array(data, dtype=np.int16)  # a copy: the driver reuses its buffer
         with self.lock:
             self.history.append((now(), chunk))
-            if self.listener is not None:
-                self.listener(chunk, frames, time_info, status)
+            if self.listener is not None:  # while Jerry speaks, listen hears silence
+                heard = np.zeros_like(chunk) if voice.speaking.is_set() else chunk
+                self.listener(heard, frames, time_info, status)
         with contextlib.suppress(queue.Full):
             self.chunks.put_nowait(chunk)
 
@@ -181,8 +183,8 @@ class Assistant:
 
     def sleep(self, why: str) -> None:
         """-> IDLE: listen and infer stop, which closes their cloud sessions."""
-        for task in self.awake_tasks:
-            task.cancel()  # they close their sessions while they end
+        for loop_task in self.awake_tasks:
+            loop_task.cancel()  # they close their sessions while they end
         self.awake_tasks = []
         # A restarted infer must not pick up the old task again: an empty intent means "nothing".
         old = self.state.intent.get()
@@ -221,7 +223,14 @@ class Assistant:
         self.last_activity = now()
         if self.mode == WAITING_APPROVAL:
             return
-        if event == "speech_end" and fields.get("text"):
+        if event == "task_finished":
+            self.set(LISTENING, "task done" if fields.get("ok") else "task stopped")
+        elif task.busy():  # a plan of several steps runs: its own "done"s are not the end
+            if event in ("plan_made", "plan_changed") or (event == "step_started" and fields.get("tool") == "model"):
+                self.set(PLANNING, event)
+            elif event == "command_executed" and fields.get("kind") != "done":
+                self.set(ACTING, fields.get("kind", ""))
+        elif event == "speech_end" and fields.get("text"):
             self.set(PLANNING, "heard a sentence")
         elif event == "model_request_sent" and self.mode != ACTING:
             self.set(PLANNING, "asked the model")
@@ -235,11 +244,13 @@ class Assistant:
 
     def tick(self) -> None:
         """Every 0.25 s: fall back when nothing happens."""
-        for task in self.awake_tasks:
-            if task.done() and not task.cancelled() and task.exception() is not None:
-                raise task.exception()  # a crashed listen or infer stops the agent, as before
+        for loop_task in self.awake_tasks:
+            if loop_task.done() and not loop_task.cancelled() and loop_task.exception() is not None:
+                raise loop_task.exception()  # a crashed listen or infer stops the agent, as before
         quiet = now() - self.last_activity
-        if self.mode == ACTING and quiet > ACTING_QUIET_S:
+        if task.busy():
+            self.last_activity = now()  # a plan runs (it has its own limits): stay awake
+        elif self.mode == ACTING and quiet > ACTING_QUIET_S:
             self.set(LISTENING, "no new action")
         elif self.mode == PLANNING and quiet > PLANNING_QUIET_S:
             self.set(LISTENING, "the model said nothing")
@@ -275,8 +286,8 @@ class Assistant:
             current = None
             self.mic.close()
             sys.modules["sounddevice"] = before
-            for task in self.awake_tasks:
-                task.cancel()
+            for loop_task in self.awake_tasks:
+                loop_task.cancel()
             await asyncio.gather(*self.awake_tasks, return_exceptions=True)
 
 
