@@ -50,7 +50,7 @@ def logic() -> None:
     ]:
         s.apply(t + (0.742 if event == "command_executed" else 0), event, fields)
         seen.append(s.state)
-    check("states: Listening, Thinking, Acting", seen == ["Listening", "Listening", "Thinking", "Thinking", "Acting"])
+    check("states: Listening, Planning, Acting", seen == ["Listening", "Listening", "Planning", "Planning", "Acting"])
     check("shows 'click green Save · 742 ms'", s.actions[-1] == ("click green Save · 742 ms", True))
     s.apply(now(), "command_blocked", {"kind": "click", "reason": "overlay"})
     check("a blocked click flashes red", s.state == "Blocked" and now() - s.flash_t < 0.1)

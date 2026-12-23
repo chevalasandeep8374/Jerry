@@ -17,6 +17,7 @@ SHOWN_EVENTS = {
     "agent_started", "agent_stopped", "stt_connected", "stt_error", "audio_end", "speech_end",
     "transcript", "speech_ignored", "intent_changed", "model_request_sent", "command_executed",
     "command_retargeted", "command_dropped_stale", "command_blocked", "listening", "not_listening",
+    "jerry_state",
 }
 
 
@@ -69,7 +70,10 @@ def describe(kind: str, args: dict, instruction: str) -> str:
 class Status:
     """What the overlay shows right now."""
 
-    FALL_BACK_S = {"Acting": 1.2, "Blocked": 1.5, "Thinking": 8.0}  # then back to Listening
+    FALL_BACK_S = {"Acting": 1.2, "Blocked": 1.5, "Planning": 8.0}  # then back to Listening (or Idle)
+    # agent/core/assistant.py's states (ACTIVATION=jerry) -> the word the overlay shows
+    JERRY_STATES = {"idle": "Idle", "listening": "Listening", "planning": "Planning", "acting": "Acting",
+                    "waiting_approval": "Approval"}
 
     def __init__(self) -> None:
         self.state, self.since = "Idle", 0.0
@@ -81,6 +85,7 @@ class Status:
         self.instruction = ""
         self.asked_t: float | None = None  # when the user stopped speaking (or typed)
         self.audio_end: float | None = None
+        self.rest = "Listening"            # where old states fall back to: "Idle" while Jerry sleeps
 
     def set(self, state: str) -> None:
         self.state, self.since = state, now()
@@ -102,6 +107,14 @@ class Status:
             why = {"esc": "stopped", "crash": "stopped: error, see the log"}.get(f.get("reason"), "stopped")
             self.text, self.note = "", f"{why} - press play to start"
             self.set("Idle")
+        elif event == "jerry_state" and not self.paused:
+            shown = self.JERRY_STATES.get(f.get("state"), "Listening")
+            self.rest = "Idle" if shown == "Idle" else "Listening"
+            if shown == "Idle":
+                self.text, self.note = "", 'say "Hey Jerry"'
+            elif shown == "Listening" and f.get("reason") in ("hey jerry", "play button"):
+                self.text, self.note = "", "listening..."
+            self.set(shown)
         elif event == "stt_connected" and not self.paused:
             self.note = "say a command"
             self.set("Listening")
@@ -119,19 +132,19 @@ class Status:
         elif event == "speech_end":
             self.instruction = f.get("text") or self.instruction
             self.asked_t = t if f.get("source") == "text" else (self.audio_end or t)
-            self.set("Thinking")
+            self.set("Planning")
         elif event == "speech_ignored":
             self.asked_t = None
-            if self.state == "Thinking":
+            if self.state == "Planning":
                 self.set("Listening")
         elif event in ("intent_changed", "model_request_sent"):
             if f.get("text"):
                 self.instruction = f["text"]
             if self.state != "Acting":
-                self.set("Thinking")
+                self.set("Planning")
         elif event == "command_executed":
             if f.get("kind") == "done":
-                if self.state == "Thinking":
+                if self.state == "Planning":
                     self.set("Listening")
                 return
             text = describe(f["kind"], f.get("args") or {}, self.instruction)
@@ -154,7 +167,7 @@ class Status:
             self.set("Listening")
 
     def tick(self) -> None:
-        """Old states fall back to Listening by themselves."""
+        """Old states fall back to Listening (or Idle) by themselves."""
         limit = self.FALL_BACK_S.get(self.state)
         if limit and now() - self.since > limit:
-            self.set("Listening")
+            self.set(self.rest)

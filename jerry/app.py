@@ -20,7 +20,7 @@ import traceback
 
 from agent import main as agent_main
 from agent.contracts import Intent, now
-from agent.core import execute, observe, talk
+from agent.core import assistant, execute, observe, talk
 from jerry import mic, startup, win
 from jerry.feed import Feed
 
@@ -109,9 +109,12 @@ class AgentThread:
         self.call(put)
 
     def wake(self) -> None:
-        """The play button after the user SAID "Stop listening"."""
+        """The play button after the user SAID "Stop listening", or while Jerry sleeps (Idle)."""
         talk.awake = True
-        self.call(lambda: self.state.metrics.log("listening", text="play button"))
+        if assistant.current is not None:  # ACTIVATION=jerry: the same as saying "Hey Jerry"
+            self.call(assistant.current.wake, "play button")
+        else:
+            self.call(lambda: self.state.metrics.log("listening", text="play button"))
 
     def _pause_in_loop(self, on: bool) -> None:
         state = self.state
@@ -204,7 +207,7 @@ class App:
         if not self.running():
             self.start()
             return
-        if self.overlay.status.state == "Paused" and not self.paused:
+        if self.overlay.status.state in ("Paused", "Idle") and not self.paused:
             self.agent.wake()
             return
         self.agent.pause(not self.paused)

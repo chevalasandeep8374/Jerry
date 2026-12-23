@@ -22,8 +22,9 @@ from jerry.feed import Feed, Status
 WIDTH, HEIGHT, EXPANDED = 420, 56, 130  # logical px (x1.25 on a 125% display)
 TOP_MARGIN = 8
 TICK_MS = 33
-COLORS = {"Idle": "#8a8f98", "Listening": "#3fb6ff", "Thinking": "#ffc233", "Acting": "#3ddc84",
-          "Blocked": "#ff5252", "Paused": "#b48cff"}
+COLORS = {"Idle": "#8a8f98", "Listening": "#3fb6ff", "Planning": "#ffc233", "Acting": "#3ddc84",
+          "Blocked": "#ff5252", "Paused": "#b48cff",
+          "Approval": "#ff9f43"}
 BACK, EDGE, TEXT, DIM, KEY = "#16181d", "#3a3f4a", "#f2f4f8", "#8a8f98", "#010203"
 ICONS = {"pause": "\u23f8", "play": "\u25b6", "stop": "\u23f9"}
 

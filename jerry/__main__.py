@@ -40,6 +40,7 @@ def main() -> None:
         return
     if selftest_args:
         p.error(f"unknown arguments: {selftest_args}")
+    os.environ.setdefault("ACTIVATION", "jerry")  # a local "Hey Jerry" wakes it (agent/core/assistant.py)
     os.environ.setdefault("VIDEO_PAUSE", "1")  # no screen pictures while a video plays, until you speak (observe.py)
     os.environ.setdefault("DIRECT_CLICK", "1")  # click a button by its name without the model (agent/core/buttons.py)
     from jerry import app

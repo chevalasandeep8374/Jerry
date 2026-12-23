@@ -9,7 +9,8 @@ from PIL import Image, ImageDraw
 from agent.core import execute
 from jerry import startup
 
-MODES = {"talk": "Just talk (no wake word)", "wake": "Wake word: \"Agent, ...\"",
+MODES = {"jerry": "\"Hey Jerry\" (local wake word)", "talk": "Just talk (no wake word)",
+         "wake": "Wake word: \"Agent, ...\"",
          "ptt": "Push-to-talk (hold right Ctrl)", "always": "Always (obeys everything)"}
 
 
