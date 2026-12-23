@@ -42,6 +42,9 @@ CHANNELS = 1
 DTYPE = "int16"
 CHUNK_MS = 60
 CHUNK_SAMPLES = SAMPLE_RATE * CHUNK_MS // 1000  # 960 samples = 1920 bytes
+# Chunks waiting to be sent (60 ms each). agent/core/assistant.py raises it: after "Hey Jerry"
+# listen first gets the audio recorded while it was connecting.
+AUDIO_QUEUE_CHUNKS = 32
 VAD_FRAME_MS = 20
 VAD_FRAME_BYTES = (SAMPLE_RATE * VAD_FRAME_MS // 1000) * 2  # 640 bytes
 
@@ -943,7 +946,7 @@ async def _run_voice_mode(
 
     client = make_client()
     loop = asyncio.get_running_loop()
-    audio_q: asyncio.Queue[tuple[float, bytes]] = asyncio.Queue(maxsize=32)
+    audio_q: asyncio.Queue[tuple[float, bytes]] = asyncio.Queue(maxsize=AUDIO_QUEUE_CHUNKS)
     vad = _LocalVad()
     coord = _TranscriptCoordinator(
         state=state,

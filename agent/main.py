@@ -2,7 +2,8 @@
 
     (Between listen and infer, two small steps: agent/core/talk.py lets only sentences
     that start like a command through, so no wake word is needed (ACTIVATION=talk, the
-    default; wake|ptt|always also work). Then agent/core/direct.py handles "open YouTube", "close this
+    default; wake|ptt|always also work). ACTIVATION=jerry (the Jerry app): a local "Hey Jerry"
+    wakes it, and listen and infer only run while it is awake (agent/core/assistant.py). Then agent/core/direct.py handles "open YouTube", "close this
     tab", "search ..." and "scroll down" without the model. DIRECT=0 turns it off.)
 
     observe  -> state.latest_frame  (newest changed screen)
@@ -118,7 +119,7 @@ def build_loops(state: SharedState, args: argparse.Namespace) -> list:
     activation = os.getenv("ACTIVATION", "").strip().lower() or "talk"
     heard = dataclasses.replace(state, intent=HeardSlot(state.metrics))
     state.heard = heard.intent  # so a user interface can also give a typed instruction
-    use_talk = activation == "talk" and not args.text
+    use_talk = activation in ("talk", "jerry") and not args.text
     commands = LatestSlot() if direct.ENABLED else state.intent  # what talk lets through
     steps = []
     if use_talk:
@@ -134,7 +135,9 @@ def build_loops(state: SharedState, args: argparse.Namespace) -> list:
     elif brain_ready("listen"):
         from agent.brain import listen
         # In talk mode listen passes on everything and talk.py chooses.
-        listen_loop = listen.run(heard, activation="always" if activation == "talk" else activation)
+        def start_listen():
+            return listen.run(heard, activation="always" if activation in ("talk", "jerry") else activation)
+        listen_loop = start_listen() if activation != "jerry" else None
     else:
         sys.exit("agent/brain/listen.py does not exist yet: use --text")
 
@@ -142,7 +145,15 @@ def build_loops(state: SharedState, args: argparse.Namespace) -> list:
         from agent.brain import infer
         # Pass the client if infer.run accepts one; otherwise MOCK_MODEL=1 does the job.
         takes_client = "client" in inspect.signature(infer.run).parameters
-        infer_loop = infer.run(state, client=client) if takes_client and client else infer.run(state)
+
+        def start_infer(client=None):
+            client = client or make_client(args.mock, state.metrics)
+            return infer.run(state, client=client) if takes_client and client else infer.run(state)
+        if listen_loop is None:  # ACTIVATION=jerry: listen and infer run only while awake
+            from agent.core import assistant
+            return [observe.run(state), assistant.run(state, start_listen, start_infer),
+                    execute.run(state), *steps]
+        infer_loop = start_infer(client)
     elif args.mock:
         print("agent/brain/infer.py missing: using baseline/temp_mock.py", file=sys.stderr)
         from baseline.temp_mock import temp_infer_run

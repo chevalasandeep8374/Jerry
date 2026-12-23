@@ -29,7 +29,7 @@ COMMAND_WORDS = (
 
 # Polite or connecting words people put in front of a command.
 _FILLER = re.compile(
-    r"^(?:(?:hey |ok |okay )?agents?|please|okay|ok|hey|now|just|and|then|so|also|no|wait|actually|"
+    r"^(?:(?:hey |ok |okay )?(?:agents?|jerry)|please|okay|ok|hey|now|just|and|then|so|also|no|wait|actually|"
     r"(?:can|could|will|would) you|i want you to)\b[\s,.:;!-]*", re.IGNORECASE)
 _MEDIA = r"(?:the|this|my) (?:video|song|music|movie)"
 # "like" alone is no command word: people say "like I told you".

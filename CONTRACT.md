@@ -8,6 +8,8 @@ Benchmark against a sequential baseline (screenshot → model → action → rep
 - Claude Code owns: agent/contracts.py, agent/core/*, agent/main.py, baseline/*, bench/*, README.md, requirements.txt
 - Antigravity owns: agent/brain/*
 - Shared read-only: CONTRACT.md, .env
+- 2026-12-23, the "Hey Jerry" assistant: Antigravity is paused and Claude Code owns the WHOLE repo,
+  agent/brain/* included (the user's decision).
 
 ## Shared types — agent/contracts.py (Claude Code writes it in the first 20 minutes, then it is frozen)
 - Frame: id:int, ts:float, jpeg:bytes, width:int, height:int, screen_w:int, screen_h:int, changed_ratio:float
@@ -31,6 +33,11 @@ audio_end, model_usage
 - model_usage: logged once per model turn, fields input_tokens:int, output_tokens:int,
   cached_tokens:int (0 when the API reports none). Same names in agent/contracts.py EVENTS.
 
+- Jerry's states (agent/core/assistant.py, ACTIVATION=jerry):
+  jerry_state (state in idle|listening|planning|acting|waiting_approval, reason),
+  wake_word (kind in wake|stop, state, delay_ms), wake_ready (engine, follow_up_s).
+  In idle, listen and infer do not run: no audio, frames or model calls go to the cloud.
+
 ## Module entry points
 - agent/core/observe.py     → async def run(state)   (Claude Code)
 - agent/core/execute.py     → async def run(state)   (Claude Code)
@@ -43,3 +50,5 @@ audio_end, model_usage
 
 ## Safety
 DRY_RUN=1 means log actions, never click. pyautogui.FAILSAFE stays True. Esc key = stop everything.
+"Hey Jerry, stop" / "Stop now" / "Go to sleep" (heard locally, in every state) = cancel the task, let go of
+held keys, go to idle.
