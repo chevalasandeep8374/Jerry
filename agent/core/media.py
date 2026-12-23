@@ -80,6 +80,10 @@ def _control(action: str) -> None:
         raise DesktopError("nothing is playing")
     if action == "pause":  # everything that makes sound; already paused = nothing to do
         results = [s.try_pause_async().get() for s in sessions if _is_playing(s)]
+    elif action == "next":
+        results = [(current or sessions[0]).try_skip_next_async().get()]
+    elif action == "previous":
+        results = [(current or sessions[0]).try_skip_previous_async().get()]
     else:
         results = [(current or sessions[0]).try_play_async().get()]
     if not all(results):
@@ -95,5 +99,22 @@ def has_media() -> bool:
 
 
 def control(action: str) -> None:
-    """"pause" or "play"."""
+    """"pause", "play", "next" or "previous"."""
     _call(_control, action)
+
+
+def _now_playing() -> tuple[str, bool]:
+    sessions, current = _sessions()
+    session = current or (sessions[0] if sessions else None)
+    if session is None:
+        return "", False
+    title = session.try_get_media_properties_async().get().title or ""
+    return title, _is_playing(session)
+
+
+def now_playing() -> tuple[str, bool]:
+    """(title of what plays, is it playing?) For checking that "next song" or "pause" worked."""
+    try:
+        return _call(_now_playing)
+    except DesktopError:
+        return "", False

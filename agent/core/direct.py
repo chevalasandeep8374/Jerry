@@ -6,6 +6,7 @@
     "scroll down"            -> one scroll
     "click on Save"          -> the button with that name (buttons.py, only in the Jerry app)
     "minimize this window", "pause the video", "increase the volume", "set the volume to 60"
+    "play the next song", "skip this song", "previous song"
     "make it full screen"    -> F (YouTube) or F11;  "escape from full screen" -> Esc (YouTube) or F11
 
 Why: the model only sees a picture. Asked to "open YouTube" it clicked the desktop icon
@@ -187,6 +188,10 @@ def resolve(text: str) -> tuple[str, dict] | None:
         args = resolve_window(m[1] or "")
         return ("minimize", {"title": args["title"], "hwnd": args["hwnd"]}) if args else None
 
+    if m := re.fullmatch(r"(?:(?:play|go to) (?:the )?(next|previous)|(skip)(?: (?:this|the))?)"
+                         r" (?:song|video|track|one)", text):
+        if media.has_media():
+            return "media", {"action": "previous" if m[1] == "previous" else "next"}
     if re.fullmatch(rf"pause(?: {_MEDIA})?|stop {_MEDIA}", text) and media.has_media():
         return "media", {"action": "pause"}
     if re.fullmatch(rf"(play|resume)(?: {_MEDIA})?", text) and media.has_media():
