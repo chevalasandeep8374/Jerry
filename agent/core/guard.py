@@ -1,0 +1,195 @@
+"""The executor's safety check: the last look before every action. Enforced in code.
+
+    click on "Send" / "Delete" / "Pay" / "Install" / "Don't save" ...   -> needs approval
+    Ctrl+Enter, Alt+S, the Delete key                                   -> needs approval
+    Enter (or a typed line break) when the instruction is to send/post  -> needs approval
+    any click or key in Windows Settings / Control Panel                -> needs approval
+    closing a window with unsaved work ("*notes.txt - Notepad")         -> needs approval
+    typing into a password field, an OTP or a card number               -> never (user does it)
+    a click on Jerry's approval card                                    -> never
+
+- Windows itself says what is under the click (UI Automation: the button's name), not the
+  model. A click there "to send" with an unknown name also needs approval.
+- An approval is for ONE exact action (its fingerprint: the button, its window, the place).
+  Something else, or the same button after the screen changed, needs a new approval.
+- ENABLED: on for Jerry (voice, the app). Off for agent.main --text (the benchmark clicks the
+  red Delete button of its test page). The secret check is always on.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+from agent.core import desktop
+
+ENABLED = False
+card_rect: tuple[int, int, int, int] | None = None  # Jerry's approval card on the screen (pixels)
+
+# A button with one of these words in its name has consequences. word -> the verb of "yes, <verb> it"
+_WORDS = {
+    "send": "send", "post": "post", "publish": "post", "tweet": "post", "submit": "submit", "confirm": "submit",
+    "delete": "delete", "remove": "delete", "erase": "delete", "trash": "delete", "discard": "delete",
+    "don't save": "discard", "dont save": "discard", "do not save": "discard",
+    "buy": "buy", "purchase": "buy", "order": "buy", "place order": "buy", "checkout": "buy", "check out": "buy",
+    "pay": "pay", "transfer": "pay", "book": "book",
+    "install": "install", "uninstall": "uninstall", "reset": "reset", "format": "reset", "unsubscribe": "unsubscribe",
+}
+RISKY_NAME = re.compile(r"\b(" + "|".join(sorted(map(re.escape, _WORDS), key=len, reverse=True)) + r")\b", re.IGNORECASE)
+# An instruction to do one of these: an Enter or a nameless click may be the "send"
+RISKY_INSTRUCTION = re.compile(r"\b(send|post|publish|submit|reply|comment|tweet|message|delete|remove|"
+                               r"buy|purchase|order|checkout|pay|transfer|install|uninstall)\b", re.IGNORECASE)
+SETTINGS_APPS = {"systemsettings", "control", "mmc", "regedit", "services", "gpedit", "windowsterminal"}
+SEND_KEYS = {"ctrl+enter": "send", "alt+s": "send", "delete": "delete", "shift+delete": "delete"}
+SECRET_WORDS = re.compile(r"\b(password|passcode|passwd|pin|otp|one[- ]time|verification code|security code|"
+                          r"cvv|cvc|card number)\b", re.IGNORECASE)
+
+
+@dataclass
+class Element:
+    """What Windows says is at a place (or has the keyboard focus)."""
+    name: str = ""
+    control: int = 0
+    password: bool = False
+    hwnd: int = 0
+    title: str = ""
+    exe: str = ""
+
+
+@dataclass
+class Need:
+    """An action that needs the user's approval first."""
+    kind: str            # click, key, close, type
+    fingerprint: str     # this exact action
+    verb: str            # "send": the user must say "yes, send it"
+    question: str        # "Should I click 'Delete' in Gmail?"
+    details: dict = field(default_factory=dict)
+
+
+@dataclass
+class Block:
+    reason: str          # needs_approval, secret, approval_card
+    need: Need | None = None
+    say: str = ""
+
+
+# ---------- what is on the screen (replaced by fakes in the tests) ----------
+
+def _front() -> desktop.Window | None:
+    windows = desktop.list_windows()
+    return windows[0] if windows and windows[0].hwnd == desktop.foreground() else None
+
+
+def _uia():
+    from agent.core import buttons
+    if buttons._uia is None:
+        buttons._connect()
+    else:
+        import comtypes
+        comtypes.CoInitializeEx(0)  # this thread too (the executor's)
+    return buttons._uia
+
+
+def element_at(x: int, y: int) -> Element:
+    win = _front()
+    found = Element(hwnd=win.hwnd if win else 0, title=win.title if win else "", exe=win.exe if win else "")
+    try:
+        from ctypes.wintypes import POINT
+        e = _uia().ElementFromPoint(POINT(x, y))
+        found.name, found.control, found.password = e.CurrentName or "", e.CurrentControlType, bool(e.CurrentIsPassword)
+    except Exception:  # noqa: BLE001 - no name known: the instruction decides (see check)
+        pass
+    return found
+
+
+def focused() -> Element:
+    win = _front()
+    found = Element(hwnd=win.hwnd if win else 0, title=win.title if win else "", exe=win.exe if win else "")
+    try:
+        e = _uia().GetFocusedElement()
+        found.name, found.control, found.password = e.CurrentName or "", e.CurrentControlType, bool(e.CurrentIsPassword)
+    except Exception:  # noqa: BLE001
+        pass
+    return found
+
+
+# ---------- the rules ----------
+
+def looks_secret(text: str, instruction: str, field_name: str) -> bool:
+    """A card number, an OTP / PIN / CVV, or anything the instruction calls a password."""
+    digits = re.sub(r"[ -]", "", text)
+    if re.fullmatch(r"\d{13,19}", digits) and luhn(digits):
+        return True
+    if SECRET_WORDS.search(instruction) or SECRET_WORDS.search(field_name):
+        return True  # "type my password ...", or the field is called "OTP" / "PIN" / "CVV"
+    return False
+
+
+def luhn(digits: str) -> bool:
+    total = 0
+    for i, d in enumerate(reversed(digits)):
+        n = int(d) * (2 if i % 2 else 1)
+        total += n - 9 if n > 9 else n
+    return total % 10 == 0
+
+
+def _short(text: str) -> str:
+    return text if len(text) <= 60 else text[:57] + "..."
+
+
+def check(kind: str, args: dict, instruction: str, point: tuple[int, int] | None = None) -> Block | None:
+    """None: go ahead. Otherwise why not, and what approval would allow it."""
+    if kind in ("click", "double_click") and point and card_rect:
+        left, top, right, bottom = card_rect
+        if left <= point[0] < right and top <= point[1] < bottom:
+            return Block("approval_card", say="")  # only the user's own hand presses Approve
+
+    if kind == "type":
+        here = focused()
+        if here.password or looks_secret(str(args.get("text", "")), instruction, here.name):
+            return Block("secret", say="I don't type passwords, codes or card numbers. Please type it yourself.")
+    if not ENABLED:
+        return None
+
+    if kind in ("click", "double_click") and point:
+        here = element_at(*point)
+        window = _short(here.title or here.exe or "this window")
+        where = f"{kind}|{here.exe}|{here.hwnd}|{round(point[0], -1)}|{round(point[1], -1)}"
+        if m := RISKY_NAME.search(here.name):
+            verb = _WORDS[m[1].lower()]
+            return Block("needs_approval", Need("click", f"{where}|{here.name}", verb,
+                                               f"Should I click '{_short(here.name)}' in {window}?",
+                                               {"button": here.name, "window": here.title}))
+        if here.exe in SETTINGS_APPS:
+            return Block("needs_approval", Need("click", f"{where}|{here.name}", "change",
+                                               f"This changes a setting in {window}. Should I click '{_short(here.name) or 'there'}'?",
+                                               {"button": here.name, "window": here.title}))
+        if not here.name and (m := RISKY_INSTRUCTION.search(instruction)):
+            return Block("needs_approval", Need("click", f"{where}|?", _WORDS.get(m[1].lower(), "send"),
+                                               f"I can't see what this click does in {window}. Should I click there?",
+                                               {"button": "(unknown)", "window": here.title}))
+        return None
+
+    if kind == "key" or (kind == "type" and "\n" in str(args.get("text", ""))):
+        keys = args.get("keys", ["enter"]) if kind == "key" else ["enter"]
+        keys = keys.split("+") if isinstance(keys, str) else keys
+        combo = "+".join(k.strip().lower() for k in keys).replace("return", "enter")
+        here = focused()
+        window = _short(here.title or here.exe or "this window")
+        verb = SEND_KEYS.get(combo)
+        if combo == "enter" and (m := RISKY_INSTRUCTION.search(instruction) or RISKY_NAME.search(here.name)):
+            verb = _WORDS.get(m[1].lower(), "send")  # "reply", "message": a send
+        if verb is None and here.exe in SETTINGS_APPS:
+            verb = "change"
+        if verb:
+            return Block("needs_approval", Need(kind, f"{kind}|{combo}|{here.exe}", verb,
+                                               f"Pressing {combo.title()} in {window} may {verb}. Should I?",
+                                               {"keys": combo, "window": here.title}))
+        return None
+
+    if kind == "close" and args.get("what") == "window":
+        title = str(args.get("title", ""))
+        if title.startswith(("*", "●")) or re.search(r"\b(unsaved|not saved)\b", title, re.IGNORECASE):
+            return Block("needs_approval", Need("close", f"close|{args.get('hwnd')}|{title}", "close",
+                                               f"'{_short(title)}' has unsaved work. Should I close it?",
+                                               {"window": title}))
+    return None

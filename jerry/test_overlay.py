@@ -21,7 +21,7 @@ os.environ["DRY_RUN"] = "1"
 import numpy as np  # noqa: E402
 
 from agent.contracts import Command, Metrics, SharedState, now  # noqa: E402
-from agent.core import execute, observe  # noqa: E402
+from agent.core import execute, guard, observe  # noqa: E402
 from jerry.feed import Feed, Status, describe  # noqa: E402
 from jerry.overlay import HEIGHT, WIDTH, Overlay  # noqa: E402
 
@@ -201,6 +201,30 @@ def window() -> None:
     check("hide and show again keeps all properties", hidden_ok and win.user32.IsWindowVisible(o.hwnd)
           and style & win.WS_EX_NOACTIVATE and style & win.WS_EX_TOPMOST
           and not style & win.WS_EX_TRANSPARENT and win.hide_from_capture(o.hwnd))
+    # The approval card: shown with the whole draft, hidden from capture, never clicked by the agent.
+    answers = []
+    o.card.on_answer = answers.append
+    o.feed.on_event(now(), "approval_needed", {
+        "kind": "email", "question": "Should I send it?", "phrase": "yes, send it", "wait_s": 60,
+        "details": {"to": "colleague <colleague@example.com>", "subject": "project update",
+                    "body": "Hi,\n\nThe demo is on Friday.\n\nBest regards", "attachments": "none"}})
+    pump(0.3)
+    rect = guard.card_rect
+    shown = rect is not None and win.user32.IsWindowVisible(o.card.hwnd)
+    body = o.card.body.get("1.0", "end").strip()
+    check("approval card: shown with To, Subject and the whole body, under the pill",
+          shown and "colleague@example.com" in o.card.lines.cget("text") and "demo is on Friday" in body
+          and rect[1] > box[3])
+    check("approval card: left out of screen captures, never takes the focus",
+          o.card.hidden and win.ex_style(o.card.hwnd) & win.WS_EX_NOACTIVATE)
+    in_card = Command("click", {"x": (rect[0] + 40) / (width - 1) * 1000, "y": (rect[3] - 20) / (height - 1) * 1000}, 0, 0, now())
+    done, events, _ = send_click(in_card, pump)
+    check("approval card: the agent's click on it is refused", not done and ("command_blocked", "approval_card") in events)
+    o.card.answer(True)
+    o.feed.on_event(now(), "approval_given", {"kind": "email", "question": "Should I send it?", "how": "button"})
+    pump(0.2)
+    check("approval card: Approve answers, then the card goes away",
+          answers == [True] and guard.card_rect is None and not win.user32.IsWindowVisible(o.card.hwnd))
     note = f"; you switched windows: {focus.by_user}" if focus.by_user else ""
     check(f"focus never moved (start, rival, capture, click-through, hide, show): {focus.by_us or 'no change'}{note}",
           not focus.by_us)

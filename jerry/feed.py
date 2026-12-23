@@ -19,6 +19,8 @@ SHOWN_EVENTS = {
     "command_retargeted", "command_dropped_stale", "command_blocked", "listening", "not_listening",
     "jerry_state", "plan_made", "plan_extended", "plan_changed", "step_started", "step_failed",
     "task_question", "task_explained", "task_finished", "memory_cleared",
+    "approval_needed", "approval_given", "approval_denied", "approval_expired", "approval_cancelled",
+    "approval_ignored", "approval_refused", "email_sent", "email_not_sent",
 }
 
 
@@ -45,6 +47,8 @@ REASONS = {  # why a command was not done -> words for the user
     "ui_changed": "screen changed", "old_intent": "you changed your mind", "too_old": "too late",
     "type_not_requested": "you did not ask to type", "incomplete_instruction": "sentence not finished",
     "desktop_failed": "Windows refused",
+    "needs_approval": "needs your approval", "secret": "type that yourself",
+    "approval_card": "that is Jerry's approval card",
 }
 
 
@@ -91,6 +95,7 @@ class Status:
         self.asked_t: float | None = None  # when the user stopped speaking (or typed)
         self.audio_end: float | None = None
         self.rest = "Listening"            # where old states fall back to: "Idle" while Jerry sleeps
+        self.approval: dict | None = None  # the approval card: question, details, until when
 
     def set(self, state: str) -> None:
         self.state, self.since = state, now()
@@ -179,6 +184,21 @@ class Status:
             self.note = f.get("text", "")
         elif event == "task_finished" and f.get("ok"):
             self.note = f"done: {f.get('steps')} steps in {f.get('seconds')} s"
+        elif event == "approval_needed":
+            self.approval = dict(f, until=now() + float(f.get("wait_s", 60)))
+            self.note = f"{f.get('question', '')} Say \"{f.get('phrase', '')}\""
+            self.set("Approval")
+        elif event in ("approval_given", "approval_denied", "approval_expired", "approval_cancelled"):
+            self.approval = None
+            self.note = {"approval_given": "approved", "approval_denied": "not approved",
+                         "approval_expired": "no answer: not done", "approval_cancelled": "approval cancelled"}[event]
+            self.set(self.rest)
+        elif event == "approval_ignored" and self.approval:
+            self.note = f"waiting for \"{self.approval.get('phrase', '')}\""
+        elif event == "email_sent":
+            self.add_action(f"email sent to {f.get('to')}" + (" (dry run)" if f.get("dry_run") else ""), True)
+        elif event == "email_not_sent":
+            self.add_action(f"email NOT sent: {f.get('reason')}", False)
         elif event == "memory_cleared" and f.get("reason") != "start":
             self.note = "forgot the task" if f.get("reason") == "user said forget" else "memory cleared (idle)"
         elif event == "not_listening":

@@ -35,6 +35,7 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import cv2
@@ -44,8 +45,10 @@ import numpy as np
 import pyautogui
 from PIL import Image
 
-from agent.contracts import Command, SharedState, now
-from agent.core import desktop, media, observe, voice
+from agent.contracts import Command, Intent, SharedState, new_version, now
+from agent.core import desktop, guard, media, observe, voice
+
+from agent.core import approval  # noqa: E402  (approval imports execute too)
 
 DIRECT_KINDS = ("open", "close", "minimize", "media", "volume", "switch", "say")
 MAX_AGE_MS = float(os.getenv("MAX_COMMAND_AGE_MS", "1500"))
@@ -69,6 +72,8 @@ pyautogui.PAUSE = 0.01     # default is 0.1 s after every call: too slow for us
 # user in the same 0.3 s is the only one that is missed.
 OWN_ESC_S = 0.3
 own_esc_until = 0.0
+performing = threading.Event()  # set while the agent's own mouse / keys act (approval.button checks it)
+last_refusal = ""               # why the last command was refused: "needs_approval", "secret", ...
 
 # One worker thread for all mouse/keyboard work, so actions never overlap.
 _pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="execute")
@@ -322,16 +327,27 @@ def check_and_perform(cmd: Command, state: SharedState) -> tuple[str | None, dic
             return "overlay", details, cmd
         if under:
             details["under_overlay"] = True
+        # The last look (agent/core/guard.py): approval needed? a password? Jerry's own card?
+        intent = state.intent.get()
+        point = to_pixels(cmd.args["x"], cmd.args["y"], screen_w, screen_h) \
+            if cmd.kind in ("click", "double_click") else None
+        block = guard.check(cmd.kind, cmd.args, intent.text if intent else "", point)
+        if block and block.need and approval.take(block.need.fingerprint):
+            block = None  # the user approved exactly this action just now
+        if block:
+            return block.reason, {"block": block}, cmd
         through = under and not dry_run()
         try:
             if through and not open_overlay(True):
                 return "overlay", details, cmd  # never press the overlay's own buttons
+            performing.set()
             perform(cmd, screen_w, screen_h)
         except (desktop.DesktopError, OSError) as exc:  # e.g. the app does not start
             if cmd.kind not in DIRECT_KINDS:
                 raise
             return "desktop_failed", {"error": str(exc)[:150]}, cmd
         finally:
+            performing.clear()
             if through:
                 open_overlay(False)
     return reason, details, cmd
@@ -353,6 +369,21 @@ async def handle(planned: Command, state: SharedState) -> bool:
     if reason == "desktop_failed":  # a direct command that Windows refused
         state.metrics.log("command_blocked", reason=reason, kind=cmd.kind, args=cmd.args,
                           frame_id=cmd.frame_id, intent_version=cmd.intent_version, **details)
+        return False
+    global last_refusal
+    last_refusal = reason or ""
+    if reason in ("needs_approval", "secret", "approval_card"):
+        block = details["block"]
+        need = block.need
+        state.metrics.log("command_blocked", reason=reason, kind=cmd.kind, args=cmd.args,
+                          frame_id=cmd.frame_id, intent_version=cmd.intent_version,
+                          question=need.question if need else "", **(need.details if need else {}))
+        state.cancel_all(reason)  # the model's plan stops here
+        state.intent.put(Intent("", new_version(cmd.intent_version), True, now()))
+        if need is not None:
+            approval.ask(approval.for_command(cmd, need, state))
+        elif block.say:
+            voice.say(block.say)
         return False
     if reason in ("outside_work_area", "overlay"):  # safety block, not a stale command
         state.metrics.log("command_blocked", reason=reason, kind=cmd.kind, args=cmd.args,

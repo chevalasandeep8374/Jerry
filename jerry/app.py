@@ -140,7 +140,8 @@ class App:
         self.asked: queue.SimpleQueue = queue.SimpleQueue()  # orders from other threads
         self.after_stop = None  # what to do when the agent thread has ended
         self.started_overlay: dict = {}
-        self.overlay = Overlay(self.feed, self.toggle_pause, self.stop, self._log, visible_to_recorders)
+        self.overlay = Overlay(self.feed, self.toggle_pause, self.stop, self._log, visible_to_recorders,
+                               on_answer=self.answer_approval)
         self.hotkeys = win.Hotkeys({"S": lambda: self.ask(self.toggle_overlay),
                                     "P": lambda: self.ask(self.toggle_pause),
                                     "T": lambda: self.ask(self.toggle_click_through)})
@@ -151,6 +152,11 @@ class App:
             self.icon = tray_module.create(self)
             self.icon.run_detached()
         self.overlay.root.after(50, self._work)
+
+    def answer_approval(self, approve: bool) -> None:
+        """The card's Approve / Don't button (a person's click): answered in the agent's loop."""
+        from agent.core import approval
+        self.agent.call(approval.button, approve)
 
     @property
     def paused(self) -> bool:

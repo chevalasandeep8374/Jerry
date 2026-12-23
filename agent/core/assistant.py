@@ -16,7 +16,7 @@ sessions), and listen first gets the audio from 1.5 s before the wake word on, s
 
 The microphone is opened ONCE, here. listen.py still opens "sounddevice.InputStream", but
 gets a stand-in that hands it our chunks (the same trick as jerry/mic.py).
-WAITING_APPROVAL is set by the approval step (it never times out here).
+WAITING_APPROVAL: agent/core/approval.py waits for "yes, send it" (it times out there, after 60 s).
 """
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ import types
 import numpy as np
 
 from agent.contracts import Intent, SharedState, now
-from agent.core import execute, observe, talk, task, voice, wake
+from agent.core import approval, execute, observe, talk, task, voice, wake
 
 IDLE, LISTENING, PLANNING, ACTING, WAITING_APPROVAL = (
     "idle", "listening", "planning", "acting", "waiting_approval")
@@ -46,7 +46,9 @@ current: "Assistant | None" = None  # the running one, for the app's play button
 # Events that mean "something is still going on": they keep Jerry awake.
 ACTIVE_EVENTS = {"transcript", "audio_end", "speech_end", "intent_changed", "model_request_sent",
                  "command_executed", "plan_made", "plan_extended", "plan_changed", "step_started",
-                 "step_done", "step_failed", "task_question", "task_finished"}
+                 "step_done", "step_failed", "task_question", "task_finished",
+                 "approval_needed", "approval_ignored", *(APPROVAL_END := (
+                     "approval_given", "approval_denied", "approval_expired", "approval_cancelled"))}
 
 
 class Microphone:
@@ -221,6 +223,12 @@ class Assistant:
         if event not in ACTIVE_EVENTS and event != "speech_ignored":
             return
         self.last_activity = now()
+        if event == "approval_needed":
+            self.set(WAITING_APPROVAL, fields.get("question", ""))
+            return
+        if event in APPROVAL_END:
+            self.set(LISTENING, event)
+            return
         if self.mode == WAITING_APPROVAL:
             return
         if event == "task_finished":
@@ -248,8 +256,8 @@ class Assistant:
             if loop_task.done() and not loop_task.cancelled() and loop_task.exception() is not None:
                 raise loop_task.exception()  # a crashed listen or infer stops the agent, as before
         quiet = now() - self.last_activity
-        if task.busy():
-            self.last_activity = now()  # a plan runs (it has its own limits): stay awake
+        if task.busy() or approval.pending is not None:
+            self.last_activity = now()  # a plan runs, or Jerry waits for "yes, send it": stay awake
         elif self.mode == ACTING and quiet > ACTING_QUIET_S:
             self.set(LISTENING, "no new action")
         elif self.mode == PLANNING and quiet > PLANNING_QUIET_S:

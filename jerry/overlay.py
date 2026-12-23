@@ -17,6 +17,7 @@ import tkinter.font as tkfont
 from agent.contracts import now
 from agent.core import execute, observe
 from jerry import win
+from jerry.card import Card
 from jerry.feed import Feed, Status
 
 WIDTH, HEIGHT, EXPANDED = 420, 56, 130  # logical px (x1.25 on a 125% display)
@@ -31,7 +32,7 @@ ICONS = {"pause": "\u23f8", "play": "\u25b6", "stop": "\u23f9"}
 
 class Overlay:
     def __init__(self, feed: Feed, on_pause, on_stop, on_log=lambda event, **f: None,
-                 visible_to_recorders: bool = False) -> None:
+                 visible_to_recorders: bool = False, on_answer=lambda approve: None) -> None:
         self.feed, self.status, self.log = feed, Status(), on_log
         self.s = win.scale()
         self.click_through = False
@@ -74,6 +75,8 @@ class Overlay:
         self.capture_method = "excluded by Windows" if self.hidden else "masked in observe.py"
         self.log("overlay_started", capture_method=self.capture_method, scale=self.s)
         self._publish_rect()
+        # The approval card, under the pill: "Should I send it?" with the whole draft.
+        self.card = Card(self.root, self.s, self.px(TOP_MARGIN + EXPANDED + 8), on_answer)
         self.root.after(TICK_MS, self.tick)
 
     # ---------- drawing ----------
@@ -182,6 +185,7 @@ class Overlay:
         for t, event, fields in self.feed.drain():
             self.status.apply(t, event, fields)
         self.status.tick()
+        self.card.update(self.status.approval)
         if isinstance(self.agent_click, tuple) and win.cursor() != self.agent_click:
             self.agent_click = None  # the mouse moved on: our buttons work again
             win.set_overlay_style(self.hwnd, self.click_through)

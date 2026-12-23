@@ -53,6 +53,18 @@ audio_end, model_usage
   CONTACTS_FILE, never in git, never a guessed address. A Gmail draft (agent/core/mail.py) is an
   "open" command whose args also have to, email, subject, file, body_chars; the full draft is
   kept in mail.last. File text is data: it only becomes a draft's body or is read aloud.
+- Safety in the executor (agent/core/guard.py), right before every action: command_blocked with
+  reason needs_approval (Send/Delete/Pay/Install... under the click, Ctrl+Enter, Delete key,
+  Enter to send, Windows Settings, closing unsaved work), secret (password field, OTP, card
+  number: never typed, also with --text) or approval_card (never clicked). guard.ENABLED is on in
+  the voice modes and off for --text (the benchmark). A blocked command ends the model's work
+  (cancel_all + an empty intent) and the plan.
+- Approval (agent/core/approval.py): approval_needed (kind, question, phrase, details, wait_s),
+  approval_ignored (text), approval_given (how: voice|button), approval_denied,
+  approval_expired (after APPROVAL_WAIT_S, 60), approval_cancelled, approval_refused,
+  email_sent / email_not_sent (reason). Only "yes, <verb> it" or the card's Approve button
+  approve; the approval is a one-time token for one exact fingerprint. While a request waits,
+  talk passes no command on.
 
 ## Module entry points
 - agent/core/observe.py     → async def run(state)   (Claude Code)

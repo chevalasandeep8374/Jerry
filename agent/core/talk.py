@@ -18,7 +18,7 @@ import re
 
 from agent.brain._text import differs_in_meaning
 from agent.contracts import Intent, LatestSlot, SharedState, now
-from agent.core import memory, voice
+from agent.core import approval, memory, voice
 
 COMMAND_WORDS = (
     "open launch start close quit exit click double-click double tap press select choose "
@@ -121,6 +121,11 @@ async def run(heard: LatestSlot[Intent], commands: LatestSlot[Intent], state: Sh
         seen = heard.seq
         text = given.new_part(intent)
         if not text:
+            continue
+        if approval.pending is not None:  # Jerry waits for "yes, send it": nothing else is a command now
+            if intent.final:
+                approval.hear(intent.text)
+                given.remember(intent.text)
             continue
         said = strip_filler(text).rstrip(" .!?")
         command = find_command(text)

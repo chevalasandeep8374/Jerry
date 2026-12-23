@@ -392,7 +392,8 @@ class Planner:
         except Stop as why:
             self.state.cancel_all("task stopped")
             self.state.intent.put(Intent("", new_version(), True, now()))
-            self.explain(str(why))
+            if str(why):
+                self.explain(str(why))
             self.log("task_finished", ok=False, request=self.request, why=str(why),
                      actions=self.actions, seconds=round(now() - self.started, 1))
         except asyncio.CancelledError:
@@ -435,6 +436,8 @@ class Planner:
         self.log("command_parsed", mode="plan", kind=cmd.kind, args=cmd.args, frame_id=cmd.frame_id,
                  intent_version=version)
         if not await execute.handle(cmd, self.state):
+            if execute.last_refusal in ("needs_approval", "secret"):
+                raise Stop("")  # Jerry asks for approval (or says why not): the plan ends here
             return False, "Windows refused it"
         return await check(action, before)
 
@@ -465,6 +468,8 @@ class Planner:
                 return True, "the model checked the screen"
             if event == "no_change_retries_exhausted":
                 return False, "the screen did not change after the click"
+            if event == "command_blocked" and f.get("reason") in ("needs_approval", "secret"):
+                raise Stop("")  # Jerry asks for approval (or says why not): the plan ends here
 
     # ---------- one short question ----------
 
