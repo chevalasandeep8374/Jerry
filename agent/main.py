@@ -156,14 +156,15 @@ def build_loops(state: SharedState, args: argparse.Namespace) -> list:
 def start_kill_switch(loop: asyncio.AbstractEventLoop) -> asyncio.Event:
     """Esc (pressed anywhere) sets the returned event (event.listener.stop() ends it). pynput listens in its own thread.
 
-    Note: if the agent itself presses Esc, it also stops. That is the safe side.
+    An Esc that the agent itself presses (execute.own_esc_until) does not count: live, "exit
+    full screen" and the model's "click on Escape" stopped the agent.
     """
     from pynput import keyboard
 
     esc_pressed = asyncio.Event()
 
     def on_press(key) -> None:
-        if key == keyboard.Key.esc:
+        if key == keyboard.Key.esc and now() >= execute.own_esc_until:
             loop.call_soon_threadsafe(esc_pressed.set)
 
     listener = keyboard.Listener(on_press=on_press)

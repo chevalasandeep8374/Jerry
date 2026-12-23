@@ -61,6 +61,12 @@ RETARGET_MAX_PX = int(os.getenv("RETARGET_MAX_PX", "400"))
 pyautogui.FAILSAFE = True  # mouse into a screen corner = emergency stop
 pyautogui.PAUSE = 0.01     # default is 0.1 s after every call: too slow for us
 
+# Esc pressed BY THE AGENT ("exit full screen", or the model's press_key) must not trigger the
+# Esc kill switch (main.py). Until this time the kill switch ignores Esc. A real Esc from the
+# user in the same 0.3 s is the only one that is missed.
+OWN_ESC_S = 0.3
+own_esc_until = 0.0
+
 # One worker thread for all mouse/keyboard work, so actions never overlap.
 _pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="execute")
 
@@ -253,6 +259,9 @@ def perform(cmd: Command, screen_w: int, screen_h: int) -> None:
         if isinstance(keys, str):  # also accept "ctrl+l"
             keys = keys.split("+")
         keys = [k.strip().lower() for k in keys]
+        if {"esc", "escape"} & set(keys):
+            global own_esc_until
+            own_esc_until = now() + OWN_ESC_S
         if len(keys) == 1:
             pyautogui.press(keys[0])
         else:
