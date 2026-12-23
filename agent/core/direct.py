@@ -60,6 +60,9 @@ BROWSER_KEYS = {"reload": ["ctrl", "r"], "refresh": ["ctrl", "r"], "go back": ["
                 "previous tab": ["ctrl", "shift", "tab"], "new tab": ["ctrl", "t"], "open new tab": ["ctrl", "t"]}
 LEVELS = {"full": 100, "max": 100, "maximum": 100, "half": 50, "zero": 0}
 THIS = {"", "this", "it", "that"}  # "close", "close this", ...
+# Words that start a second step after "search ... and": then it is not just a search
+_NEXT_STEP = ("set|open|click|play|send|share|download|save|type|make|post|change|copy|put|add|go|"
+              "select|choose|show|tell|write|upload|use|start|close")
 # "make it full screen": YouTube's own key in a YouTube tab, otherwise the window (F11)
 _FULL_SCREEN = r"(?:(?:make|put|turn) (?:it|this|the video|this video) (?:to |in |into )?(?:a )?|go |enter )?full ?screen(?: mode)?"
 _EXIT_FULL_SCREEN = r"(?:exit|leave|escape|close|quit|get out of)(?: from)?(?: the)? full ?screen(?: mode)?"
@@ -69,6 +72,8 @@ def clean(text: str) -> str:
     """Lower case, no end punctuation, no polite words around the command."""
     text = re.sub(r"[,!?;:\"]+", " ", text.lower())
     text = re.sub(r"\s+", " ", text).strip(" .")
+    if m := re.fullmatch(r"(.+?)(?:[ .]+\1)+", text):  # "pause. pause." -> "pause"
+        text = m[1]
     text = re.sub(r"^((please|just|now|actually|no|wait|ok|okay|can you|could you) )+", "", text)
     return re.sub(r"( (please|now|again|also|too|for me))+$", "", text)
 
@@ -151,6 +156,8 @@ def resolve(text: str) -> tuple[str, dict] | None:
               or re.fullmatch(r"search (?:on |in )?(?P<where>google|youtube) for (?P<what>.+)", text)
               or re.fullmatch(r"search (?:for )?(?P<what>.+?) (?:on|in) (?P<where>google|youtube)", text)
               or re.fullmatch(r"(?:search(?: for)?|google) (?P<what>.+)", text))
+    if search and re.search(rf"\band (?:then )?(?:{_NEXT_STEP})\b", search["what"]):
+        return None  # "search a picture and set it as my status": two steps, the model plans them
     if search:
         where = search.groupdict().get("where") or "google"
         return "open", {"name": f"{where} search: {search['what']}",

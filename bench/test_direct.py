@@ -57,6 +57,10 @@ SENTENCES = {
     "minimize the screen": 1, "close this screen": ("window", 1),
     "make it full screen": ["f"], "Make it a full screen.": ["f"], "full screen": ["f"],
     "make sure it works": "model",
+    "Pause. Pause.": "pause", "pause pause": "pause", "Close close close": ("tab", 1),
+    "Search latest Mahesh Babu picture and set it as my WhatsApp status.": "model",
+    "search salt and pepper": direct.SEARCH["google"] + "salt+and+pepper",
+    "Open YouTube and search Mahesh Babu songs.": direct.SEARCH["youtube"] + "mahesh+babu+songs",
     "Escape from full screen.": ["escape"], "exit full screen": ["escape"], "leave the full screen mode": ["escape"],
 }
 
