@@ -18,6 +18,7 @@ import re
 
 from agent.brain._text import differs_in_meaning
 from agent.contracts import Intent, LatestSlot, SharedState, now
+from agent.core import memory, voice
 
 COMMAND_WORDS = (
     "open launch start close quit exit click double-click double tap press select choose "
@@ -127,6 +128,11 @@ async def run(heard: LatestSlot[Intent], commands: LatestSlot[Intent], state: Sh
             if intent.final:
                 awake = True
                 state.metrics.log("listening", text=intent.text)
+            continue
+        if memory.FORGET.fullmatch(said):
+            if intent.final:
+                memory.clear("user said forget")
+                voice.say("Okay, forgotten.")
             continue
         sleep = _SLEEP.fullmatch(said)
         if intent.final and (sleep or _STOP.fullmatch(said)):

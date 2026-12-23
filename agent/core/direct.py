@@ -26,7 +26,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from urllib.parse import quote_plus
 
 from agent.contracts import Command, Intent, LatestSlot, SharedState, now
-from agent.core import buttons, desktop, execute, media, observe
+from agent.core import buttons, desktop, execute, media, memory, observe
 
 ENABLED = os.getenv("DIRECT", "1") == "1"
 # Speech-to-text often sends "open anti" first and "open anti-gravity" ~0.5 s later. If a
@@ -140,6 +140,9 @@ def resolve_volume(text: str) -> dict | None:
 def resolve(text: str) -> tuple[str, dict] | None:
     """Sentence -> (command kind, args), or None if the model has to handle it."""
     text = clean(text)
+    # "open it", "close that": "it" is the last thing named (memory), not just the window in front
+    if (filled := memory.fill_in(text)) != text and (action := resolve(filled)):
+        return action
 
     if m := re.fullmatch(r"(?:scroll|page) (down|up)(?: (?:a )?(?:little|bit|more|little bit))?", text):
         amount = -SCROLL_AMOUNT if m[1] == "down" else SCROLL_AMOUNT

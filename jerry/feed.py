@@ -18,7 +18,7 @@ SHOWN_EVENTS = {
     "transcript", "speech_ignored", "intent_changed", "model_request_sent", "command_executed",
     "command_retargeted", "command_dropped_stale", "command_blocked", "listening", "not_listening",
     "jerry_state", "plan_made", "plan_extended", "plan_changed", "step_started", "step_failed",
-    "task_question", "task_explained", "task_finished",
+    "task_question", "task_explained", "task_finished", "memory_cleared",
 }
 
 
@@ -174,6 +174,8 @@ class Status:
             self.note = f.get("text", "")
         elif event == "task_finished" and f.get("ok"):
             self.note = f"done: {f.get('steps')} steps in {f.get('seconds')} s"
+        elif event == "memory_cleared" and f.get("reason") != "start":
+            self.note = "forgot the task" if f.get("reason") == "user said forget" else "memory cleared (idle)"
         elif event == "not_listening":
             self.note = "say 'Start listening'"
             self.set("Paused")

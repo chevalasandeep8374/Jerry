@@ -33,7 +33,7 @@ import sys
 from dotenv import load_dotenv
 
 from agent.contracts import Intent, LatestSlot, Metrics, SharedState, now
-from agent.core import direct, execute, observe, talk, task
+from agent.core import direct, execute, memory, observe, talk, task
 
 
 def parse_args(argv=None) -> argparse.Namespace:
@@ -125,6 +125,7 @@ def build_loops(state: SharedState, args: argparse.Namespace) -> list:
     commands = LatestSlot() if direct.ENABLED else state.intent  # what talk lets through
     steps = []
     if use_talk:
+        memory.watch(state.metrics)  # "open it", "send that to him": a short memory of the task
         steps.append(talk.run(heard.intent, commands, state))
     if use_talk and direct.ENABLED:  # talk -> task (plans of several steps) -> direct
         planned = LatestSlot()

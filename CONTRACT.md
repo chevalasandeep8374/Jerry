@@ -40,6 +40,10 @@ audio_end, model_usage
 - Plans of several steps (agent/core/task.py): plan_made / plan_extended / plan_changed (steps),
   task_started, step_started (step, of, goal, tool), step_done (check), step_failed (why, tries),
   task_question / task_answer, task_explained (text), task_finished (ok, why, actions, seconds).
+  request_heard (text): a one-step sentence the planner passed on.
+- Task memory (agent/core/memory.py, voice modes only): filled from the events above and
+  command_executed. infer adds memory.summary() (at most 900 chars) to the context note of each
+  model turn. memory_cleared (reason in start|user said forget|idle). Not used with --text.
 - Intent versions come from contracts.new_version(): they only go up (listen restarts on every wake).
 - Direct command "media" also takes action "next" and "previous".
 

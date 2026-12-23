@@ -31,6 +31,7 @@ from agent.brain._text import (
     same_intent_meaning,
 )
 from agent.contracts import Command, Frame, Intent, SharedState, now
+from agent.core import memory
 
 DEFAULT_DEBOUNCE_MS = float(os.getenv("INFER_DEBOUNCE_MS", "160"))
 MIN_FRAME_CHANGE = float(os.getenv("MIN_FRAME_CHANGE", "0.02"))
@@ -1728,6 +1729,9 @@ async def run(
                         f"your last click at ({bx}, {by}) was blocked: that area is the taskbar. "
                         "Aim higher inside the usable screen area above the taskbar."
                     )
+            # Jerry's short task memory ("it" = ...): a few lines, never the whole history.
+            if remembered := memory.summary(intent.text):
+                note_parts.append(remembered)
             note: Optional[str] = " ".join(note_parts) if note_parts else None
             run_ctx = _ActiveRun(
                 intent=intent,

@@ -271,6 +271,7 @@ class Planner:
             elif missing(clauses[0]):
                 self.update(clauses, False, False, text)  # a plan of one step: it asks the question
             else:
+                self.log("request_heard", text=clauses[0])
                 self.out.put(Intent(clauses[0], intent.version, True, intent.ts))  # one step: as before
                 self.state.state_changed.set()
             return
@@ -286,6 +287,7 @@ class Planner:
                 if missing(text):
                     self.update([text], False, False, text)
                 else:
+                    self.log("request_heard", text=text)
                     self.out.put(Intent(text, intent.version, True, intent.ts))
                     self.state.state_changed.set()
         self.loop.call_later(CONTINUE_S, release)
