@@ -209,6 +209,15 @@ def minimize_window(hwnd: int) -> None:
     raise DesktopError("the window did not minimize")
 
 
+def switch_to(hwnd: int) -> None:
+    """Bring a window to the front, also when it is minimized."""
+    if _user32().IsIconic(hwnd):
+        _user32().ShowWindowAsync(hwnd, 9)  # SW_RESTORE
+        time.sleep(0.1)
+    if not focus_window(hwnd):
+        raise DesktopError("could not bring the window to the front")
+
+
 def focus_window(hwnd: int) -> bool:
     """Bring a window to the front. True only if it really is in front now."""
     import pyautogui

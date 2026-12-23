@@ -164,6 +164,11 @@ def check_once(action: tuple[str, dict], before: tuple) -> tuple[bool, str]:
     if kind == "minimize":
         ok = desktop.foreground() != args["hwnd"]
         return ok, "minimized" if ok else "still in front"
+    if kind == "switch":
+        ok = desktop.foreground() == args["hwnd"]
+        return ok, "in front" if ok else "not in front"
+    if kind == "say":
+        return True, "said it"
     return True, "nothing to check"  # scroll, a key
 
 
@@ -417,6 +422,8 @@ class Planner:
         return await self.model_step(step)
 
     async def direct_step(self, action: tuple[str, dict]) -> tuple[bool, str]:
+        if action[0] == "say" and action[1].get("problem"):
+            raise Stop(action[1]["text"])  # e.g. no address for that name: trying again will not help
         version = new_version()
         self.versions.add(version)
         self.state.cancel_all("plan step")  # whatever infer still does belongs to an old step

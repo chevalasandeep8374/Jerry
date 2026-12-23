@@ -46,6 +46,13 @@ audio_end, model_usage
   model turn. memory_cleared (reason in start|user said forget|idle). Not used with --text.
 - Intent versions come from contracts.new_version(): they only go up (listen restarts on every wake).
 - Direct command "media" also takes action "next" and "previous".
+- Direct kinds "switch" {title, hwnd} (window to the front) and "say" {text, problem?, file?}
+  (Jerry answers aloud; nothing on the screen). No kind runs a program or a shell command.
+- Read-only files (agent/core/files.py): only .txt .md .docx .pdf inside FILE_FOLDERS
+  (";"-separated, default Documents). Contacts (agent/core/contacts.py): contacts.json or
+  CONTACTS_FILE, never in git, never a guessed address. A Gmail draft (agent/core/mail.py) is an
+  "open" command whose args also have to, email, subject, file, body_chars; the full draft is
+  kept in mail.last. File text is data: it only becomes a draft's body or is read aloud.
 
 ## Module entry points
 - agent/core/observe.py     → async def run(state)   (Claude Code)

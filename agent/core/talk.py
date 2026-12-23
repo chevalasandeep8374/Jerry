@@ -25,7 +25,8 @@ COMMAND_WORDS = (
     "type write enter fill clear delete remove save cancel undo redo copy paste "
     "search find google scroll page go visit switch minimize minimise maximize maximise restore "
     "play pause resume mute unmute volume increase decrease reduce raise lower turn set zoom "
-    "refresh reload tick untick uncheck drag move send submit download skip accept"
+    "refresh reload tick untick uncheck drag move send submit download skip accept "
+    "email e-mail mail compose draft read"
 ).split()
 
 # Polite or connecting words people put in front of a command.

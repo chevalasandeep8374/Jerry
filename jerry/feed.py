@@ -65,6 +65,10 @@ def describe(kind: str, args: dict, instruction: str) -> str:
         return f"close {args.get('what')} \"{args.get('title')}\""
     if kind == "volume":
         return " ".join(f"{k} {v}" for k, v in args.items()).join(("volume ", ""))
+    if kind == "open" and args.get("email"):
+        return f"Gmail draft to {args['to']} <{args['email']}>: \"{args.get('subject', '')}\""
+    if kind == "say":
+        return f"said: {args.get('text', '')[:120]}"
     return f"{kind} {args.get('name') or args.get('title') or args.get('action') or ''}".strip()
 
 
@@ -152,7 +156,8 @@ class Status:
             if self.asked_t is not None:  # only the first action answers "how fast?"
                 text += f" · {(t - self.asked_t) * 1000:,.0f} ms"
                 self.asked_t = None
-            self.add_action(text + (" (dry run)" if f.get("dry_run") else ""), True)
+            problem = f["kind"] == "say" and f.get("args", {}).get("problem")
+            self.add_action(text + (" (dry run)" if f.get("dry_run") and f["kind"] != "say" else ""), not problem)
             self.set("Acting")
         elif event == "command_retargeted":
             self.add_action(f"button moved {f.get('distance_px')} px, followed it", False)

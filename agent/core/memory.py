@@ -82,6 +82,19 @@ def _name(title: str) -> str:
 
 def _did(kind: str, args: dict) -> str | None:
     """A command in a few words, and the facts it gives."""
+    if kind == "open" and args.get("to"):  # a Gmail draft
+        facts["person"] = str(args["to"])
+        if args.get("file"):
+            facts["file"] = str(args["file"])
+        return f"opened a Gmail draft to {args['to']}" + (f" with {args['file']}" if args.get("file") else "")
+    if kind == "say":
+        if args.get("file"):
+            facts["file"] = str(args["file"])  # not "it": "open it" must not open a file
+            return f"read {args['file']} aloud"
+        return None
+    if kind == "switch":
+        facts["thing"] = _name(str(args.get("title", "")))
+        return f"switched to {_short(args.get('title', ''), MAX_ITEM)}"
     if kind == "open":
         name = str(args.get("name", ""))
         if ":" in name:  # "youtube search: lo-fi music"

@@ -26,7 +26,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from urllib.parse import quote_plus
 
 from agent.contracts import Command, Intent, LatestSlot, SharedState, now
-from agent.core import buttons, desktop, execute, media, memory, observe
+from agent.core import buttons, desktop, execute, files, mail, media, memory, observe
 
 ENABLED = os.getenv("DIRECT", "1") == "1"
 # Speech-to-text often sends "open anti" first and "open anti-gravity" ~0.5 s later. If a
@@ -60,6 +60,7 @@ BROWSER_KEYS = {"reload": ["ctrl", "r"], "refresh": ["ctrl", "r"], "go back": ["
                 "go forward": ["alt", "right"], "next tab": ["ctrl", "tab"],
                 "previous tab": ["ctrl", "shift", "tab"], "new tab": ["ctrl", "t"], "open new tab": ["ctrl", "t"]}
 LEVELS = {"full": 100, "max": 100, "maximum": 100, "half": 50, "zero": 0}
+READ_ALOUD = 400  # "read the file": Jerry reads this many characters aloud
 THIS = {"", "this", "it", "that"}  # "close", "close this", ...
 # Words that start a second step after "search ... and": then it is not just a search
 _NEXT_STEP = ("set|open|click|play|send|share|download|save|type|make|post|change|copy|put|add|go|"
@@ -137,11 +138,43 @@ def resolve_volume(text: str) -> dict | None:
     return {"change": step if up else -step}
 
 
+def resolve_mail(text: str) -> tuple[str, dict] | None:
+    """ "email Ravi saying ..." -> a Gmail draft, or Jerry says what is missing (never a guessed address)."""
+    found = mail.draft(text)
+    if found is None:
+        return None
+    if isinstance(found, str):
+        return "say", {"text": found, "problem": True}
+    mail.last = found
+    return "open", {"name": "Gmail", "target": found.url(), "to": found.to_name, "email": found.to,
+                    "subject": found.subject, "file": found.file, "body_chars": len(found.body)}
+
+
+def resolve_read(text: str) -> tuple[str, dict] | None:
+    """ "read the file notes.txt" -> Jerry reads its start aloud. Read-only, allowed folders only."""
+    m = re.fullmatch(r"(?:read|read out|read me|what does|what's in|show me what's in) (.+?)(?: say| says)?", text)
+    wanted = files.request(m[1]) if m else None
+    if not wanted:
+        return None
+    found = files.find(*wanted)
+    if not found:
+        return "say", {"text": f"I could not find {wanted[0] or 'that file'} in your allowed folders.", "problem": True}
+    if len(found) > 1 and not wanted[0]:
+        names = ", ".join(os.path.basename(p) for p in found[:4])
+        return "say", {"text": f"There are {len(found)} files: {names}. Say which one.", "problem": True}
+    name = os.path.basename(found[0])
+    content = " ".join(files.read(found[0]).split())
+    return "say", {"text": f"{name}: {content[:READ_ALOUD]}" if content else f"{name} is empty.", "file": name}
+
+
 def resolve(text: str) -> tuple[str, dict] | None:
     """Sentence -> (command kind, args), or None if the model has to handle it."""
-    text = clean(text)
+    said, text = text, clean(text)
     # "open it", "close that": "it" is the last thing named (memory), not just the window in front
-    if (filled := memory.fill_in(text)) != text and (action := resolve(filled)):
+    if (filled := memory.fill_in(said)) != said and (action := resolve(filled)):
+        return action
+
+    if (action := resolve_mail(said)) or (action := resolve_read(text)):
         return action
 
     if m := re.fullmatch(r"(?:scroll|page) (down|up)(?: (?:a )?(?:little|bit|more|little bit))?", text):
@@ -167,6 +200,12 @@ def resolve(text: str) -> tuple[str, dict] | None:
         return "open", {"name": f"{where} search: {search['what']}",
                         "target": SEARCH[where] + quote_plus(search["what"])}
 
+    # before "go to <website>": "go to the previous song"
+    if m := re.fullmatch(r"(?:(?:play|go to) (?:the )?(next|previous)|(skip)(?: (?:this|the))?)"
+                         r" (?:song|video|track|one)", text):
+        if media.has_media():
+            return "media", {"action": "previous" if m[1] == "previous" else "next"}
+
     if m := re.fullmatch(r"(open|launch|start|go to|visit) (.+)", text):
         args = resolve_open(m[2], sites_only=m[1] in ("go to", "visit"))
         return ("open", args) if args else None
@@ -185,16 +224,18 @@ def resolve(text: str) -> tuple[str, dict] | None:
         args = resolve_window(m[1] or "")
         return ("close", args) if args else None
 
+    if m := re.fullmatch(r"(?:switch to|go back to|change to|bring up) (?:the )?(.+)", text):
+        if args := resolve_window(m[1]):  # "switch to the next tab" was a key above
+            return "switch", {"title": args["title"], "hwnd": args["hwnd"]}
+        args = resolve_open(m[1])  # not open yet: open it
+        return ("open", args) if args else None
+
     if m := re.fullmatch(r"minimi[sz]e(?: (.+))?", text):
         if re.fullmatch(r"(all|everything)( the)?( windows| apps)?", m[1] or ""):
             return "key", {"keys": ["win", "m"]}
         args = resolve_window(m[1] or "")
         return ("minimize", {"title": args["title"], "hwnd": args["hwnd"]}) if args else None
 
-    if m := re.fullmatch(r"(?:(?:play|go to) (?:the )?(next|previous)|(skip)(?: (?:this|the))?)"
-                         r" (?:song|video|track|one)", text):
-        if media.has_media():
-            return "media", {"action": "previous" if m[1] == "previous" else "next"}
     if re.fullmatch(rf"pause(?: {_MEDIA})?|stop {_MEDIA}", text) and media.has_media():
         return "media", {"action": "pause"}
     if re.fullmatch(rf"(play|resume)(?: {_MEDIA})?", text) and media.has_media():
@@ -231,6 +272,8 @@ def may_continue(text: str) -> bool:
     text = clean(text)
     if text in ("scroll", "play", "minimize", "minimise") or re.match(r"(search|google|open google and|open youtube and)\b", text):
         return True  # free text: more words can always follow
+    if (asked := mail.parse(text)) and not asked["rest"] and not asked["what"]:
+        return True  # "email Ravi" ... "saying I am late"
     if m := re.fullmatch(r"close(?: (.+))?", text):
         return (m[1] or "") in ("", "this", "that")  # "close this" ... "tab". "close it" ends there.
     if m := re.fullmatch(r"(?:open|launch|start|go to|visit) (?:the )?(.+)", text):

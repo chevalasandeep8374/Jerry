@@ -26,6 +26,9 @@ Some extra kinds come only from direct.py, never from the model:
   minimize: {"title", "hwnd"}
   media : {"action"}                "pause" or "play" what is playing
   volume: {"level"} or {"change"} or {"mute"}
+  switch: {"title", "hwnd"}         bring a window to the front
+  say   : {"text", "problem"?, "file"?}  Jerry answers aloud (a file read out, or what is missing)
+There is no kind that runs a program or a shell command, and there will not be.
 """
 from __future__ import annotations
 
@@ -42,9 +45,9 @@ import pyautogui
 from PIL import Image
 
 from agent.contracts import Command, SharedState, now
-from agent.core import desktop, media, observe
+from agent.core import desktop, media, observe, voice
 
-DIRECT_KINDS = ("open", "close", "minimize", "media", "volume")
+DIRECT_KINDS = ("open", "close", "minimize", "media", "volume", "switch", "say")
 MAX_AGE_MS = float(os.getenv("MAX_COMMAND_AGE_MS", "1500"))
 STALE_REGION_PX = 60   # size of the square we compare around a click target
 STALE_PIXEL_DIFF = 40  # a pixel "changed" if its gray value moved more than this
@@ -245,9 +248,12 @@ def retarget(cmd: Command) -> tuple[Command | None, dict]:
 
 def perform(cmd: Command, screen_w: int, screen_h: int) -> None:
     """Do the action with pyautogui (or nothing in DRY_RUN). Blocking."""
+    a = cmd.args
+    if cmd.kind == "say":  # no mouse, no keys: also in DRY_RUN
+        voice.say(a["text"])
+        return
     if dry_run() or cmd.kind == "done":
         return
-    a = cmd.args
     if cmd.kind == "click":
         pyautogui.click(*to_pixels(a["x"], a["y"], screen_w, screen_h))
     elif cmd.kind == "double_click":
@@ -273,6 +279,8 @@ def perform(cmd: Command, screen_w: int, screen_h: int) -> None:
         desktop.open_target(a["target"])
     elif cmd.kind == "minimize":
         desktop.minimize_window(a["hwnd"])
+    elif cmd.kind == "switch":
+        desktop.switch_to(a["hwnd"])
     elif cmd.kind == "media":
         media.control(a["action"])
     elif cmd.kind == "volume":
