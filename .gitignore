@@ -8,3 +8,9 @@ bench/logs/run_*.jsonl
 bench/logs/selftest_*
 bench/voice/selftest_*.wav
 bench/selftest/captured_frame.jpg
+
+# downloaded speech models (large, not ours)
+models/
+# voice recordings and personal files: never commit
+bench/wake/recordings/
+contacts.json

@@ -28,4 +28,14 @@ webrtcvad-wheels>=2.0   # local end-of-speech detection (without it: a cruder lo
 
 # Jerry desktop app (jerry/): tray icon. The overlay itself is tkinter (part of Python).
 pystray>=0.19
+
+# "Hey Jerry": local wake word (agent/core/wake.py). Models go in models/ (not in git):
+#   models/vosk-model-small-en-in-0.4  from https://alphacephei.com/vosk/models
+vosk>=0.3.45
+openwakeword>=0.6       # the other detector we compared (WAKE_ENGINE=oww), and its training
+onnxruntime>=1.16
+scikit-learn>=1.3       # bench/wake/train_oww.py only
+scipy>=1.11             # bench/wake: resampling the Windows voices
+winrt-Windows.Media.SpeechSynthesis; sys_platform == "win32"   # bench/wake: training/test voices
+winrt-Windows.Storage.Streams; sys_platform == "win32"
 # pyinstaller                   # only to build Jerry.exe, see README
