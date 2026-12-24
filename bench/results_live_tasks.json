@@ -1,27 +1,60 @@
 [
  {
-  "round": 1,
   "task": 2,
-  "ok": false,
-  "why_not": "agent stopped early"
- },
- {
-  "round": 1,
-  "task": 3,
-  "ok": false,
-  "why_not": "agent stopped early"
- },
- {
-  "task": 2,
-  "ok": false,
+  "ok": true,
   "jerry_said_ok": true,
-  "screen": "playing=False '', front='ElevenLabs Dubbing Studio | Dub Video & Voice in 9'",
-  "first_action_ms": -915,
-  "first_action_after_end_ms": 618,
-  "total_s": 6.8,
+  "screen": "playing=True 'Ye Tune Kya Kiya - Arijit Singh Lofi Ver', front='Ye Tune Kya Kiya - Arijit Singh Lofi Version [ Slo'",
+  "first_action_ms": -2192,
+  "first_action_after_end_ms": 505,
+  "total_s": 6.1,
   "model_calls": 2,
-  "input_tokens": 4807,
-  "output_tokens": 24,
+  "input_tokens": 3016,
+  "output_tokens": 8,
+  "heard": [
+   "Hey Jerry, open YouTube. Search for lo-fi music and play the first video."
+  ],
+  "steps_done": [
+   "open YouTube",
+   "Search for lo-fi music on youtube",
+   "play the first video"
+  ],
+  "why_not": "",
+  "round": 1
+ },
+ {
+  "task": 3,
+  "ok": true,
+  "jerry_said_ok": true,
+  "screen": "notepad open=True, volume=40, song '' -> 'Uber Headshake_30.11.26_L'",
+  "first_action_ms": -3819,
+  "first_action_after_end_ms": 459,
+  "total_s": 1.1,
+  "model_calls": 0,
+  "input_tokens": 0,
+  "output_tokens": 0,
+  "heard": [
+   "Hey Jerry, open Notepad.",
+   "Set the volume to 40",
+   "Set the volume to 40% and play the next song.",
+   "Hey Jerry, open Notepad, set the volume to 40% and play the next song."
+  ],
+  "steps_done": [
+   "play the next song"
+  ],
+  "why_not": "",
+  "round": 1
+ },
+ {
+  "task": 2,
+  "ok": true,
+  "jerry_said_ok": true,
+  "screen": "playing=True '4 HOURS Rainy Lofi Music \ud83d\udcda Midnight Focu', front='4 HOURS Rainy Lofi Music \ud83d\udcda Midnight Focus Beats fo'",
+  "first_action_ms": -1899,
+  "first_action_after_end_ms": 502,
+  "total_s": 6.1,
+  "model_calls": 3,
+  "input_tokens": 3084,
+  "output_tokens": 8,
   "heard": [
    "Hey Jerry, open YouTube. Search for lo-fi music and play the first video."
   ],
@@ -35,22 +68,23 @@
  },
  {
   "task": 3,
-  "ok": false,
+  "ok": true,
   "jerry_said_ok": true,
-  "screen": "notepad open=True, volume=40, song '' -> ''",
-  "first_action_ms": -2532,
-  "first_action_after_end_ms": 1088,
-  "total_s": 5.7,
-  "model_calls": 2,
-  "input_tokens": 3025,
-  "output_tokens": 8,
+  "screen": "notepad open=True, volume=40, song '4 HOURS Rainy Lofi Music ' -> 'study with me [pomodoro] '",
+  "first_action_ms": -2745,
+  "first_action_after_end_ms": 494,
+  "total_s": 0.8,
+  "model_calls": 0,
+  "input_tokens": 0,
+  "output_tokens": 0,
   "heard": [
+   "Hey Jerry, open Notepad. Set the volume to 40",
    "Set the volume to 40% and play the next song.",
    "Hey Jerry, open Notepad, set the volume to 40% and play the next song."
   ],
   "steps_done": [
    "open Notepad",
-   "Set the volume to 40%",
+   "Set the volume to 40",
    "play the next song"
   ],
   "why_not": "",
@@ -58,13 +92,13 @@
  },
  {
   "task": 2,
-  "ok": false,
+  "ok": true,
   "jerry_said_ok": true,
-  "screen": "playing=False '', front='lo-fi music - YouTube - Google Chrome'",
-  "first_action_ms": -699,
-  "first_action_after_end_ms": 1230,
-  "total_s": 8.8,
-  "model_calls": 3,
+  "screen": "playing=True 'Ye Tune Kya Kiya - Arijit Singh Lofi Ver', front='Ye Tune Kya Kiya - Arijit Singh Lofi Version [ Slo'",
+  "first_action_ms": -1856,
+  "first_action_after_end_ms": 562,
+  "total_s": 6.2,
+  "model_calls": 4,
   "input_tokens": 3084,
   "output_tokens": 8,
   "heard": [
@@ -82,13 +116,59 @@
   "task": 3,
   "ok": true,
   "jerry_said_ok": true,
-  "screen": "notepad open=True, volume=40, song '' -> 'Voice Agents_Ad_V2.mp4'",
-  "first_action_ms": -1852,
-  "first_action_after_end_ms": 1528,
-  "total_s": 10.6,
-  "model_calls": 5,
-  "input_tokens": 2504,
+  "screen": "notepad open=True, volume=40, song '' -> 'Google AI Plus - Competit'",
+  "first_action_ms": -3880,
+  "first_action_after_end_ms": 436,
+  "total_s": 1.1,
+  "model_calls": 0,
+  "input_tokens": 0,
+  "output_tokens": 0,
+  "heard": [
+   "Hey Jerry, open Notepad",
+   "Set the volume to 40",
+   "Set the volume to 40% and play the next song.",
+   "Hey Jerry, open Notepad, set the volume to 40% and play the next song."
+  ],
+  "steps_done": [
+   "play the next song"
+  ],
+  "why_not": "",
+  "round": 3
+ },
+ {
+  "task": 2,
+  "ok": true,
+  "jerry_said_ok": true,
+  "screen": "playing=True '4 HOURS Rainy Lofi Music \ud83d\udcda Midnight Focu', front='4 HOURS Rainy Lofi Music \ud83d\udcda Midnight Focus Beats fo'",
+  "first_action_ms": -1843,
+  "first_action_after_end_ms": 574,
+  "total_s": 6.3,
+  "model_calls": 3,
+  "input_tokens": 3075,
   "output_tokens": 8,
+  "heard": [
+   "Hey Jerry, open YouTube, search for lo-fi music and play the first video.",
+   "Search for lo-fi music and play the first video."
+  ],
+  "steps_done": [
+   "open YouTube",
+   "search for lo-fi music on youtube",
+   "play the first video"
+  ],
+  "why_not": "",
+  "round": 4
+ },
+ {
+  "task": 3,
+  "ok": true,
+  "jerry_said_ok": true,
+  "screen": "notepad open=True, volume=40, song '4 HOURS Rainy Lofi Music ' -> '4 HOURS Rainy Night Lofi '",
+  "first_action_ms": -2772,
+  "first_action_after_end_ms": 454,
+  "total_s": 0.8,
+  "model_calls": 0,
+  "input_tokens": 0,
+  "output_tokens": 0,
   "heard": [
    "Hey Jerry, open Notepad. Set the volume to 40",
    "Set the volume to 40% and play the next song.",
@@ -100,61 +180,16 @@
    "play the next song"
   ],
   "why_not": "",
-  "round": 3
+  "round": 4
  },
  {
   "task": 2,
   "ok": true,
   "jerry_said_ok": true,
   "screen": "playing=True '4 HOURS Rainy Lofi Music \ud83d\udcda Midnight Focu', front='4 HOURS Rainy Lofi Music \ud83d\udcda Midnight Focus Beats fo'",
-  "first_action_ms": -904,
-  "first_action_after_end_ms": 702,
-  "total_s": 6.6,
-  "model_calls": 2,
-  "input_tokens": 3016,
-  "output_tokens": 8,
-  "heard": [
-   "Hey Jerry, open YouTube. Search for lo-fi music and play the first video."
-  ],
-  "steps_done": [
-   "open YouTube",
-   "Search for lo-fi music on youtube",
-   "play the first video"
-  ],
-  "why_not": "",
-  "round": 4
- },
- {
-  "task": 3,
-  "ok": true,
-  "jerry_said_ok": true,
-  "screen": "notepad open=True, volume=40, song '4 HOURS Rainy Lofi Music ' -> '4 HOURS Rainy Tokyo Lofi '",
-  "first_action_ms": -1776,
-  "first_action_after_end_ms": 1226,
-  "total_s": 2.2,
-  "model_calls": 0,
-  "input_tokens": 0,
-  "output_tokens": 0,
-  "heard": [
-   "Set the volume to 40% and play the next song.",
-   "Hey Jerry, open Notepad, set the volume to 40% and play the next song."
-  ],
-  "steps_done": [
-   "open Notepad",
-   "Set the volume to 40%",
-   "play the next song"
-  ],
-  "why_not": "",
-  "round": 4
- },
- {
-  "task": 2,
-  "ok": true,
-  "jerry_said_ok": true,
-  "screen": "playing=True 'Ye Tune Kya Kiya - Arijit Singh Lofi Ver', front='Ye Tune Kya Kiya - Arijit Singh Lofi Version [ Slo'",
-  "first_action_ms": -1745,
-  "first_action_after_end_ms": 580,
-  "total_s": 5.6,
+  "first_action_ms": -1829,
+  "first_action_after_end_ms": 521,
+  "total_s": 6.5,
   "model_calls": 3,
   "input_tokens": 3084,
   "output_tokens": 8,
@@ -173,21 +208,20 @@
   "task": 3,
   "ok": true,
   "jerry_said_ok": true,
-  "screen": "notepad open=True, volume=40, song 'Ye Tune Kya Kiya - Arijit' -> 'Get AI-managed VPS from H'",
-  "first_action_ms": -2787,
-  "first_action_after_end_ms": 443,
+  "screen": "notepad open=True, volume=40, song '' -> 'Engineer solutions for co'",
+  "first_action_ms": -3943,
+  "first_action_after_end_ms": 421,
   "total_s": 1.1,
   "model_calls": 0,
   "input_tokens": 0,
   "output_tokens": 0,
   "heard": [
-   "Hey Jerry, open Notepad. Set the volume to 40",
+   "Hey Jerry, open Notepad.",
+   "Set the volume to 40",
    "Set the volume to 40% and play the next song.",
    "Hey Jerry, open Notepad, set the volume to 40% and play the next song."
   ],
   "steps_done": [
-   "open Notepad",
-   "Set the volume to 40",
    "play the next song"
   ],
   "why_not": "",
