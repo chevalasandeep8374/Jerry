@@ -942,9 +942,10 @@ async def _run_voice_mode(
         ptt_active, stop_ptt = _start_ptt_listener(PTT_KEY, state)
 
     def make_client():
-        return genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
+        return _new_client(api_key)
 
-    client = make_client()
+    # Making a client takes ~2.5 s: never in the agent's loop. Made ahead (prepare), in a thread.
+    client = await _take_client(api_key)
     loop = asyncio.get_running_loop()
     audio_q: asyncio.Queue[tuple[float, bytes]] = asyncio.Queue(maxsize=AUDIO_QUEUE_CHUNKS)
     vad = _LocalVad()
@@ -1091,6 +1092,31 @@ async def _run_voice_mode(
         if stream_cm is not None:
             with contextlib.suppress(Exception):
                 stream_cm.__exit__(None, None, None)
+
+
+_spare: Optional[asyncio.Future] = None  # a client made ahead, for the next listen run
+
+
+def _new_client(api_key: str):
+    return genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
+
+
+def prepare(api_key: Optional[str] = None) -> None:
+    """Make the next speech-to-text client now, in a thread (ACTIVATION=jerry starts listen on
+    every wake; genai.Client() takes ~2.5 s). Call it inside the agent's loop."""
+    global _spare
+    load_dotenv()
+    api_key = api_key or os.getenv("GEMINI_API_KEY", "").strip()
+    _spare = asyncio.ensure_future(asyncio.to_thread(_new_client, api_key))
+
+
+async def _take_client(api_key: str):
+    """A fresh client for this run (a used one gave no transcripts in its second session)."""
+    global _spare
+    spare, _spare = _spare, None
+    client = await spare if spare is not None else await asyncio.to_thread(_new_client, api_key)
+    prepare(api_key)  # the next wake's
+    return client
 
 
 async def run(

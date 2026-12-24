@@ -250,6 +250,18 @@ async def main() -> int:
     check("11. 'and also ...' adds a step at the end", done and done["ok"]
           and goals == ["open YouTube", "play the slow video", "set the volume to 20 percent"], f"{goals}")
 
+    # 12. speech-to-text ended the sentence too early, then sent the rest and the whole sentence again
+    await asyncio.sleep(0.3)
+    h.clear()
+    h.say("open Notepad. Set the volume to 40")  # talk has taken "Hey Jerry" away
+    await h.finished()
+    h.say("Set the volume to 40% and play the next song.")
+    await asyncio.sleep(0.5)
+    h.say("open Notepad, set the volume to 40% and play the next song.")
+    await asyncio.sleep(1.5)
+    done = [e["goal"].lower().replace("%", " percent") for e in h.named("step_done")]
+    check("12. a sentence cut too early, then the rest and the whole again: every step once",
+          sorted(done) == ["open notepad", "play the next song", "set the volume to 40"], str(done))
     await h.close()
     print(f"{sum(RESULTS)}/{len(RESULTS)} passed")
     return 0 if all(RESULTS) else 1

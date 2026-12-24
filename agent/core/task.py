@@ -102,8 +102,8 @@ def make_steps(clauses: list[str], site: str | None) -> tuple[list[Step], str | 
 
 
 def key(goal: str) -> str:
-    """Words to compare steps: "Set the volume to 40%" == "set the volume to 40 percent"."""
-    return " ".join(re.findall(r"[a-z0-9]+", direct.clean(goal).replace("%", " percent")))
+    """Words to compare steps: "Set the volume to 40%" == "set the volume to 40 percent" == "... to 40"."""
+    return " ".join(w for w in re.findall(r"[a-z0-9]+", direct.clean(goal)) if w != "percent")
 
 
 def missing(goal: str) -> tuple[str, str] | None:
@@ -203,6 +203,12 @@ class Planner:
         self.answer: asyncio.Future | None = None   # waiting for the answer to a question
         self.answered: set[int] = set()  # versions of sentences that were answers
         self.held: Intent | None = None  # a half sentence ("open") waiting for the rest
+        # The last plan's steps and when it ended. Speech-to-text may end a sentence too early
+        # ("... volume to 40"), then send the rest ("volume to 40% and play the next song") or the
+        # whole sentence again: then those steps are not done twice.
+        self.last_plan: list[str] = []
+        self.last_end = 0.0
+        self.carried: list[str] = []  # this plan is the rest of the last one: its steps count too
         self.started = 0.0
         self.actions = 0
         self.versions: set[int] = set()  # intent versions of this task's steps: only their actions count
@@ -277,6 +283,10 @@ class Planner:
                 self.update(clauses, False, False, text)  # a plan of one step: it asks the question
             else:
                 self.log("request_heard", text=clauses[0])
+                # "Hey Jerry, open YouTube." may be the first half that speech-to-text sent alone:
+                # a "search ..." right after it is a search on YouTube.
+                self.last_plan, self.last_end, self.carried = [key(clauses[0])], now(), []
+                self.site = make_steps(clauses, None)[1] or self.site
                 self.out.put(Intent(clauses[0], intent.version, True, intent.ts))  # one step: as before
                 self.state.state_changed.set()
             return
@@ -313,7 +323,11 @@ class Planner:
     def update(self, clauses: list[str], unfinished: bool, addition: bool, text: str) -> None:
         """A finished sentence with several steps (or during a plan)."""
         new, site = make_steps(clauses, self.site)
-        known = {key(s.goal) for s in self.steps}
+        keys = [key(s.goal) for s in new]
+        just_done = set(self.last_plan) if (
+            not self.busy and now() - self.last_end < CONTINUE_S and self.last_plan
+            and (keys[0] == self.last_plan[-1] or set(self.last_plan) <= set(keys))) else set()
+        known = {key(s.goal) for s in self.steps} | just_done
         fresh = [s for s in new if key(s.goal) not in known]
         if self.busy and (len(fresh) < len(new) or self.from_partial or addition
                           or now() < self.unfinished_until):
@@ -332,7 +346,15 @@ class Planner:
             self.changed.set()
             event = "plan_changed"
         else:
-            self.steps, self.site = make_steps(clauses, site_in_front())
+            recent = now() - self.last_end < CONTINUE_S and self.site
+            self.steps, self.site = make_steps(clauses, self.site if recent else site_in_front())
+            for step in self.steps:
+                if key(step.goal) in just_done:  # the end of the sentence just done: not again
+                    step.status, step.check = "done", "done a moment ago"
+            if all(s.status == "done" for s in self.steps):
+                self.log("plan_repeat_ignored", request=text)
+                return
+            self.carried = list(self.last_plan) if just_done else []
             self.request = text
             event = "plan_made"
         self.from_partial = False
@@ -387,6 +409,8 @@ class Planner:
                 if step.tries > MAX_RETRIES:
                     step.status = "failed"
                     raise Stop(f"I could not {step.goal}: {what}.")
+            self.last_plan = list(dict.fromkeys(self.carried + [key(s.goal) for s in self.steps]))
+            self.last_end = now()
             self.log("task_finished", ok=True, request=self.request, steps=len(self.steps),
                      actions=self.actions, seconds=round(now() - self.started, 1))
         except Stop as why:

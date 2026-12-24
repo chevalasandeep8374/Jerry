@@ -163,8 +163,20 @@ def build_loops(state: SharedState, args: argparse.Namespace) -> list:
             return infer.run(state, client=client) if takes_client and client else infer.run(state)
         if listen_loop is None:  # ACTIVATION=jerry: listen and infer run only while awake
             from agent.core import assistant
-            return [observe.run(state), assistant.run(state, start_listen, start_infer),
-                    execute.run(state), *steps]
+            # infer closes its model client when Jerry goes idle, so each wake needs a new one.
+            # Making one takes ~2.5 s (google-genai): never in the agent's loop (it froze
+            # everything after "Hey Jerry"), but in a thread, one wake ahead.
+            clients: list = [client]
+
+            async def awake_infer():
+                ready = clients.pop(0) if clients else asyncio.to_thread(make_client, args.mock, state.metrics)
+                ready = await ready if inspect.isawaitable(ready) else ready
+                clients.append(asyncio.get_running_loop().run_in_executor(None, make_client, args.mock, state.metrics))
+                await start_infer(ready)
+            async def warm() -> None:  # the speech-to-text client, ready before the first wake
+                listen.prepare()
+            return [observe.run(state), assistant.run(state, start_listen, awake_infer),
+                    execute.run(state), warm(), *steps]
         infer_loop = start_infer(client)
     elif args.mock:
         print("agent/brain/infer.py missing: using baseline/temp_mock.py", file=sys.stderr)
