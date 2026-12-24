@@ -1,41 +1,41 @@
-{"t": 92807.1064643, "event": "agent_started", "mode": "concurrent", "mock": true, "dry_run": true, "text": null}
-{"t": 92807.7575595, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 22287, "capture_ms": 73.2}
-{"t": 92807.9785615, "event": "direct_ready", "apps": 162}
-{"t": 92808.489766, "event": "wake_ready", "engine": "EitherSpotter", "follow_up_s": 4.0}
-{"t": 92808.4898631, "event": "jerry_state", "state": "idle", "reason": "started"}
-{"t": 92811.3689955, "event": "wake_word", "kind": "wake", "state": "idle", "delay_ms": 0.2}
-{"t": 92811.3719226, "event": "jerry_state", "state": "listening", "reason": "hey jerry"}
-{"t": 92811.428319, "event": "frame_captured", "frame_id": 2, "changed_ratio": 0.0, "bytes": 22320, "capture_ms": 36.0}
-{"t": 92811.7766304, "event": "stt_connected", "model": "gemini-transcribe-live-1", "language_codes": ["en-IN", "en-US"], "vocab_mode": "custom_vocabulary"}
-{"t": 92812.4369339, "event": "transcript", "text": "Hey", "final": false, "version": 2}
-{"t": 92812.6939821, "event": "observe_stats", "captured": 125, "sent": 2, "dropped": 123}
-{"t": 92812.7076836, "event": "transcript", "text": "Hey Jerry", "final": false, "version": 3}
-{"t": 92812.9858892, "event": "transcript", "text": "Hey Jerry,", "final": false, "version": 4}
-{"t": 92813.146745, "event": "transcript", "text": "Hey Jerry, open", "final": false, "version": 5}
-{"t": 92812.64706680001, "event": "audio_end", "source": "server_vad", "utterance_id": 1}
-{"t": 92813.2539423, "event": "speech_end", "source": "server_vad", "text": "Hey Jerry, open YouTube.", "intent_version": 5}
-{"t": 92813.2539651, "event": "jerry_state", "state": "planning", "reason": "heard a sentence"}
-{"t": 92813.2540021, "event": "transcript", "text": "Hey Jerry, open YouTube.", "final": true, "version": 6}
-{"t": 92813.254713, "event": "request_heard", "text": "open YouTube"}
-{"t": 92813.264177, "event": "cancelled", "generation": 1, "reason": "direct command"}
-{"t": 92813.2654615, "event": "command_parsed", "mode": "direct", "kind": "open", "args": {"name": "YouTube", "target": "YouTube"}, "frame_id": 2, "intent_version": 6}
-{"t": 92813.2658268, "event": "command_executed", "kind": "open", "args": {"name": "YouTube", "target": "YouTube"}, "frame_id": 2, "intent_version": 6, "latency_ms": 0.4, "exec_ms": 0.3, "dry_run": true}
-{"t": 92813.2658921, "event": "jerry_state", "state": "acting", "reason": "open"}
-{"t": 92813.2659122, "event": "command_parsed", "mode": "direct", "kind": "done", "args": {}, "frame_id": 2, "intent_version": 6}
-{"t": 92813.2660275, "event": "command_executed", "kind": "done", "args": {}, "frame_id": 2, "intent_version": 6, "latency_ms": 0.1, "exec_ms": 0.1, "dry_run": true}
-{"t": 92813.266057, "event": "jerry_state", "state": "listening", "reason": "task done"}
-{"t": 92817.2909032, "event": "jerry_state", "state": "idle", "reason": "4 s without a command"}
-{"t": 92817.2914483, "event": "infer_summary", "total_model_calls": 0}
-{"t": 92817.712738, "event": "observe_stats", "captured": 135, "sent": 0, "dropped": 135}
-{"t": 92820.6834422, "event": "wake_word", "kind": "wake", "state": "idle", "delay_ms": 0.1}
-{"t": 92820.6846319, "event": "jerry_state", "state": "listening", "reason": "hey jerry"}
-{"t": 92820.7308883, "event": "frame_captured", "frame_id": 3, "changed_ratio": 0.0, "bytes": 22293, "capture_ms": 44.4}
-{"t": 92821.154556, "event": "stt_connected", "model": "gemini-transcribe-live-1", "language_codes": ["en-IN", "en-US"], "vocab_mode": "custom_vocabulary"}
-{"t": 92821.2083075, "event": "wake_word", "kind": "stop", "state": "listening", "delay_ms": 0.1}
-{"t": 92821.2083661, "event": "cancelled", "generation": 2, "reason": "hey jerry stop"}
-{"t": 92821.2088961, "event": "jerry_state", "state": "idle", "reason": "stop"}
-{"t": 92821.2091871, "event": "infer_summary", "total_model_calls": 0}
-{"t": 92822.7151167, "event": "observe_stats", "captured": 125, "sent": 1, "dropped": 124}
-{"t": 92827.7202755, "event": "observe_stats", "captured": 127, "sent": 0, "dropped": 127}
-{"t": 92829.6805108, "event": "agent_stopped", "reason": "timeout"}
-{"t": 92829.6808549, "event": "observe_stats", "captured": 51, "sent": 0, "dropped": 51, "final": true, "total_captured": 563, "total_sent": 3}
+{"t": 101465.5787698, "event": "agent_started", "mode": "concurrent", "mock": true, "dry_run": true, "text": null}
+{"t": 101466.1334685, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 27728, "capture_ms": 63.7}
+{"t": 101466.3524703, "event": "direct_ready", "apps": 162}
+{"t": 101466.7391238, "event": "wake_ready", "engine": "EitherSpotter", "follow_up_s": 4.0}
+{"t": 101466.7392114, "event": "jerry_state", "state": "idle", "reason": "started"}
+{"t": 101469.6197874, "event": "wake_word", "kind": "wake", "state": "idle", "delay_ms": 0.1}
+{"t": 101469.621523, "event": "jerry_state", "state": "listening", "reason": "hey jerry"}
+{"t": 101469.6707693, "event": "frame_captured", "frame_id": 2, "changed_ratio": 0.0, "bytes": 27742, "capture_ms": 31.8}
+{"t": 101470.0864392, "event": "stt_connected", "model": "gemini-transcribe-live-1", "language_codes": ["en-IN", "en-US"], "vocab_mode": "custom_vocabulary"}
+{"t": 101470.6539779, "event": "transcript", "text": "Hey", "final": false, "version": 2}
+{"t": 101470.7559269, "event": "transcript", "text": "Hey Jerry", "final": false, "version": 3}
+{"t": 101471.0750484, "event": "observe_stats", "captured": 131, "sent": 2, "dropped": 129}
+{"t": 101471.1063276, "event": "transcript", "text": "Hey Jerry,", "final": false, "version": 4}
+{"t": 101471.2234266, "event": "transcript", "text": "Hey Jerry, open", "final": false, "version": 5}
+{"t": 101470.89941910001, "event": "audio_end", "source": "local_vad", "utterance_id": 1}
+{"t": 101471.4487239, "event": "speech_end", "source": "local_vad", "text": "Hey Jerry, open YouTube.", "intent_version": 5}
+{"t": 101471.448738, "event": "jerry_state", "state": "planning", "reason": "heard a sentence"}
+{"t": 101471.4487974, "event": "transcript", "text": "Hey Jerry, open YouTube.", "final": true, "version": 6}
+{"t": 101471.4492038, "event": "request_heard", "text": "open YouTube"}
+{"t": 101471.4503914, "event": "cancelled", "generation": 1, "reason": "direct command"}
+{"t": 101471.4504668, "event": "command_parsed", "mode": "direct", "kind": "open", "args": {"name": "YouTube", "target": "YouTube"}, "frame_id": 2, "intent_version": 6}
+{"t": 101471.4529357, "event": "command_executed", "kind": "open", "args": {"name": "YouTube", "target": "YouTube"}, "frame_id": 2, "intent_version": 6, "latency_ms": 2.5, "exec_ms": 2.4, "dry_run": true}
+{"t": 101471.4530309, "event": "jerry_state", "state": "acting", "reason": "open"}
+{"t": 101471.4530526, "event": "command_parsed", "mode": "direct", "kind": "done", "args": {}, "frame_id": 2, "intent_version": 6}
+{"t": 101471.4533754, "event": "command_executed", "kind": "done", "args": {}, "frame_id": 2, "intent_version": 6, "latency_ms": 0.3, "exec_ms": 0.3, "dry_run": true}
+{"t": 101471.4534563, "event": "jerry_state", "state": "listening", "reason": "task done"}
+{"t": 101475.4995028, "event": "jerry_state", "state": "idle", "reason": "4 s without a command"}
+{"t": 101475.5000999, "event": "infer_summary", "total_model_calls": 0}
+{"t": 101476.1022134, "event": "observe_stats", "captured": 143, "sent": 0, "dropped": 143}
+{"t": 101478.9279644, "event": "wake_word", "kind": "wake", "state": "idle", "delay_ms": 0.1}
+{"t": 101478.9286514, "event": "jerry_state", "state": "listening", "reason": "hey jerry"}
+{"t": 101478.9717983, "event": "frame_captured", "frame_id": 3, "changed_ratio": 0.0, "bytes": 27704, "capture_ms": 39.2}
+{"t": 101479.3190144, "event": "stt_connected", "model": "gemini-transcribe-live-1", "language_codes": ["en-IN", "en-US"], "vocab_mode": "custom_vocabulary"}
+{"t": 101479.4625637, "event": "wake_word", "kind": "stop", "state": "listening", "delay_ms": 0.1}
+{"t": 101479.4626227, "event": "cancelled", "generation": 2, "reason": "hey jerry stop"}
+{"t": 101479.4630717, "event": "jerry_state", "state": "idle", "reason": "stop"}
+{"t": 101479.4634283, "event": "infer_summary", "total_model_calls": 0}
+{"t": 101481.1104414, "event": "observe_stats", "captured": 132, "sent": 1, "dropped": 131}
+{"t": 101486.1454275, "event": "observe_stats", "captured": 135, "sent": 0, "dropped": 135}
+{"t": 101488.0832487, "event": "agent_stopped", "reason": "timeout"}
+{"t": 101488.0833433, "event": "observe_stats", "captured": 51, "sent": 0, "dropped": 51, "final": true, "total_captured": 592, "total_sent": 3}

@@ -242,6 +242,32 @@ async def flow_checks() -> None:
     check("the next 'Delete' click needs a new approval", not done and len(r.named("approval_needed")) == 2)
     approval.clear("test")
 
+    # "Hey Jerry, stop" while a click is still being checked (live: the checks took 1.2 s, and the
+    # click came 0.3 s AFTER the stop): the click must not happen.
+    r = Run()
+    at("Save", title="Notes - Notepad", exe="notepad")
+    real_check = guard.check
+
+    def slow_check(*args):
+        import time
+        time.sleep(0.3)  # the checks are slow (Windows UI Automation)
+        return real_check(*args)
+    guard.check = slow_check
+    version = new_version()
+    r.state.intent.put(Intent("click save", version, True, now()))
+    job = asyncio.create_task(execute.handle(Command("click", {"x": 300, "y": 400}, 0, version, now()), r.state))
+    await asyncio.sleep(0.1)
+    r.state.cancel_all("hey jerry stop")
+    done = await job
+    dropped = r.named("command_dropped_stale")
+    check("'Hey Jerry, stop' during a click's checks: no click", not done and not r.executed("click")
+          and dropped and dropped[-1]["reason"] == "cancelled", str(dropped[-1:] if dropped else None))
+    version = new_version()
+    r.state.intent.put(Intent("click save", version, True, now()))
+    done = await execute.handle(Command("click", {"x": 300, "y": 400}, 0, version, now()), r.state)
+    guard.check = real_check
+    check("   without a stop the same slow click is done", done and len(r.executed("click")) == 1)
+
     # While Jerry waits, what the user says is the answer, never a new command.
     r = Run()
     heard, commands = LatestSlot(), LatestSlot()

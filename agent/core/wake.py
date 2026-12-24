@@ -34,11 +34,15 @@ COMMAND_WORDS = ("open", "play", "search", "youtube", "the", "to", "set", "close
 
 
 def kind_of(text: str) -> str | None:
-    """Recognised words -> "stop", "wake" or None. Stop wins: "hey jerry stop" is a stop."""
-    text = " ".join(w for w in text.split() if w != "[unk]")
-    if any(p in text for p in STOP_PHRASES):
+    """Recognised words -> "stop", "wake" or None. Stop wins: "hey jerry stop" is a stop.
+
+    "Hey Jerry" wakes only at the START of what was said: in "...some food, I am really hungry
+    now" the Indian model heard "[unk] hey jerry now" ([unk] = other words) and woke Jerry. A
+    real call starts with "Hey Jerry"; on the user's recordings this rule found as many takes."""
+    clean = " ".join(w for w in text.split() if w != "[unk]")
+    if any(p in clean for p in STOP_PHRASES):
         return "stop"
-    if any(p in text for p in WAKE_PHRASES):
+    if any(text.strip().startswith(p) for p in WAKE_PHRASES):
         return "wake"
     return None
 

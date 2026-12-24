@@ -354,6 +354,7 @@ def check_and_perform(cmd: Command, state: SharedState) -> tuple[str | None, dic
 
     Returns (drop reason or None, details, the command that ran: maybe re-targeted).
     """
+    generation = state.generation  # "Hey Jerry, stop" during the checks (they can take 1 s): no action
     try:
         reason, details = drop_reason(cmd, state)
     except mss.exception.ScreenShotError:
@@ -384,6 +385,8 @@ def check_and_perform(cmd: Command, state: SharedState) -> tuple[str | None, dic
             block = None  # the user approved exactly this action just now
         if block:
             return block.reason, {"block": block}, cmd
+        if state.generation != generation:
+            return "cancelled", details, cmd  # cancelled while we checked: never act after a stop
         through = under and not dry_run()
         try:
             if through and not open_overlay(True):
