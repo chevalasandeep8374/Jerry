@@ -24,7 +24,7 @@ Some extra kinds come only from direct.py, never from the model:
   open : {"name", "target"}         start an app or a website
   close: {"what", "title", "hwnd"}  close a tab (Ctrl+W) or a window
   minimize: {"title", "hwnd"}
-  media : {"action"}                "pause" or "play" what is playing
+  media : {"action"}                "pause", "play", "next", "previous" (next: see next_song)
   volume: {"level"} or {"change"} or {"mute"}
   switch: {"title", "hwnd"}         bring a window to the front
   say   : {"text", "problem"?, "file"?}  Jerry answers aloud (a file read out, or what is missing)
@@ -36,6 +36,7 @@ import asyncio
 import os
 import sys
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 import cv2
@@ -58,6 +59,8 @@ STALE_THRESHOLD = float(os.getenv("STALE_THRESHOLD", "0.25"))  # fraction of cha
 
 # Local re-target of a stale click (see retarget()).
 RETARGET = os.getenv("RETARGET", "1") == "1"
+NEXT_WAIT_S = 2.0                 # time for the player to show the next song after "next"
+TYPING_CONTROLS = (50003, 50004)  # UI Automation combo box and edit: Shift+N would type an "N"
 RETARGET_MIN_CONF = float(os.getenv("RETARGET_MIN_CONF", "0.9"))  # match score needed (0..1)
 RETARGET_MARGIN = float(os.getenv("RETARGET_MARGIN", "0.1"))      # best must beat 2nd best by this
 # Never move a click further than this. LOGICAL pixels (what the user sees): at 125%
@@ -251,6 +254,46 @@ def retarget(cmd: Command) -> tuple[Command | None, dict]:
                    intent_version=cmd.intent_version, created_ts=cmd.created_ts), details
 
 
+def next_song() -> threading.Thread:
+    """Skip to the next song now. YouTube in a browser sometimes ignores Windows' "next": a
+    thread checks, and if the song did not change it presses YouTube's own key (see youtube_next).
+    The thread does not hold up the action (its time is the time of the "next")."""
+    before = media.now_playing()[0]
+    media.control("next")
+    watcher = threading.Thread(target=youtube_next, args=(before,), daemon=True, name="next-song")
+    watcher.start()
+    return watcher
+
+
+def youtube_next(before: str) -> str:
+    """The song is still `before` after NEXT_WAIT_S: press Shift+N in the window that shows the
+    video, then bring back the window that was in front. Returns what was done (for the tests)."""
+    end = time.monotonic() + NEXT_WAIT_S
+    while time.monotonic() < end:
+        time.sleep(0.25)
+        if media.now_playing()[0] != before:
+            return "next"
+    if not before:
+        return "next"
+    # Only the tab in front of a window gets keys: its title shows the video's title.
+    player = next((w for w in desktop.list_windows() if w.is_browser and "youtube" in w.title.lower()
+                   and before[:25].lower() in w.title.lower()), None)
+    if player is None:
+        return "next (the video is not the tab in front: no key pressed)"
+    front = desktop.foreground()
+    if not desktop.focus_window(player.hwnd):
+        return "next (could not bring the video forward)"
+    if guard.focused().control in TYPING_CONTROLS:
+        done = "next (a text box has the focus: no key pressed)"
+    else:
+        pyautogui.hotkey("shift", "n")
+        done = "next + shift+n"
+    if front and front != player.hwnd:
+        time.sleep(0.3)
+        desktop.focus_window(front)
+    return done
+
+
 def perform(cmd: Command, screen_w: int, screen_h: int) -> None:
     """Do the action with pyautogui (or nothing in DRY_RUN). Blocking."""
     a = cmd.args
@@ -286,6 +329,8 @@ def perform(cmd: Command, screen_w: int, screen_h: int) -> None:
         desktop.minimize_window(a["hwnd"])
     elif cmd.kind == "switch":
         desktop.switch_to(a["hwnd"])
+    elif cmd.kind == "media" and a["action"] == "next":
+        next_song()
     elif cmd.kind == "media":
         media.control(a["action"])
     elif cmd.kind == "volume":
