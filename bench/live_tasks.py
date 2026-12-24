@@ -26,6 +26,7 @@ LOGS = os.path.join("bench", "logs")
 T2 = "Hey Jerry, open YouTube, search for lo-fi music and play the first video"
 T3 = "Hey Jerry, open Notepad, set the volume to 40 percent and play the next song"
 GAP_S, TAIL_S = 45.0, 30.0
+BROWSERS = ("chrome", "msedge", "brave", "firefox", "opera")
 
 
 def child(run: str) -> None:
@@ -109,21 +110,82 @@ def all_windows() -> dict[int, tuple[str, str]]:
     return found
 
 
+def _uia():
+    import comtypes.client
+    comtypes.client.GetModule("UIAutomationCore.dll")
+    from comtypes.gen import UIAutomationClient as U
+    return U, comtypes.client.CreateObject(U.CUIAutomation._reg_clsid_, interface=U.IUIAutomation)
+
+
+def tabs(hwnd: int) -> list:
+    """The browser tabs of a window (UI Automation elements; .CurrentName = the tab's title).
+    Only the tab strip's tabs (class "Tab"), not tabs inside a web page (YouTube's "All", "For you")."""
+    try:
+        U, uia = _uia()
+        condition = uia.CreatePropertyCondition(U.UIA_ControlTypePropertyId, U.UIA_TabItemControlTypeId)
+        found = uia.ElementFromHandle(hwnd).FindAll(U.TreeScope_Descendants, condition)
+        return [t for t in (found.GetElement(i) for i in range(found.Length)) if t.CurrentClassName == "Tab"]
+    except Exception:
+        return []
+
+
 def snapshot() -> dict:
     from agent.core import media
-    return {"windows": all_windows(), "volume": media.get_volume()[0]}
+    windows = all_windows()
+    return {"windows": windows, "volume": media.get_volume()[0],
+            "tabs": {h: [t.CurrentName for t in tabs(h)] for h, (exe, _) in windows.items() if exe in BROWSERS}}
 
 
-BROWSERS = ("chrome", "msedge", "brave", "firefox", "opera")
-OURS = ("lo-fi", "lofi", "low-fi")  # a tab Jerry opened for task 2 has one of these in its title
+def close_new_tabs(hwnd: int, old: list[str]) -> list[str]:
+    """In a browser window that was open before: close the tabs Jerry added. Chrome adds them at
+    the END, so only tabs after the old count are closed, and only while the old tabs are still
+    in their places (names cut short: Chrome adds "- Audio playing", "- High memory usage").
+    The last tab is selected, the window title checked, then Ctrl+W."""
+    import ctypes
+
+    import pyautogui
+    from agent.core import desktop
+    U, _ = _uia()
+    u, done = ctypes.windll.user32, []
+    short = lambda name: name.split(" \u2013 ")[0][:12]  # noqa: E731  ("YouTube – Audio playing")
+    if len(tabs(hwnd)) <= len(old):
+        return done
+    was_minimized = bool(u.IsIconic(hwnd))
+    desktop.switch_to(hwnd)
+    time.sleep(1.0)
+    for _ in range(10):
+        now_tabs = tabs(hwnd)
+        if len(now_tabs) <= len(old):
+            break
+        if [short(t.CurrentName) for t in now_tabs[:len(old)]] != [short(n) for n in old]:
+            done.append("the old tabs moved: nothing more closed")
+            break
+        tab = now_tabs[-1]
+        name = tab.CurrentName
+        try:
+            tab.GetCurrentPattern(U.UIA_SelectionItemPatternId).QueryInterface(
+                U.IUIAutomationSelectionItemPattern).Select()
+        except Exception:
+            done.append(f"could not select tab '{name[:30]}': left open")
+            break
+        time.sleep(0.7)
+        title = all_windows().get(hwnd, ("", ""))[1]
+        if desktop.foreground() != hwnd or not title.startswith(short(name)):
+            done.append(f"tab '{name[:30]}' not in front: left open")
+            break
+        pyautogui.hotkey("ctrl", "w")
+        done.append(f"closed tab: {name[:40]}")
+        time.sleep(0.8)
+    if was_minimized:
+        desktop.minimize_window(hwnd)
+    return done
 
 
 def clean_up(before: dict) -> list[str]:
     """Close only what Jerry opened in this round, and put the volume back.
     - a NEW browser or Notepad window: closed (a Notepad with unsaved text "*..." is left alone);
-    - in a browser window that was already open: Ctrl+W only while the tab in front is a lo-fi tab.
+    - in a browser window that was already open: only the tabs that are new are closed.
     Everything else is left as it is, and reported."""
-    import pyautogui
     from agent.core import desktop, media
     done = []
     for hwnd, (exe, title) in all_windows().items():
@@ -134,13 +196,7 @@ def clean_up(before: dict) -> list[str]:
             desktop.close_window(hwnd)
             done.append(f"closed {exe}: {title[:40]}")
         elif exe in BROWSERS:
-            for _ in range(4):
-                current = all_windows().get(hwnd, ("", ""))[1].lower()
-                if not any(word in current for word in OURS) or not desktop.focus_window(hwnd):
-                    break
-                pyautogui.hotkey("ctrl", "w")
-                time.sleep(0.6)
-                done.append(f"closed a tab in {exe}: {current[:40]}")
+            done += close_new_tabs(hwnd, before["tabs"].get(hwnd, []))
     time.sleep(1.0)
     media.set_volume(level=before["volume"])
     done.append(f"volume {before['volume']}")
@@ -175,9 +231,10 @@ def measure(run: str) -> list[dict]:
             before = next((lk for lk in looks if lk["label"] == "first plan of task 3"), {})
             old_title = (before.get("playing") or [""])[0]
             new_title, playing = look.get("playing") or ["", False]
-            notepad = look.get("front", "").endswith("Notepad")
+            # Jerry's Notepad is a new "Untitled" one; it may be behind the player after "next song"
+            notepad = any(t.startswith("Untitled") for t in look.get("notepad", []))
             ok_screen = notepad and look.get("volume", [0])[0] == 40 and new_title != old_title
-            why = (f"notepad in front={notepad}, volume={look.get('volume', ['?'])[0]}, "
+            why = (f"notepad open={notepad}, volume={look.get('volume', ['?'])[0]}, "
                    f"song '{old_title[:25]}' -> '{new_title[:25]}'")
         rows.append({
             "task": 2 if name == "t2" else 3, "ok": bool(finished and finished["ok"] and ok_screen),

@@ -3,130 +3,35 @@
   "task": 2,
   "ok": true,
   "jerry_said_ok": true,
-  "screen": "playing=True 'Teacher's Announcement - India', front='1 A.M Study Session \ud83d\udcda [lofi hip hop] - YouTube - G'",
-  "first_action_ms": -2158,
-  "first_action_after_end_ms": 3944,
-  "total_s": 7.5,
-  "model_calls": 3,
-  "input_tokens": 4662,
-  "output_tokens": 24,
-  "heard": [
-   "Hey Jerry, open YouTube. Search for lo-fi music",
-   "Search for lo-fi music and play the first video."
-  ],
-  "steps_done": [
-   "open YouTube",
-   "Search for lo-fi music on youtube",
-   "play the first video"
-  ],
-  "why_not": "",
-  "round": 1
- },
- {
-  "task": 3,
-  "ok": true,
-  "jerry_said_ok": true,
-  "screen": "notepad in front=True, volume=40, song 'WHY_LP2' -> '2 A.M Study Session \ud83d\udcda [lo'",
-  "first_action_ms": -2750,
-  "first_action_after_end_ms": 603,
-  "total_s": 1.0,
-  "model_calls": 0,
-  "input_tokens": 0,
-  "output_tokens": 0,
-  "heard": [
-   "Hey Jerry, open Notepad. Set the volume to 40",
-   "Set the volume to 40% and play the next song.",
-   "Hey Jerry, open Notepad, set the volume to 40% and play the next song."
-  ],
-  "steps_done": [
-   "open Notepad",
-   "Set the volume to 40",
-   "play the next song"
-  ],
-  "why_not": "",
-  "round": 1
- },
- {
-  "task": 2,
-  "ok": true,
-  "jerry_said_ok": true,
-  "screen": "playing=True '1 A.M Study Session \ud83d\udcda [lofi hip hop]', front='1 A.M Study Session \ud83d\udcda [lofi hip hop] - YouTube - G'",
-  "first_action_ms": -1660,
-  "first_action_after_end_ms": 636,
+  "screen": "playing=True 'Launch AI Calls In 2 Minutes', front='1 A.M Study Session \ud83d\udcda [lofi hip hop] - YouTube - G'",
+  "first_action_ms": -2374,
+  "first_action_after_end_ms": 572,
   "total_s": 7.2,
-  "model_calls": 2,
-  "input_tokens": 4696,
+  "model_calls": 3,
+  "input_tokens": 4895,
   "output_tokens": 24,
   "heard": [
-   "Hey Jerry, open YouTube. Search for lo-fi music and play the first video."
-  ],
-  "steps_done": [
-   "open YouTube",
-   "Search for lo-fi music on youtube",
-   "play the first video"
-  ],
-  "why_not": "",
-  "round": 2
- },
- {
-  "task": 3,
-  "ok": true,
-  "jerry_said_ok": true,
-  "screen": "notepad in front=True, volume=40, song '1 A.M Study Session \ud83d\udcda [lo' -> 'it's 2017 and you're list'",
-  "first_action_ms": -2800,
-  "first_action_after_end_ms": 459,
-  "total_s": 0.9,
-  "model_calls": 0,
-  "input_tokens": 0,
-  "output_tokens": 0,
-  "heard": [
-   "Hey Jerry, open Notepad. Set the volume to 40",
-   "Set the volume to 40% and play the next song.",
-   "Hey Jerry, open Notepad, set the volume to 40% and play the next song."
-  ],
-  "steps_done": [
-   "open Notepad",
-   "Set the volume to 40",
-   "play the next song"
-  ],
-  "why_not": "",
-  "round": 2
- },
- {
-  "task": 2,
-  "ok": false,
-  "jerry_said_ok": true,
-  "screen": "playing=False '', front='Google One plans - Google Chrome'",
-  "first_action_ms": -2087,
-  "first_action_after_end_ms": 203,
-  "total_s": 6.0,
-  "model_calls": 2,
-  "input_tokens": 2972,
-  "output_tokens": 8,
-  "heard": [
-   "Hey Jerry, open YouTube, search for lo-fi music",
+   "Hey Jerry, open YouTube, search for lo-fi music and play the first video.",
    "Search for lo-fi music and play the first video."
   ],
   "steps_done": [
    "open YouTube",
    "search for lo-fi music on youtube",
-   "open YouTube",
-   "Search for lo-fi music on youtube",
    "play the first video"
   ],
   "why_not": "",
-  "round": 3
+  "round": 1
  },
  {
   "task": 3,
-  "ok": false,
+  "ok": true,
   "jerry_said_ok": true,
-  "screen": "notepad in front=False, volume=40, song '' -> 'AI Agents on WhatsApp: Sc'",
-  "first_action_ms": -2825,
-  "first_action_after_end_ms": 1240,
-  "total_s": 5.8,
+  "screen": "notepad open=True, volume=40, song '' -> 'a playlist to romanticize'",
+  "first_action_ms": -2459,
+  "first_action_after_end_ms": 1547,
+  "total_s": 5.7,
   "model_calls": 2,
-  "input_tokens": 4686,
+  "input_tokens": 4783,
   "output_tokens": 24,
   "heard": [
    "Hey Jerry, open Notepad. Set the volume to 40",
@@ -139,64 +44,18 @@
    "play the next song"
   ],
   "why_not": "",
-  "round": 3
+  "round": 1
  },
  {
   "task": 2,
   "ok": true,
   "jerry_said_ok": true,
   "screen": "playing=True '1 A.M Study Session \ud83d\udcda [lofi hip hop]', front='1 A.M Study Session \ud83d\udcda [lofi hip hop] - YouTube - G'",
-  "first_action_ms": -1944,
-  "first_action_after_end_ms": 806,
-  "total_s": 8.3,
+  "first_action_ms": -1061,
+  "first_action_after_end_ms": 555,
+  "total_s": 4.6,
   "model_calls": 2,
-  "input_tokens": 4692,
-  "output_tokens": 24,
-  "heard": [
-   "Hey Jerry, open YouTube. Search for lo-fi music and play the first video."
-  ],
-  "steps_done": [
-   "open YouTube",
-   "Search for lo-fi music on youtube",
-   "play the first video"
-  ],
-  "why_not": "",
-  "round": 4
- },
- {
-  "task": 3,
-  "ok": true,
-  "jerry_said_ok": true,
-  "screen": "notepad in front=True, volume=40, song '1 A.M Study Session \ud83d\udcda [lo' -> ''",
-  "first_action_ms": -2838,
-  "first_action_after_end_ms": 466,
-  "total_s": 0.8,
-  "model_calls": 0,
-  "input_tokens": 0,
-  "output_tokens": 0,
-  "heard": [
-   "Hey Jerry, open Notepad. Set the volume to 40",
-   "Set the volume to 40% and play the next song.",
-   "Hey Jerry, open Notepad, set the volume to 40% and play the next song."
-  ],
-  "steps_done": [
-   "open Notepad",
-   "Set the volume to 40",
-   "play the next song"
-  ],
-  "why_not": "",
-  "round": 4
- },
- {
-  "task": 2,
-  "ok": false,
-  "jerry_said_ok": true,
-  "screen": "playing=True 'Loafy Building - Palm Sways EP', front='Google One plans - Google Chrome'",
-  "first_action_ms": -2151,
-  "first_action_after_end_ms": 795,
-  "total_s": 8.9,
-  "model_calls": 4,
-  "input_tokens": 2440,
+  "input_tokens": 3016,
   "output_tokens": 8,
   "heard": [
    "Hey Jerry, open YouTube. Search for lo-fi music and play the first video."
@@ -204,6 +63,145 @@
   "steps_done": [
    "open YouTube",
    "Search for lo-fi music on youtube",
+   "play the first video"
+  ],
+  "why_not": "",
+  "round": 2
+ },
+ {
+  "task": 3,
+  "ok": true,
+  "jerry_said_ok": true,
+  "screen": "notepad open=True, volume=40, song '' -> '2 HOURS Cozy Midnight Lof'",
+  "first_action_ms": -3759,
+  "first_action_after_end_ms": 471,
+  "total_s": 0.8,
+  "model_calls": 0,
+  "input_tokens": 0,
+  "output_tokens": 0,
+  "heard": [
+   "Hey Jerry, open Notepad.",
+   "Set the volume to 40",
+   "Set the volume to 40% and play the next song.",
+   "Hey Jerry, open Notepad, set the volume to 40% and play the next song."
+  ],
+  "steps_done": [
+   "play the next song"
+  ],
+  "why_not": "",
+  "round": 2
+ },
+ {
+  "task": 2,
+  "ok": true,
+  "jerry_said_ok": true,
+  "screen": "playing=True 'Sunset Bedroom Lofi \ud83c\udf05 Chill Beats to Rel', front='Sunset Bedroom Lofi \ud83c\udf05 Chill Beats to Relax / Study'",
+  "first_action_ms": -1738,
+  "first_action_after_end_ms": 629,
+  "total_s": 7.2,
+  "model_calls": 4,
+  "input_tokens": 3084,
+  "output_tokens": 8,
+  "heard": [
+   "Hey Jerry, open YouTube. Search for lo-fi music and play the first video."
+  ],
+  "steps_done": [
+   "open YouTube",
+   "Search for lo-fi music on youtube",
+   "play the first video"
+  ],
+  "why_not": "",
+  "round": 3
+ },
+ {
+  "task": 3,
+  "ok": false,
+  "jerry_said_ok": true,
+  "screen": "notepad open=True, volume=40, song 'Lo-Fi Chill Music | Piano' -> 'Lo-Fi Chill Music | Piano'",
+  "first_action_ms": -2612,
+  "first_action_after_end_ms": 449,
+  "total_s": 10.2,
+  "model_calls": 2,
+  "input_tokens": 3005,
+  "output_tokens": 8,
+  "heard": [
+   "Hey Jerry, open Notepad. Set the volume to 40",
+   "Set the volume to 40% and play the next song.",
+   "Hey Jerry, open Notepad, set the volume to 40% and play the next song."
+  ],
+  "steps_done": [
+   "open Notepad",
+   "Set the volume to 40",
+   "play the next song"
+  ],
+  "why_not": "",
+  "round": 3
+ },
+ {
+  "task": 2,
+  "ok": true,
+  "jerry_said_ok": true,
+  "screen": "playing=True 'cinnamon \u2744\ufe0f Winter Lo-Fi Study Loop | #l', front='cinnamon \u2744\ufe0f Winter Lo-Fi Study Loop | #lofimusic #'",
+  "first_action_ms": -1715,
+  "first_action_after_end_ms": 516,
+  "total_s": 6.5,
+  "model_calls": 3,
+  "input_tokens": 3075,
+  "output_tokens": 8,
+  "heard": [
+   "Hey Jerry, open YouTube, search for lo-fi music and play the first video.",
+   "Search for lo-fi music and play the first video."
+  ],
+  "steps_done": [
+   "open YouTube",
+   "search for lo-fi music on youtube",
+   "play the first video"
+  ],
+  "why_not": "",
+  "round": 4
+ },
+ {
+  "task": 3,
+  "ok": true,
+  "jerry_said_ok": true,
+  "screen": "notepad open=True, volume=40, song 'Lofi Music at Dawn #cozyn' -> 'Shortened: Amity Universi'",
+  "first_action_ms": -2659,
+  "first_action_after_end_ms": 494,
+  "total_s": 10.7,
+  "model_calls": 2,
+  "input_tokens": 2998,
+  "output_tokens": 8,
+  "heard": [
+   "Hey Jerry, open Notepad. Set the volume to 40",
+   "Set the volume to 40% and play the next song.",
+   "Hey Jerry, open Notepad, set the volume to 40% and play the next song."
+  ],
+  "steps_done": [
+   "open Notepad",
+   "Set the volume to 40",
+   "play the next song"
+  ],
+  "why_not": "",
+  "round": 4
+ },
+ {
+  "task": 2,
+  "ok": true,
+  "jerry_said_ok": true,
+  "screen": "playing=True 'Hitch a Ride, Take a Chill Pill | Lofi f', front='cozy winter music \u2744\ufe0f lofi beats to study / relax t'",
+  "first_action_ms": -1479,
+  "first_action_after_end_ms": 560,
+  "total_s": 8.0,
+  "model_calls": 4,
+  "input_tokens": 2573,
+  "output_tokens": 8,
+  "heard": [
+   "Hey Jerry, open YouTube, search for lo-fi music and play the first video.",
+   "Search for lo-fi music and play the first video."
+  ],
+  "steps_done": [
+   "open YouTube",
+   "search for lo-fi music on youtube",
    "play the first video"
   ],
   "why_not": "",
@@ -213,10 +211,10 @@
   "task": 3,
   "ok": true,
   "jerry_said_ok": true,
-  "screen": "notepad in front=True, volume=40, song 'Loafy Building - Palm Swa' -> '2026_Q1-2026-Paid-Media-R'",
-  "first_action_ms": -2678,
-  "first_action_after_end_ms": 556,
-  "total_s": 1.2,
+  "screen": "notepad open=True, volume=40, song 'Lofi Morning Routine \ud83c\udf38 #l' -> '1950s Oldies Playing in A'",
+  "first_action_ms": -2460,
+  "first_action_after_end_ms": 431,
+  "total_s": 0.8,
   "model_calls": 0,
   "input_tokens": 0,
   "output_tokens": 0,
