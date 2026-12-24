@@ -47,6 +47,7 @@ def child(run: str) -> None:
     import faulthandler  # if the agent ever freezes again: where every thread was, every 20 s
     stacks = open(os.path.join(LOGS, run + ".stacks.txt"), "w")
     faulthandler.dump_traceback_later(20, repeat=True, file=stacks)
+    faulthandler.enable(file=stacks)  # a crash inside Windows code: Python prints nothing else
     voice = [v for v in voices() if "Heera" in v][0]
     audio, ends = build([2.0, ("t2", say(T2, voice)), GAP_S, ("t3", say(T3, voice)), TAIL_S])
     mic = FakeMic(audio)
@@ -259,12 +260,19 @@ def main(rounds: int) -> int:
                 os.remove(os.path.join(LOGS, old))
         before = snapshot()
         print(f"round {r}/{rounds} ...", flush=True)
-        subprocess.run([sys.executable, "-m", "bench.live_tasks", "--child", run], check=False,
-                       env=dict(os.environ, PYTHONIOENCODING="utf-8"))
-        rows = measure(run)
+        child = subprocess.run([sys.executable, "-m", "bench.live_tasks", "--child", run], check=False,
+                               env=dict(os.environ, PYTHONIOENCODING="utf-8"))
         events = [json.loads(line) for line in open(os.path.join(LOGS, run + ".jsonl"), encoding="utf-8")]
         started = next((e for e in events if e["event"] == "agent_started"), {})
         print("   dry_run:", started.get("dry_run"), "| clean up:", clean_up(before), flush=True)
+        if not os.path.exists(os.path.join(LOGS, run + ".looks.json")):  # the agent did not end normally
+            print(f"   the agent stopped early (exit code {child.returncode}): this round counts as failed",
+                  flush=True)
+            all_rows += [{"round": r, "task": t, "ok": False, "why_not": f"agent stopped early ({child.returncode})"}
+                         for t in (2, 3)]
+            time.sleep(3)
+            continue
+        rows = measure(run)
         if started.get("dry_run") is not False:
             print("   NOT a live run (dry_run is not false): stopping here")
             return 1
@@ -285,6 +293,10 @@ def rescore(rounds: int) -> None:
     """Score the saved logs again (no clicks): python -m bench.live_tasks --rescore 5"""
     rows = []
     for r in range(1, rounds + 1):
+        if not os.path.exists(os.path.join(LOGS, f"p7_tasks_{r}.looks.json")):
+            rows += [{"round": r, "task": t, "ok": False, "why_not": "agent stopped early"} for t in (2, 3)]
+            print(r, "the agent stopped early")
+            continue
         for row in measure(f"p7_tasks_{r}"):
             rows.append({**row, "round": r})
             print(r, row["task"], row["ok"], row["first_action_ms"], row["first_action_after_end_ms"],

@@ -275,9 +275,12 @@ def youtube_next(before: str) -> str:
             return "next"
     if not before:
         return "next"
-    # Only the tab in front of a window gets keys: its title shows the video's title.
-    player = next((w for w in desktop.list_windows() if w.is_browser and "youtube" in w.title.lower()
-                   and before[:25].lower() in w.title.lower()), None)
+    # Only the tab in front of a window gets keys: its title shows the video's title. While an
+    # ad plays, the player's title is the ad's: then the ONE window with YouTube in front is used.
+    youtube = [w for w in desktop.list_windows() if w.is_browser and "- youtube" in w.title.lower()]
+    player = next((w for w in youtube if before[:25].lower() in w.title.lower()), None)
+    if player is None and len(youtube) == 1:
+        player = youtube[0]
     if player is None:
         return "next (the video is not the tab in front: no key pressed)"
     front = desktop.foreground()

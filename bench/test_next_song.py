@@ -68,7 +68,6 @@ def run_next() -> str:
         execute.next_song().join(5)
     finally:
         execute.youtube_next = original
-    assert before == VIDEO
     return result[0] if result else "no result"
 
 
@@ -109,13 +108,27 @@ def main() -> int:
     check("5. the video already in front: Shift+N, and it stays in front", fake.keys == [("shift", "n")]
           and fake.front == video.hwnd and fake.focused_windows == [video.hwnd], str(fake.focused_windows))
 
+    fake = Fake(False, [notepad, video])
+    fake.title = "Retargeting_Right for me_LP2"  # an ad plays: the window still shows the video's title
+    fake.install()
+    done = run_next()
+    check("6. an ad plays (its title is not in any window): the one YouTube window gets Shift+N",
+          fake.keys == [("shift", "n")] and fake.front == notepad.hwnd, done)
+
+    second = desktop.Window(4, "Other video - YouTube - Google Chrome", "chrome")
+    fake = Fake(False, [notepad, video, second])
+    fake.title = "Retargeting_Right for me_LP2"
+    fake.install()
+    done = run_next()
+    check("   two YouTube windows and an ad: which one is unknown, so no key", not fake.keys, done)
+
     fake = Fake(False, [notepad, video])  # YouTube ignores "next": the slow case
     fake.install()
     started = time.monotonic()
     watcher = execute.next_song()
     returned = time.monotonic() - started
     watcher.join(5)
-    check("6. the 'next' action returns at once; the check and Shift+N come after, in a thread",
+    check("7. the 'next' action returns at once; the check and Shift+N come after, in a thread",
           returned < 0.1 and fake.keys == [("shift", "n")],
           f"returned in {returned * 1000:.0f} ms, then {fake.keys}")
     print(f"{sum(RESULTS)}/{len(RESULTS)} passed")
