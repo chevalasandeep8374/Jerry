@@ -1,122 +1,196 @@
-{"t": 92560.8262069, "event": "agent_started", "mode": "concurrent", "mock": true, "dry_run": true, "text": null}
-{"t": 92562.5756618, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 43888, "capture_ms": 153.9}
-{"t": 92563.0664741, "event": "direct_ready", "apps": 162}
-{"t": 92564.4294286, "event": "wake_ready", "engine": "EitherSpotter", "follow_up_s": 4.0}
-{"t": 92564.4296363, "event": "jerry_state", "state": "idle", "reason": "started"}
-{"t": 92567.3195707, "event": "wake_word", "kind": "wake", "state": "idle", "delay_ms": 0.2}
-{"t": 92567.3236101, "event": "jerry_state", "state": "listening", "reason": "hey jerry"}
-{"t": 92567.4377524, "event": "frame_captured", "frame_id": 2, "changed_ratio": 0.0, "bytes": 43888, "capture_ms": 79.2}
-{"t": 92567.4384194, "event": "observe_stats", "captured": 131, "sent": 2, "dropped": 129}
-{"t": 92567.7711994, "event": "stt_connected", "model": "gemini-transcribe-live-1", "language_codes": ["en-IN", "en-US"], "vocab_mode": "custom_vocabulary"}
-{"t": 92568.3980245, "event": "transcript", "text": "Hey", "final": false, "version": 2}
-{"t": 92568.6644624, "event": "transcript", "text": "Hey Jerry", "final": false, "version": 3}
-{"t": 92568.939824, "event": "transcript", "text": "Hey Jerry,", "final": false, "version": 4}
-{"t": 92569.0569826, "event": "transcript", "text": "Hey Jerry, open", "final": false, "version": 5}
-{"t": 92569.3312315, "event": "transcript", "text": "Hey Jerry, open YouTube.", "final": false, "version": 6}
-{"t": 92570.1276427, "event": "transcript", "text": "Hey Jerry, open YouTube. Search for", "final": false, "version": 7}
-{"t": 92570.1319882, "event": "plan_made", "request": "open YouTube", "steps": ["open YouTube"], "early": true}
-{"t": 92570.1322776, "event": "task_started", "request": "open YouTube", "steps": ["open YouTube"]}
-{"t": 92570.1427361, "event": "step_started", "step": 1, "of": 1, "goal": "open YouTube", "tool": "direct", "kind": "open", "tries": 0}
-{"t": 92570.1441995, "event": "cancelled", "generation": 1, "reason": "plan step"}
-{"t": 92570.146312, "event": "command_parsed", "mode": "plan", "kind": "open", "args": {"name": "YouTube", "target": "YouTube"}, "frame_id": 2, "intent_version": 8}
-{"t": 92570.1467997, "event": "command_executed", "kind": "open", "args": {"name": "YouTube", "target": "YouTube"}, "frame_id": 2, "intent_version": 8, "latency_ms": 0.5, "exec_ms": 0.3, "dry_run": true}
-{"t": 92570.1470255, "event": "jerry_state", "state": "acting", "reason": "open"}
-{"t": 92570.1471989, "event": "step_done", "step": 1, "goal": "open YouTube", "tool": "direct", "check": "not checked (dry run)"}
-{"t": 92570.6345325, "event": "transcript", "text": "Hey Jerry, open YouTube. Search for Low", "final": false, "version": 9}
-{"t": 92571.1000064, "event": "transcript", "text": "Hey Jerry, open YouTube. Search for lo-fi", "final": false, "version": 10}
-{"t": 92571.6234712, "event": "transcript", "text": "Hey Jerry, open YouTube. Search for lo-fi music and", "final": false, "version": 11}
-{"t": 92572.0633988, "event": "transcript", "text": "Hey Jerry, open YouTube. Search for lo-fi music and play the", "final": false, "version": 12}
-{"t": 92572.4442336, "event": "observe_stats", "captured": 132, "sent": 0, "dropped": 132}
-{"t": 92572.5458524, "event": "transcript", "text": "Hey Jerry, open YouTube. Search for lo-fi music and play the first", "final": false, "version": 13}
-{"t": 92572.48897020001, "event": "audio_end", "source": "local_vad", "utterance_id": 1}
-{"t": 92572.9993608, "event": "speech_end", "source": "local_vad", "text": "Hey Jerry, open YouTube. Search for lo-fi music and play the first video.", "intent_version": 13}
-{"t": 92572.9999409, "event": "transcript", "text": "Hey Jerry, open YouTube. Search for lo-fi music and play the first video.", "final": true, "version": 14}
-{"t": 92573.0017597, "event": "plan_extended", "request": "open YouTube. Search for lo-fi music and play the first video.", "steps": ["open YouTube", "Search for lo-fi music on youtube", "play the first video"], "done": ["open YouTube"], "unfinished": false}
-{"t": 92573.0115947, "event": "step_started", "step": 2, "of": 3, "goal": "Search for lo-fi music on youtube", "tool": "direct", "kind": "open", "tries": 0}
-{"t": 92573.0116725, "event": "cancelled", "generation": 2, "reason": "plan step"}
-{"t": 92573.0122303, "event": "command_parsed", "mode": "plan", "kind": "open", "args": {"name": "youtube search: lo-fi music", "target": "https://www.youtube.com/results?search_query=lo-fi+music"}, "frame_id": 2, "intent_version": 15}
-{"t": 92573.012953, "event": "command_executed", "kind": "open", "args": {"name": "youtube search: lo-fi music", "target": "https://www.youtube.com/results?search_query=lo-fi+music"}, "frame_id": 2, "intent_version": 15, "latency_ms": 0.7, "exec_ms": 0.6, "dry_run": true}
-{"t": 92573.0135614, "event": "step_done", "step": 2, "goal": "Search for lo-fi music on youtube", "tool": "direct", "check": "not checked (dry run)"}
-{"t": 92573.0138937, "event": "step_started", "step": 3, "of": 3, "goal": "play the first video", "tool": "model", "kind": "", "tries": 0}
-{"t": 92573.0139497, "event": "jerry_state", "state": "planning", "reason": "step_started"}
-{"t": 92573.0420692, "event": "infer_call", "call_count": 1, "frame_id": 2, "intent_version": 16, "speculative": false, "changed_ratio": 0.0, "verify_done": false}
-{"t": 92573.0426807, "event": "model_request_sent", "mode": "mock_stream", "frame_id": 2, "intent_version": 16, "intent_text": "play the first video"}
-{"t": 92573.3407315, "event": "model_first_token", "mode": "mock_stream", "frame_id": 2, "intent_version": 16}
-{"t": 92573.3408833, "event": "command_parsed", "mode": "mock_stream", "kind": "click", "args": {"x": 500, "y": 500}, "frame_id": 2, "intent_version": 16}
-{"t": 92573.4313262, "event": "command_parsed", "mode": "mock_stream", "kind": "done", "args": {}, "frame_id": 2, "intent_version": 16}
-{"t": 92573.5528186, "event": "command_executed", "kind": "click", "args": {"x": 500, "y": 500}, "frame_id": 2, "intent_version": 16, "latency_ms": 211.9, "exec_ms": 211.7, "dry_run": true, "region_change": 0.0}
-{"t": 92573.5529146, "event": "jerry_state", "state": "acting", "reason": "click"}
-{"t": 92573.6594291, "event": "frame_captured", "frame_id": 3, "changed_ratio": 0.0, "bytes": 43894, "capture_ms": 76.1}
-{"t": 92573.6690917, "event": "infer_call", "call_count": 2, "frame_id": 3, "intent_version": 16, "speculative": false, "changed_ratio": 0.0, "verify_done": true}
-{"t": 92573.6698541, "event": "model_request_sent", "mode": "mock_stream", "frame_id": 3, "intent_version": 16, "intent_text": "play the first video"}
-{"t": 92573.9788533, "event": "model_first_token", "mode": "mock_stream", "frame_id": 3, "intent_version": 16}
-{"t": 92573.9790291, "event": "command_parsed", "mode": "mock_stream", "kind": "click", "args": {"x": 500, "y": 500}, "frame_id": 3, "intent_version": 16}
-{"t": 92573.9791288, "event": "command_blocked", "reason": "duplicate_click", "kind": "click", "args": {"x": 500, "y": 500}, "frame_id": 3, "intent_version": 16, "plan_cancelled": false}
-{"t": 92574.0670115, "event": "command_parsed", "mode": "mock_stream", "kind": "done", "args": {}, "frame_id": 3, "intent_version": 16}
-{"t": 92574.0781309, "event": "command_executed", "kind": "done", "args": {}, "frame_id": 3, "intent_version": 16, "latency_ms": 11.1, "exec_ms": 10.8, "dry_run": true}
-{"t": 92574.0784845, "event": "step_done", "step": 3, "goal": "play the first video", "tool": "model", "check": "the model checked the screen"}
-{"t": 92574.0786627, "event": "task_finished", "ok": true, "request": "open YouTube. Search for lo-fi music and play the first video.", "steps": 3, "actions": 3, "seconds": 3.9}
-{"t": 92574.0787111, "event": "jerry_state", "state": "listening", "reason": "task done"}
-{"t": 92577.4656627, "event": "observe_stats", "captured": 133, "sent": 1, "dropped": 132}
-{"t": 92578.2919677, "event": "jerry_state", "state": "idle", "reason": "4 s without a command"}
-{"t": 92578.2927163, "event": "infer_summary", "total_model_calls": 2}
-{"t": 92582.473209, "event": "observe_stats", "captured": 134, "sent": 0, "dropped": 134}
-{"t": 92585.5542754, "event": "wake_word", "kind": "wake", "state": "idle", "delay_ms": 2.7}
-{"t": 92585.5635937, "event": "jerry_state", "state": "listening", "reason": "hey jerry"}
-{"t": 92585.6492839, "event": "frame_captured", "frame_id": 4, "changed_ratio": 0.0, "bytes": 43911, "capture_ms": 73.5}
-{"t": 92585.8715142, "event": "stt_connected", "model": "gemini-transcribe-live-1", "language_codes": ["en-IN", "en-US"], "vocab_mode": "custom_vocabulary"}
-{"t": 92586.4744676, "event": "transcript", "text": "Hey", "final": false, "version": 18}
-{"t": 92586.7655412, "event": "transcript", "text": "Hey Jerry", "final": false, "version": 19}
-{"t": 92586.9984554, "event": "transcript", "text": "Hey Jerry,", "final": false, "version": 20}
-{"t": 92587.1021296, "event": "transcript", "text": "Hey Jerry, open", "final": false, "version": 21}
-{"t": 92587.5016497, "event": "observe_stats", "captured": 136, "sent": 1, "dropped": 135}
-{"t": 92587.502744, "event": "transcript", "text": "Hey Jerry, open Notepad.", "final": false, "version": 22}
-{"t": 92588.2838795, "event": "transcript", "text": "Hey Jerry, open Notepad. Set the", "final": false, "version": 23}
-{"t": 92588.2853979, "event": "plan_made", "request": "open Notepad", "steps": ["open Notepad"], "early": true}
-{"t": 92588.2854881, "event": "task_started", "request": "open Notepad", "steps": ["open Notepad"]}
-{"t": 92588.285962, "event": "step_started", "step": 1, "of": 1, "goal": "open Notepad", "tool": "direct", "kind": "open", "tries": 0}
-{"t": 92588.2860619, "event": "cancelled", "generation": 3, "reason": "plan step"}
-{"t": 92588.2888852, "event": "command_parsed", "mode": "plan", "kind": "open", "args": {"name": "Notepad", "target": "Notepad"}, "frame_id": 4, "intent_version": 24}
-{"t": 92588.2896178, "event": "command_executed", "kind": "open", "args": {"name": "Notepad", "target": "Notepad"}, "frame_id": 4, "intent_version": 24, "latency_ms": 0.7, "exec_ms": 0.4, "dry_run": true}
-{"t": 92588.2899708, "event": "jerry_state", "state": "acting", "reason": "open"}
-{"t": 92588.2900354, "event": "step_done", "step": 1, "goal": "open Notepad", "tool": "direct", "check": "not checked (dry run)"}
-{"t": 92588.7991638, "event": "transcript", "text": "Hey Jerry, open Notepad. Set the volume to", "final": false, "version": 25}
-{"t": 92589.2772224, "event": "transcript", "text": "Hey Jerry, open Notepad. Set the volume to 40", "final": false, "version": 26}
-{"t": 92589.41652510001, "event": "audio_end", "source": "local_vad", "utterance_id": 1}
-{"t": 92589.5625588, "event": "speech_end", "source": "local_vad", "text": "Hey Jerry, open Notepad. Set the volume to 40", "intent_version": 26}
-{"t": 92589.5629494, "event": "transcript", "text": "Hey Jerry, open Notepad. Set the volume to 40", "final": true, "version": 27}
-{"t": 92589.5644403, "event": "plan_extended", "request": "open Notepad. Set the volume to 40", "steps": ["open Notepad", "Set the volume to 40"], "done": ["open Notepad"], "unfinished": false}
-{"t": 92589.5999141, "event": "step_started", "step": 2, "of": 2, "goal": "Set the volume to 40", "tool": "direct", "kind": "volume", "tries": 0}
-{"t": 92589.6000709, "event": "cancelled", "generation": 4, "reason": "plan step"}
-{"t": 92589.6833564, "event": "command_parsed", "mode": "plan", "kind": "volume", "args": {"level": 40}, "frame_id": 4, "intent_version": 28}
-{"t": 92589.6847969, "event": "command_executed", "kind": "volume", "args": {"level": 40}, "frame_id": 4, "intent_version": 28, "latency_ms": 1.4, "exec_ms": 0.7, "dry_run": true}
-{"t": 92589.6850642, "event": "step_done", "step": 2, "goal": "Set the volume to 40", "tool": "direct", "check": "not checked (dry run)"}
-{"t": 92589.6852137, "event": "task_finished", "ok": true, "request": "open Notepad. Set the volume to 40", "steps": 2, "actions": 2, "seconds": 1.4}
-{"t": 92589.6852613, "event": "jerry_state", "state": "listening", "reason": "task done"}
-{"t": 92590.2204566, "event": "transcript", "text": "Set the volume to 40% and", "final": false, "version": 29}
-{"t": 92590.721756, "event": "transcript", "text": "Set the volume to 40% and play the", "final": false, "version": 30}
-{"t": 92591.1875847, "event": "transcript", "text": "Set the volume to 40% and play the next", "final": false, "version": 31}
-{"t": 92591.1693066, "event": "audio_end", "source": "local_vad", "utterance_id": 2}
-{"t": 92591.6665815, "event": "speech_end", "source": "local_vad", "text": "Set the volume to 40% and play the next song.", "intent_version": 31}
-{"t": 92591.66664, "event": "jerry_state", "state": "planning", "reason": "heard a sentence"}
-{"t": 92591.6668943, "event": "transcript", "text": "Set the volume to 40% and play the next song.", "final": true, "version": 32}
-{"t": 92591.6674764, "event": "plan_made", "request": "Set the volume to 40% and play the next song.", "steps": ["Set the volume to 40%", "play the next song"], "done": ["Set the volume to 40%"], "unfinished": false}
-{"t": 92591.667623, "event": "task_started", "request": "Set the volume to 40% and play the next song.", "steps": ["Set the volume to 40%", "play the next song"]}
-{"t": 92591.6679536, "event": "step_started", "step": 2, "of": 2, "goal": "play the next song", "tool": "direct", "kind": "media", "tries": 0}
-{"t": 92591.6680338, "event": "cancelled", "generation": 5, "reason": "plan step"}
-{"t": 92591.6939405, "event": "command_parsed", "mode": "plan", "kind": "media", "args": {"action": "next"}, "frame_id": 4, "intent_version": 33}
-{"t": 92591.6944019, "event": "command_executed", "kind": "media", "args": {"action": "next"}, "frame_id": 4, "intent_version": 33, "latency_ms": 0.5, "exec_ms": 0.3, "dry_run": true}
-{"t": 92591.6945319, "event": "jerry_state", "state": "acting", "reason": "media"}
-{"t": 92591.6946683, "event": "step_done", "step": 2, "goal": "play the next song", "tool": "direct", "check": "not checked (dry run)"}
-{"t": 92591.6948085, "event": "task_finished", "ok": true, "request": "Set the volume to 40% and play the next song.", "steps": 2, "actions": 1, "seconds": 0.0}
-{"t": 92591.6948485, "event": "jerry_state", "state": "listening", "reason": "task done"}
-{"t": 92591.9961615, "event": "transcript", "text": "Hey Jerry, open Notepad, set the volume to 40% and play the next song.", "final": true, "version": 34}
-{"t": 92591.9962304, "event": "intent_corrected", "early_text": "Set the volume to 40% and play the next song.", "final_text": "Hey Jerry, open Notepad, set the volume to 40% and play the next song.", "previous_version": 32, "version": 34}
-{"t": 92591.996745, "event": "repeat_ignored", "text": "open Notepad, set the volume to 40% and play the next song."}
-{"t": 92592.5364971, "event": "observe_stats", "captured": 136, "sent": 0, "dropped": 136}
-{"t": 92596.2072435, "event": "jerry_state", "state": "idle", "reason": "4 s without a command"}
-{"t": 92596.2083951, "event": "infer_summary", "total_model_calls": 0}
-{"t": 92597.5502627, "event": "observe_stats", "captured": 134, "sent": 0, "dropped": 134}
-{"t": 92602.5761921, "event": "observe_stats", "captured": 140, "sent": 0, "dropped": 140}
-{"t": 92604.4238744, "event": "agent_stopped", "reason": "timeout"}
-{"t": 92604.4240887, "event": "observe_stats", "captured": 52, "sent": 0, "dropped": 52, "final": true, "total_captured": 1128, "total_sent": 4}
+{"t": 98708.6545826, "event": "agent_started", "mode": "concurrent", "mock": true, "dry_run": true, "text": null}
+{"t": 98709.2169172, "event": "frame_captured", "frame_id": 1, "changed_ratio": 1.0, "bytes": 23337, "capture_ms": 58.8}
+{"t": 98709.3946279, "event": "direct_ready", "apps": 162}
+{"t": 98709.6109266, "event": "frame_captured", "frame_id": 2, "changed_ratio": 0.0174, "bytes": 24187, "capture_ms": 36.9}
+{"t": 98709.6455958, "event": "frame_captured", "frame_id": 3, "changed_ratio": 0.0117, "bytes": 24355, "capture_ms": 34.6}
+{"t": 98709.6785433, "event": "frame_captured", "frame_id": 4, "changed_ratio": 0.0109, "bytes": 24463, "capture_ms": 32.8}
+{"t": 98709.7277225, "event": "frame_captured", "frame_id": 5, "changed_ratio": 0.0122, "bytes": 24395, "capture_ms": 36.1}
+{"t": 98709.8289061, "event": "wake_ready", "engine": "EitherSpotter", "follow_up_s": 4.0}
+{"t": 98709.8289573, "event": "jerry_state", "state": "idle", "reason": "started"}
+{"t": 98711.7844563, "event": "frame_captured", "frame_id": 6, "changed_ratio": 0.0195, "bytes": 24116, "capture_ms": 38.0}
+{"t": 98711.8523999, "event": "frame_captured", "frame_id": 7, "changed_ratio": 0.0182, "bytes": 24038, "capture_ms": 37.6}
+{"t": 98711.8881404, "event": "frame_captured", "frame_id": 8, "changed_ratio": 0.0156, "bytes": 23973, "capture_ms": 35.7}
+{"t": 98711.9229677, "event": "frame_captured", "frame_id": 9, "changed_ratio": 0.0139, "bytes": 23959, "capture_ms": 34.8}
+{"t": 98712.1093018, "event": "frame_captured", "frame_id": 10, "changed_ratio": 0.9423, "bytes": 21817, "capture_ms": 123.8}
+{"t": 98712.7095373, "event": "wake_word", "kind": "wake", "state": "idle", "delay_ms": 0.1}
+{"t": 98712.711455, "event": "jerry_state", "state": "listening", "reason": "hey jerry"}
+{"t": 98712.7686112, "event": "frame_captured", "frame_id": 11, "changed_ratio": 0.2348, "bytes": 25111, "capture_ms": 42.9}
+{"t": 98712.8076925, "event": "frame_captured", "frame_id": 12, "changed_ratio": 0.3572, "bytes": 25254, "capture_ms": 39.0}
+{"t": 98712.8480561, "event": "frame_captured", "frame_id": 13, "changed_ratio": 0.3724, "bytes": 26284, "capture_ms": 40.3}
+{"t": 98712.8814014, "event": "frame_captured", "frame_id": 14, "changed_ratio": 0.2804, "bytes": 23324, "capture_ms": 33.3}
+{"t": 98713.0501211, "event": "stt_connected", "model": "gemini-transcribe-live-1", "language_codes": ["en-IN", "en-US"], "vocab_mode": "custom_vocabulary"}
+{"t": 98713.6068353, "event": "transcript", "text": "Hey", "final": false, "version": 2}
+{"t": 98713.8604681, "event": "transcript", "text": "Hey Jerry", "final": false, "version": 3}
+{"t": 98714.1083089, "event": "transcript", "text": "Hey Jerry,", "final": false, "version": 4}
+{"t": 98714.1864732, "event": "observe_stats", "captured": 134, "sent": 14, "dropped": 120}
+{"t": 98714.2158551, "event": "transcript", "text": "Hey Jerry, open", "final": false, "version": 5}
+{"t": 98713.9687799, "event": "audio_end", "source": "local_vad", "utterance_id": 1}
+{"t": 98714.4940665, "event": "speech_end", "source": "local_vad", "text": "Hey Jerry, open YouTube.", "intent_version": 5}
+{"t": 98714.4940811, "event": "jerry_state", "state": "planning", "reason": "heard a sentence"}
+{"t": 98714.4941399, "event": "transcript", "text": "Hey Jerry, open YouTube.", "final": true, "version": 6}
+{"t": 98714.4945005, "event": "request_heard", "text": "open YouTube"}
+{"t": 98714.4957268, "event": "cancelled", "generation": 1, "reason": "direct command"}
+{"t": 98714.4957882, "event": "command_parsed", "mode": "direct", "kind": "open", "args": {"name": "YouTube", "target": "YouTube"}, "frame_id": 14, "intent_version": 6}
+{"t": 98714.4961273, "event": "command_executed", "kind": "open", "args": {"name": "YouTube", "target": "YouTube"}, "frame_id": 14, "intent_version": 6, "latency_ms": 0.3, "exec_ms": 0.3, "dry_run": true}
+{"t": 98714.4961953, "event": "jerry_state", "state": "acting", "reason": "open"}
+{"t": 98714.4962131, "event": "command_parsed", "mode": "direct", "kind": "done", "args": {}, "frame_id": 14, "intent_version": 6}
+{"t": 98714.4963399, "event": "command_executed", "kind": "done", "args": {}, "frame_id": 14, "intent_version": 6, "latency_ms": 0.1, "exec_ms": 0.1, "dry_run": true}
+{"t": 98714.4964162, "event": "jerry_state", "state": "listening", "reason": "task done"}
+{"t": 98714.657015, "event": "frame_captured", "frame_id": 15, "changed_ratio": 0.0113, "bytes": 23729, "capture_ms": 32.8}
+{"t": 98714.7264292, "event": "frame_captured", "frame_id": 16, "changed_ratio": 0.0113, "bytes": 23816, "capture_ms": 36.6}
+{"t": 98714.8039994, "event": "frame_captured", "frame_id": 17, "changed_ratio": 0.013, "bytes": 23873, "capture_ms": 34.6}
+{"t": 98715.0093763, "event": "frame_captured", "frame_id": 18, "changed_ratio": 0.7999, "bytes": 18146, "capture_ms": 165.5}
+{"t": 98715.1166268, "event": "frame_captured", "frame_id": 19, "changed_ratio": 0.0204, "bytes": 20065, "capture_ms": 106.9}
+{"t": 98715.5053323, "event": "transcript", "text": "Search for", "final": false, "version": 7}
+{"t": 98716.0156659, "event": "transcript", "text": "Search for low", "final": false, "version": 8}
+{"t": 98716.4764608, "event": "transcript", "text": "Search for lo-fi music", "final": false, "version": 9}
+{"t": 98716.9447065, "event": "transcript", "text": "Search for lo-fi music and", "final": false, "version": 10}
+{"t": 98717.1534334, "event": "frame_captured", "frame_id": 20, "changed_ratio": 0.8533, "bytes": 29232, "capture_ms": 99.7}
+{"t": 98717.4613106, "event": "transcript", "text": "Search for lo-fi music and play the", "final": false, "version": 11}
+{"t": 98717.9069697, "event": "frame_captured", "frame_id": 21, "changed_ratio": 0.5456, "bytes": 43173, "capture_ms": 108.1}
+{"t": 98717.9500593, "event": "transcript", "text": "Search for lo-fi music and play the first", "final": false, "version": 12}
+{"t": 98717.8890434, "event": "audio_end", "source": "local_vad", "utterance_id": 2}
+{"t": 98718.3836005, "event": "speech_end", "source": "local_vad", "text": "Search for lo-fi music and play the first video.", "intent_version": 12}
+{"t": 98718.3836931, "event": "jerry_state", "state": "planning", "reason": "heard a sentence"}
+{"t": 98718.3841437, "event": "transcript", "text": "Search for lo-fi music and play the first video.", "final": true, "version": 13}
+{"t": 98718.385821, "event": "plan_made", "request": "Search for lo-fi music and play the first video.", "steps": ["Search for lo-fi music on youtube", "play the first video"], "done": [], "unfinished": false}
+{"t": 98718.3860891, "event": "task_started", "request": "Search for lo-fi music and play the first video.", "steps": ["Search for lo-fi music on youtube", "play the first video"]}
+{"t": 98718.3872258, "event": "step_started", "step": 1, "of": 2, "goal": "Search for lo-fi music on youtube", "tool": "direct", "kind": "open", "tries": 0}
+{"t": 98718.387402, "event": "cancelled", "generation": 2, "reason": "plan step"}
+{"t": 98718.3885423, "event": "command_parsed", "mode": "plan", "kind": "open", "args": {"name": "youtube search: lo-fi music", "target": "https://www.youtube.com/results?search_query=lo-fi+music"}, "frame_id": 21, "intent_version": 14}
+{"t": 98718.389287, "event": "command_executed", "kind": "open", "args": {"name": "youtube search: lo-fi music", "target": "https://www.youtube.com/results?search_query=lo-fi+music"}, "frame_id": 21, "intent_version": 14, "latency_ms": 0.7, "exec_ms": 0.6, "dry_run": true}
+{"t": 98718.3895501, "event": "jerry_state", "state": "acting", "reason": "open"}
+{"t": 98718.3898343, "event": "step_done", "step": 1, "goal": "Search for lo-fi music on youtube", "tool": "direct", "check": "not checked (dry run)"}
+{"t": 98718.3902977, "event": "step_started", "step": 2, "of": 2, "goal": "play the first video", "tool": "model", "kind": "", "tries": 0}
+{"t": 98718.3904619, "event": "jerry_state", "state": "planning", "reason": "step_started"}
+{"t": 98718.8541443, "event": "frame_captured", "frame_id": 22, "changed_ratio": 0.5404, "bytes": 34273, "capture_ms": 117.6}
+{"t": 98719.2193447, "event": "observe_stats", "captured": 121, "sent": 8, "dropped": 113}
+{"t": 98719.5867786, "event": "screen_settled", "waited_ms": 1196}
+{"t": 98719.6080417, "event": "infer_call", "call_count": 1, "frame_id": 22, "intent_version": 15, "speculative": false, "changed_ratio": 0.5404, "verify_done": false}
+{"t": 98719.608716, "event": "model_request_sent", "mode": "mock_stream", "frame_id": 22, "intent_version": 15, "intent_text": "play the first video"}
+{"t": 98719.8200282, "event": "frame_captured", "frame_id": 23, "changed_ratio": 0.4648, "bytes": 14896, "capture_ms": 209.7}
+{"t": 98719.9118639, "event": "model_first_token", "mode": "mock_stream", "frame_id": 22, "intent_version": 15}
+{"t": 98719.9122916, "event": "command_parsed", "mode": "mock_stream", "kind": "click", "args": {"x": 500, "y": 500}, "frame_id": 22, "intent_version": 15}
+{"t": 98719.9390058, "event": "frame_captured", "frame_id": 24, "changed_ratio": 0.2461, "bytes": 44167, "capture_ms": 118.7}
+{"t": 98719.9812317, "event": "command_dropped_stale", "reason": "ui_changed", "kind": "click", "args": {"x": 500, "y": 500}, "frame_id": 22, "intent_version": 15, "region_change": 0.597, "confidence": 0.644, "second_best": 0.641, "scale": 1.25, "limit_px": 500}
+{"t": 98719.9814349, "event": "cancelled", "generation": 3, "reason": "stale ui"}
+{"t": 98720.0193315, "event": "infer_call", "call_count": 2, "frame_id": 24, "intent_version": 15, "speculative": false, "changed_ratio": 0.2461, "verify_done": false}
+{"t": 98720.0202324, "event": "model_request_sent", "mode": "mock_stream", "frame_id": 24, "intent_version": 15, "intent_text": "play the first video"}
+{"t": 98720.1497089, "event": "frame_captured", "frame_id": 25, "changed_ratio": 0.0, "bytes": 44167, "capture_ms": 127.6}
+{"t": 98720.3243413, "event": "model_first_token", "mode": "mock_stream", "frame_id": 24, "intent_version": 15}
+{"t": 98720.3244857, "event": "command_parsed", "mode": "mock_stream", "kind": "click", "args": {"x": 500, "y": 500}, "frame_id": 24, "intent_version": 15}
+{"t": 98720.425319, "event": "command_parsed", "mode": "mock_stream", "kind": "done", "args": {}, "frame_id": 24, "intent_version": 15}
+{"t": 98720.7468509, "event": "command_executed", "kind": "click", "args": {"x": 500, "y": 500}, "frame_id": 24, "intent_version": 15, "latency_ms": 422.3, "exec_ms": 422.2, "dry_run": true, "region_change": 0.0}
+{"t": 98720.7471512, "event": "jerry_state", "state": "acting", "reason": "click"}
+{"t": 98720.7814883, "event": "frame_captured", "frame_id": 26, "changed_ratio": 0.0, "bytes": 44157, "capture_ms": 114.8}
+{"t": 98720.7895465, "event": "infer_call", "call_count": 3, "frame_id": 26, "intent_version": 15, "speculative": false, "changed_ratio": 0.0, "verify_done": true}
+{"t": 98720.7901329, "event": "model_request_sent", "mode": "mock_stream", "frame_id": 26, "intent_version": 15, "intent_text": "play the first video"}
+{"t": 98721.0969036, "event": "model_first_token", "mode": "mock_stream", "frame_id": 26, "intent_version": 15}
+{"t": 98721.0971321, "event": "command_parsed", "mode": "mock_stream", "kind": "click", "args": {"x": 500, "y": 500}, "frame_id": 26, "intent_version": 15}
+{"t": 98721.0972826, "event": "command_blocked", "reason": "duplicate_click", "kind": "click", "args": {"x": 500, "y": 500}, "frame_id": 26, "intent_version": 15, "plan_cancelled": false}
+{"t": 98721.2190739, "event": "command_parsed", "mode": "mock_stream", "kind": "done", "args": {}, "frame_id": 26, "intent_version": 15}
+{"t": 98721.2426289, "event": "command_executed", "kind": "done", "args": {}, "frame_id": 26, "intent_version": 15, "latency_ms": 23.5, "exec_ms": 23.1, "dry_run": true}
+{"t": 98721.2448913, "event": "frame_captured", "frame_id": 27, "changed_ratio": 0.0247, "bytes": 45591, "capture_ms": 111.4}
+{"t": 98721.2793622, "event": "step_done", "step": 2, "goal": "play the first video", "tool": "model", "check": "the model checked the screen"}
+{"t": 98721.2798091, "event": "task_finished", "ok": true, "request": "Search for lo-fi music and play the first video.", "steps": 2, "actions": 2, "seconds": 2.9}
+{"t": 98721.2799334, "event": "jerry_state", "state": "listening", "reason": "task done"}
+{"t": 98722.3343053, "event": "frame_captured", "frame_id": 28, "changed_ratio": 0.8668, "bytes": 13444, "capture_ms": 103.8}
+{"t": 98722.4442379, "event": "frame_captured", "frame_id": 29, "changed_ratio": 0.8689, "bytes": 16930, "capture_ms": 109.7}
+{"t": 98723.3258321, "event": "frame_captured", "frame_id": 30, "changed_ratio": 0.8615, "bytes": 13278, "capture_ms": 109.4}
+{"t": 98724.1034435, "event": "frame_captured", "frame_id": 31, "changed_ratio": 0.8611, "bytes": 15095, "capture_ms": 95.5}
+{"t": 98724.2554391, "event": "observe_stats", "captured": 101, "sent": 9, "dropped": 92}
+{"t": 98725.3670474, "event": "frame_captured", "frame_id": 32, "changed_ratio": 0.0148, "bytes": 15591, "capture_ms": 94.8}
+{"t": 98725.4237825, "event": "jerry_state", "state": "idle", "reason": "4 s without a command"}
+{"t": 98725.4249728, "event": "infer_summary", "total_model_calls": 3}
+{"t": 98725.4691447, "event": "frame_captured", "frame_id": 33, "changed_ratio": 0.3116, "bytes": 34492, "capture_ms": 101.8}
+{"t": 98729.2563815, "event": "observe_stats", "captured": 122, "sent": 2, "dropped": 120}
+{"t": 98730.2262987, "event": "frame_captured", "frame_id": 34, "changed_ratio": 0.0109, "bytes": 33919, "capture_ms": 103.1}
+{"t": 98730.3312429, "event": "frame_captured", "frame_id": 35, "changed_ratio": 0.2517, "bytes": 39698, "capture_ms": 104.8}
+{"t": 98730.4354357, "event": "frame_captured", "frame_id": 36, "changed_ratio": 0.1662, "bytes": 40369, "capture_ms": 103.9}
+{"t": 98730.6749885, "event": "frame_captured", "frame_id": 37, "changed_ratio": 0.1849, "bytes": 39012, "capture_ms": 110.3}
+{"t": 98730.7873505, "event": "frame_captured", "frame_id": 38, "changed_ratio": 0.1823, "bytes": 39807, "capture_ms": 111.9}
+{"t": 98730.9506676, "event": "wake_word", "kind": "wake", "state": "idle", "delay_ms": 0.2}
+{"t": 98730.9518506, "event": "jerry_state", "state": "listening", "reason": "hey jerry"}
+{"t": 98731.0967667, "event": "frame_captured", "frame_id": 39, "changed_ratio": 0.0, "bytes": 39807, "capture_ms": 114.2}
+{"t": 98731.2071335, "event": "stt_connected", "model": "gemini-transcribe-live-1", "language_codes": ["en-IN", "en-US"], "vocab_mode": "custom_vocabulary"}
+{"t": 98731.7949761, "event": "transcript", "text": "Hey", "final": false, "version": 17}
+{"t": 98732.0447238, "event": "transcript", "text": "Hey Jerry", "final": false, "version": 18}
+{"t": 98732.3039562, "event": "transcript", "text": "Hey Jerry,", "final": false, "version": 19}
+{"t": 98732.4274447, "event": "transcript", "text": "Hey Jerry, open", "final": false, "version": 20}
+{"t": 98732.8056072, "event": "transcript", "text": "Hey Jerry, open Notepad.", "final": false, "version": 21}
+{"t": 98733.5312832, "event": "frame_captured", "frame_id": 40, "changed_ratio": 0.0456, "bytes": 40710, "capture_ms": 104.5}
+{"t": 98733.7240953, "event": "transcript", "text": "Hey Jerry, open Notepad. Set the", "final": false, "version": 22}
+{"t": 98733.75797, "event": "plan_made", "request": "open Notepad", "steps": ["open Notepad"], "early": true}
+{"t": 98733.7583902, "event": "task_started", "request": "open Notepad", "steps": ["open Notepad"]}
+{"t": 98733.7599198, "event": "step_started", "step": 1, "of": 1, "goal": "open Notepad", "tool": "direct", "kind": "open", "tries": 0}
+{"t": 98733.7619635, "event": "cancelled", "generation": 4, "reason": "plan step"}
+{"t": 98733.7628976, "event": "frame_captured", "frame_id": 41, "changed_ratio": 0.0226, "bytes": 41124, "capture_ms": 229.9}
+{"t": 98733.7636489, "event": "command_parsed", "mode": "plan", "kind": "open", "args": {"name": "Notepad", "target": "Notepad"}, "frame_id": 41, "intent_version": 23}
+{"t": 98733.7645347, "event": "command_executed", "kind": "open", "args": {"name": "Notepad", "target": "Notepad"}, "frame_id": 41, "intent_version": 23, "latency_ms": 0.9, "exec_ms": 0.7, "dry_run": true}
+{"t": 98733.7647788, "event": "jerry_state", "state": "acting", "reason": "open"}
+{"t": 98733.7650665, "event": "step_done", "step": 1, "goal": "open Notepad", "tool": "direct", "check": "not checked (dry run)"}
+{"t": 98733.8812149, "event": "frame_captured", "frame_id": 42, "changed_ratio": 0.076, "bytes": 42519, "capture_ms": 118.0}
+{"t": 98733.9943707, "event": "frame_captured", "frame_id": 43, "changed_ratio": 0.0282, "bytes": 43869, "capture_ms": 112.9}
+{"t": 98734.1873462, "event": "transcript", "text": "Hey Jerry, open Notepad. Set the volume to", "final": false, "version": 24}
+{"t": 98734.2578386, "event": "frame_captured", "frame_id": 44, "changed_ratio": 0.0512, "bytes": 44375, "capture_ms": 133.9}
+{"t": 98734.2580462, "event": "observe_stats", "captured": 96, "sent": 11, "dropped": 85}
+{"t": 98734.3536603, "event": "frame_captured", "frame_id": 45, "changed_ratio": 0.0174, "bytes": 44427, "capture_ms": 95.5}
+{"t": 98734.6745894, "event": "transcript", "text": "Hey Jerry, open Notepad. Set the volume to 40", "final": false, "version": 25}
+{"t": 98734.8092168, "event": "audio_end", "source": "local_vad", "utterance_id": 1}
+{"t": 98734.9699176, "event": "speech_end", "source": "local_vad", "text": "Hey Jerry, open Notepad. Set the volume to 40", "intent_version": 25}
+{"t": 98734.9703691, "event": "transcript", "text": "Hey Jerry, open Notepad. Set the volume to 40", "final": true, "version": 26}
+{"t": 98734.9705977, "event": "frame_captured", "frame_id": 46, "changed_ratio": 0.1953, "bytes": 43842, "capture_ms": 69.5}
+{"t": 98734.971986, "event": "plan_extended", "request": "open Notepad. Set the volume to 40", "steps": ["open Notepad", "Set the volume to 40"], "done": ["open Notepad"], "unfinished": false}
+{"t": 98735.0199412, "event": "step_started", "step": 2, "of": 2, "goal": "Set the volume to 40", "tool": "direct", "kind": "volume", "tries": 0}
+{"t": 98735.0201401, "event": "cancelled", "generation": 5, "reason": "plan step"}
+{"t": 98735.0730133, "event": "frame_captured", "frame_id": 47, "changed_ratio": 0.2804, "bytes": 45116, "capture_ms": 101.3}
+{"t": 98735.2017307, "event": "frame_captured", "frame_id": 48, "changed_ratio": 0.2812, "bytes": 45965, "capture_ms": 128.5}
+{"t": 98735.2845526, "event": "command_parsed", "mode": "plan", "kind": "volume", "args": {"level": 40}, "frame_id": 48, "intent_version": 27}
+{"t": 98735.2852816, "event": "command_executed", "kind": "volume", "args": {"level": 40}, "frame_id": 48, "intent_version": 27, "latency_ms": 0.7, "exec_ms": 0.5, "dry_run": true}
+{"t": 98735.2858066, "event": "step_done", "step": 2, "goal": "Set the volume to 40", "tool": "direct", "check": "not checked (dry run)"}
+{"t": 98735.2860862, "event": "task_finished", "ok": true, "request": "open Notepad. Set the volume to 40", "steps": 2, "actions": 2, "seconds": 1.5}
+{"t": 98735.2861912, "event": "jerry_state", "state": "listening", "reason": "task done"}
+{"t": 98735.3171964, "event": "frame_captured", "frame_id": 49, "changed_ratio": 0.2543, "bytes": 43921, "capture_ms": 115.2}
+{"t": 98735.4250572, "event": "frame_captured", "frame_id": 50, "changed_ratio": 0.2734, "bytes": 48041, "capture_ms": 107.1}
+{"t": 98735.5246626, "event": "frame_captured", "frame_id": 51, "changed_ratio": 0.3286, "bytes": 44058, "capture_ms": 99.3}
+{"t": 98735.605744, "event": "frame_captured", "frame_id": 52, "changed_ratio": 0.0595, "bytes": 43706, "capture_ms": 80.8}
+{"t": 98735.6429231, "event": "transcript", "text": "Set the volume to 40 percent and", "final": false, "version": 28}
+{"t": 98735.697989, "event": "frame_captured", "frame_id": 53, "changed_ratio": 0.0482, "bytes": 43046, "capture_ms": 92.0}
+{"t": 98735.845607, "event": "frame_captured", "frame_id": 54, "changed_ratio": 0.0113, "bytes": 42869, "capture_ms": 103.7}
+{"t": 98735.9548826, "event": "frame_captured", "frame_id": 55, "changed_ratio": 0.0191, "bytes": 42657, "capture_ms": 109.0}
+{"t": 98736.0941642, "event": "frame_captured", "frame_id": 56, "changed_ratio": 0.0213, "bytes": 42889, "capture_ms": 66.1}
+{"t": 98736.1265634, "event": "transcript", "text": "Set the volume to 40% and play the", "final": false, "version": 29}
+{"t": 98736.5639509, "event": "transcript", "text": "Set the volume to 40% and play the next", "final": false, "version": 30}
+{"t": 98736.5696456, "event": "audio_end", "source": "local_vad", "utterance_id": 2}
+{"t": 98737.0697137, "event": "speech_end", "source": "local_vad", "text": "Set the volume to 40% and play the next song.", "intent_version": 30}
+{"t": 98737.0698206, "event": "jerry_state", "state": "planning", "reason": "heard a sentence"}
+{"t": 98737.0702911, "event": "transcript", "text": "Set the volume to 40% and play the next song.", "final": true, "version": 31}
+{"t": 98737.0758413, "event": "plan_made", "request": "Set the volume to 40% and play the next song.", "steps": ["Set the volume to 40%", "play the next song"], "done": ["Set the volume to 40%"], "unfinished": false}
+{"t": 98737.0763433, "event": "task_started", "request": "Set the volume to 40% and play the next song.", "steps": ["Set the volume to 40%", "play the next song"]}
+{"t": 98737.0785662, "event": "step_started", "step": 2, "of": 2, "goal": "play the next song", "tool": "direct", "kind": "media", "tries": 0}
+{"t": 98737.078708, "event": "cancelled", "generation": 6, "reason": "plan step"}
+{"t": 98737.1216302, "event": "command_parsed", "mode": "plan", "kind": "media", "args": {"action": "next"}, "frame_id": 56, "intent_version": 32}
+{"t": 98737.1224562, "event": "command_executed", "kind": "media", "args": {"action": "next"}, "frame_id": 56, "intent_version": 32, "latency_ms": 0.8, "exec_ms": 0.6, "dry_run": true}
+{"t": 98737.12269, "event": "jerry_state", "state": "acting", "reason": "media"}
+{"t": 98737.1229673, "event": "step_done", "step": 2, "goal": "play the next song", "tool": "direct", "check": "not checked (dry run)"}
+{"t": 98737.1232134, "event": "task_finished", "ok": true, "request": "Set the volume to 40% and play the next song.", "steps": 2, "actions": 1, "seconds": 0.0}
+{"t": 98737.1233067, "event": "jerry_state", "state": "listening", "reason": "task done"}
+{"t": 98737.8364457, "event": "stt_error", "model": "gemini-transcribe-live-1", "error": "1011 None. This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.", "attempt": 1}
+{"t": 98740.308616, "event": "observe_stats", "captured": 71, "sent": 12, "dropped": 59}
+{"t": 98740.4081639, "event": "frame_captured", "frame_id": 57, "changed_ratio": 0.6506, "bytes": 18382, "capture_ms": 99.0}
+{"t": 98740.8006818, "event": "stt_connected", "model": "gemini-transcribe-live-1", "language_codes": ["en-IN", "en-US"], "vocab_mode": "custom_vocabulary"}
+{"t": 98741.1499312, "event": "frame_captured", "frame_id": 58, "changed_ratio": 0.2235, "bytes": 17273, "capture_ms": 97.2}
+{"t": 98741.2251611, "event": "frame_captured", "frame_id": 59, "changed_ratio": 0.5703, "bytes": 23184, "capture_ms": 73.4}
+{"t": 98741.3011756, "event": "jerry_state", "state": "idle", "reason": "4 s without a command"}
+{"t": 98741.3025292, "event": "infer_summary", "total_model_calls": 0}
+{"t": 98741.3245708, "event": "frame_captured", "frame_id": 60, "changed_ratio": 0.1467, "bytes": 31180, "capture_ms": 99.3}
+{"t": 98742.7185976, "event": "frame_captured", "frame_id": 61, "changed_ratio": 0.0139, "bytes": 29873, "capture_ms": 92.2}
+{"t": 98742.9406369, "event": "frame_captured", "frame_id": 62, "changed_ratio": 0.809, "bytes": 16287, "capture_ms": 94.7}
+{"t": 98745.318809, "event": "observe_stats", "captured": 111, "sent": 6, "dropped": 105}
+{"t": 98746.1767944, "event": "frame_captured", "frame_id": 63, "changed_ratio": 0.0148, "bytes": 17395, "capture_ms": 93.0}
+{"t": 98747.2982826, "event": "frame_captured", "frame_id": 64, "changed_ratio": 0.0191, "bytes": 18080, "capture_ms": 105.1}
+{"t": 98748.5441227, "event": "frame_captured", "frame_id": 65, "changed_ratio": 0.0812, "bytes": 18224, "capture_ms": 92.7}
+{"t": 98750.3515062, "event": "observe_stats", "captured": 120, "sent": 3, "dropped": 117}
+{"t": 98750.6685792, "event": "frame_captured", "frame_id": 66, "changed_ratio": 0.1463, "bytes": 32027, "capture_ms": 107.7}
+{"t": 98751.1452031, "event": "agent_stopped", "reason": "timeout"}
+{"t": 98751.1456567, "event": "observe_stats", "captured": 17, "sent": 1, "dropped": 16, "final": true, "total_captured": 893, "total_sent": 66}

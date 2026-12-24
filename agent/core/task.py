@@ -40,6 +40,8 @@ MAX_TASK_S = float(os.getenv("TASK_MAX_S", "180"))
 MAX_RETRIES = 2          # a failed step: at most 2 more tries, each one different
 CHECK_S = 6.0            # how long a direct step may take to show on the screen
 STEP_TIMEOUT_S = float(os.getenv("TASK_STEP_TIMEOUT_S", "45"))  # one model step
+SETTLE_S, SETTLE_MAX_S = 0.6, 2.5  # after opening a page: no new picture for 0.6 s (at most 2.5 s)
+PLAY_CHECK_S = 4.0       # "play the first video": something must play within this time
 CONTINUE_S = 5.0         # "open YouTube and ...": wait this long for the rest
 RESEND_S = 6.0           # a sentence whose words were all heard this recently is a re-send
 ANSWER_S = 15.0          # wait this long for the answer to a question
@@ -119,6 +121,22 @@ def missing(goal: str) -> tuple[str, str] | None:
 
 
 # ---------- checks: did a direct step work? (on the screen as it is now) ----------
+
+async def is_playing() -> tuple[bool, str]:
+    """After "play the first video": does something play within PLAY_CHECK_S? (Not in DRY_RUN:
+    there nothing is clicked, so nothing can play.)"""
+    if execute.dry_run():
+        return True, "the model checked the screen"
+    end = now() + PLAY_CHECK_S
+    while True:
+        title, playing = await asyncio.to_thread(media.now_playing)
+        if playing:
+            return True, f"now playing '{title}'"
+        if now() >= end:
+            return False, "the model said done, but nothing is playing"
+        await asyncio.sleep(0.3)
+
+
 
 def snapshot(action: tuple[str, dict]) -> tuple:
     """What to compare with after the action."""
@@ -212,7 +230,8 @@ class Planner:
         self.last_plan: list[str] = []
         self.last_end = 0.0
         self.carried: list[str] = []  # this plan is the rest of the last one: its steps count too
-        self.finals: list[tuple[set[str], float]] = []  # words of the last finished sentences, and when
+        self.finals: list[tuple[set[str], float]] = []
+        self.just_opened = False  # the last step opened an app or a page (the next one waits for it)  # words of the last finished sentences, and when
         self.started = 0.0
         self.actions = 0
         self.versions: set[int] = set()  # intent versions of this task's steps: only their actions count
@@ -483,10 +502,30 @@ class Planner:
             if execute.last_refusal in ("needs_approval", "secret"):
                 raise Stop("")  # Jerry asks for approval (or says why not): the plan ends here
             return False, "Windows refused it"
+        self.just_opened = action[0] == "open"
         return await check(action, before)
 
     async def model_step(self, step: Step) -> tuple[bool, str]:
         """infer does the step on the screen; it checks the result on a fresh picture itself."""
+        if self.just_opened:  # a page that just opened is still loading: an ad came in late,
+            self.just_opened = False  # and a click made too early landed on it
+            await self.settle()
+        worked, why = await self.model_does(step)
+        if worked and re.match(r"play\b", step.goal, re.IGNORECASE):
+            return await is_playing()  # the model once said "done" while nothing played
+        return worked, why
+
+    async def settle(self) -> None:
+        """Wait until the screen stops changing: no new picture for SETTLE_S, at most SETTLE_MAX_S."""
+        start = now()
+        seq, quiet_from = self.state.latest_frame.seq, now()
+        while now() - start < SETTLE_MAX_S and now() - quiet_from < SETTLE_S:
+            await asyncio.sleep(0.1)
+            if self.state.latest_frame.seq != seq:
+                seq, quiet_from = self.state.latest_frame.seq, now()
+        self.log("screen_settled", waited_ms=round((now() - start) * 1000))
+
+    async def model_does(self, step: Step) -> tuple[bool, str]:
         version = new_version()
         self.versions.add(version)
         text = step.goal

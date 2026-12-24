@@ -16,7 +16,7 @@ import tempfile
 os.environ.update(DRY_RUN="1", JERRY_SPEAK="0")
 
 from agent.contracts import Intent, LatestSlot, Metrics, SharedState, new_version, now  # noqa: E402
-from agent.core import desktop, media, task  # noqa: E402
+from agent.core import desktop, execute, media, task  # noqa: E402
 
 RESULTS: list[bool] = []
 
@@ -283,6 +283,22 @@ async def main() -> int:
     done = [e["goal"].lower() for e in h.named("step_done")]
     check("13. a re-sent sentence's start is not done again: every step once",
           sorted(done) == ["open youtube", "play the first video", "search for lo-fi music on youtube"], str(done))
+    settled = h.named("screen_settled")
+    check("    after the search page opened, the model step waited for the screen to settle",
+          settled and task.SETTLE_S * 1000 - 50 <= settled[-1]["waited_ms"] <= task.SETTLE_MAX_S * 1000 + 300,
+          str(settled[-1] if settled else None))
+
+    # 14. "play the first video": the model's "done" counts only if something plays (live: it once
+    #     said done on the results page). Not checked in DRY_RUN (nothing is clicked there).
+    old = (execute.dry_run, media.now_playing, task.PLAY_CHECK_S)
+    execute.dry_run, task.PLAY_CHECK_S = (lambda: False), 0.6
+    media.now_playing = lambda: ("4 HOURS Rainy Lofi Music", True)
+    ok_playing = await task.is_playing()
+    media.now_playing = lambda: ("", False)
+    ok_silent = await task.is_playing()
+    execute.dry_run, media.now_playing, task.PLAY_CHECK_S = old
+    check("14. 'play ...': done only if something plays", ok_playing[0] and not ok_silent[0],
+          f"{ok_playing} / {ok_silent}")
     await h.close()
     print(f"{sum(RESULTS)}/{len(RESULTS)} passed")
     return 0 if all(RESULTS) else 1

@@ -44,10 +44,11 @@ def child(run: str) -> None:
 
     # bench.test_assistant (imported above) sets DRY_RUN=1 and FOLLOW_UP_S=4 for its own test.
     os.environ.update(DRY_RUN="0", FOLLOW_UP_S="15")
-    import faulthandler  # if the agent ever freezes again: where every thread was, every 20 s
+    import faulthandler  # a crash inside Windows code: Python prints nothing else
     stacks = open(os.path.join(LOGS, run + ".stacks.txt"), "w")
-    faulthandler.dump_traceback_later(20, repeat=True, file=stacks)
-    faulthandler.enable(file=stacks)  # a crash inside Windows code: Python prints nothing else
+    # Not faulthandler.dump_traceback_later: it reads the other threads while they run, and
+    # crashed the agent itself (access violation in a live round).
+    faulthandler.enable(file=stacks)
     voice = [v for v in voices() if "Heera" in v][0]
     audio, ends = build([2.0, ("t2", say(T2, voice)), GAP_S, ("t3", say(T3, voice)), TAIL_S])
     mic = FakeMic(audio)
