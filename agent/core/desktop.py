@@ -11,6 +11,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass
 
@@ -77,7 +78,31 @@ def find_app_by_part(name: str) -> str | None:
 
 def open_target(target: str) -> None:
     """Open a web address in the default browser, or a Start menu app."""
+    before = {w.hwnd: w.title for w in list_windows()}
     os.startfile(target if target.startswith("https://") else f"shell:AppsFolder\\{apps[target]}")
+    threading.Thread(target=_to_front, args=(target, before), daemon=True).start()
+
+
+def _to_front(target: str, before: dict[int, str], wait_s: float = 8.0) -> None:
+    """Windows often opens the app BEHIND the window in front (a background program may not take
+    the focus). Wait for its window and bring it forward, like "switch to"."""
+    web = target.startswith("https://")
+    end = time.monotonic() + wait_s
+    time.sleep(0.5)
+    while time.monotonic() < end:
+        windows = list_windows()
+        if web:  # the browser window whose title changed (the new tab), else the one used last
+            browsers = [w for w in windows if w.is_browser]
+            found = next((w for w in browsers if before.get(w.hwnd) != w.title), None) \
+                or (browsers[0] if browsers and time.monotonic() > end - wait_s + 2 else None)
+        else:  # a new window, or the app's window that was already open (a new tab in it)
+            found = next((w for w in windows if w.hwnd not in before), None) \
+                or (find_window(target, windows) or (None,))[0]
+        if found is not None:
+            if found.hwnd != foreground():
+                focus_window(found.hwnd)
+            return
+        time.sleep(0.3)
 
 
 # ---------- windows ----------

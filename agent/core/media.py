@@ -74,6 +74,12 @@ def _is_playing(session) -> bool:
     return session.get_playback_info().playback_status == Status.PLAYING
 
 
+def _player(sessions: list, current):
+    """The player to control: one that is playing, else the one Windows calls current.
+    (Windows' "current" can be a paused tab while a video plays in another one.)"""
+    return next((s for s in sessions if _is_playing(s)), None) or current or sessions[0]
+
+
 def _control(action: str) -> None:
     sessions, current = _sessions()
     if not sessions:
@@ -81,9 +87,9 @@ def _control(action: str) -> None:
     if action == "pause":  # everything that makes sound; already paused = nothing to do
         results = [s.try_pause_async().get() for s in sessions if _is_playing(s)]
     elif action == "next":
-        results = [(current or sessions[0]).try_skip_next_async().get()]
+        results = [_player(sessions, current).try_skip_next_async().get()]
     elif action == "previous":
-        results = [(current or sessions[0]).try_skip_previous_async().get()]
+        results = [_player(sessions, current).try_skip_previous_async().get()]
     else:
         results = [(current or sessions[0]).try_play_async().get()]
     if not all(results):
@@ -105,9 +111,9 @@ def control(action: str) -> None:
 
 def _now_playing() -> tuple[str, bool]:
     sessions, current = _sessions()
-    session = current or (sessions[0] if sessions else None)
-    if session is None:
+    if not sessions:
         return "", False
+    session = _player(sessions, current)
     title = session.try_get_media_properties_async().get().title or ""
     return title, _is_playing(session)
 

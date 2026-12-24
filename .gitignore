@@ -14,3 +14,7 @@ models/
 # voice recordings and personal files: never commit
 bench/wake/recordings/
 contacts.json
+# live run pictures and stack dumps: they can show private windows
+bench/logs/*.stacks.txt
+# live run logs: they list the window titles on the PC
+bench/logs/p7_tasks_*

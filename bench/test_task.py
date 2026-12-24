@@ -162,6 +162,7 @@ async def main() -> int:
           and h.out.get().text == "open YouTube")
 
     # 4. early start of a safe first step while the user still speaks
+    await asyncio.sleep(task.CONTINUE_S)  # case 3 just opened YouTube: sooner, this would be a re-send
     h.clear()
     h.say("open YouTube and search for", final=False)
     early = await wait_for(h, "plan_made", 2)
@@ -262,6 +263,26 @@ async def main() -> int:
     done = [e["goal"].lower().replace("%", " percent") for e in h.named("step_done")]
     check("12. a sentence cut too early, then the rest and the whole again: every step once",
           sorted(done) == ["open notepad", "play the next song", "set the volume to 40"], str(done))
+    check("    the whole sentence again is ignored", bool(h.named("repeat_ignored")))
+
+    # 13. the live run: "open YouTube, search for lo-fi music" was done; then a PARTIAL of the
+    #     sentence sent again must not open YouTube again (it hid the video behind the app)
+    await asyncio.sleep(task.CONTINUE_S)
+    h.clear()
+    h.say("open YouTube, search for lo-fi music")
+    await h.finished()
+    h.say("open YouTube, search for lo-fi music and play", final=False)
+    await asyncio.sleep(0.3)
+    h.say("Search for lo-fi music and play the first video.")
+    await asyncio.sleep(0.5)
+    h.say("open YouTube, search for lo-fi music and play the first video.")
+    end = now() + 10
+    while now() < end and not any(e["goal"] == "play the first video" for e in h.named("step_done")):
+        await asyncio.sleep(0.1)  # the model step (fake infer) takes a moment
+    await asyncio.sleep(1.0)
+    done = [e["goal"].lower() for e in h.named("step_done")]
+    check("13. a re-sent sentence's start is not done again: every step once",
+          sorted(done) == ["open youtube", "play the first video", "search for lo-fi music on youtube"], str(done))
     await h.close()
     print(f"{sum(RESULTS)}/{len(RESULTS)} passed")
     return 0 if all(RESULTS) else 1

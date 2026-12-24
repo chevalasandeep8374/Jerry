@@ -20,6 +20,8 @@
 - A step without a needed detail ("set the volume") asks ONE short question.
 - Speech-to-text often sends a sentence in pieces, or again and longer: during a plan only the
   steps that are new are added. A half sentence ("Hey Jerry, open") waits CONTINUE_S for the rest.
+  After the pieces it often sends the WHOLE sentence again: every word of it was heard in the last
+  RESEND_S seconds, so it is ignored (else "open YouTube" ran again after the video started).
 """
 from __future__ import annotations
 
@@ -39,6 +41,7 @@ MAX_RETRIES = 2          # a failed step: at most 2 more tries, each one differe
 CHECK_S = 6.0            # how long a direct step may take to show on the screen
 STEP_TIMEOUT_S = float(os.getenv("TASK_STEP_TIMEOUT_S", "45"))  # one model step
 CONTINUE_S = 5.0         # "open YouTube and ...": wait this long for the rest
+RESEND_S = 6.0           # a sentence whose words were all heard this recently is a re-send
 ANSWER_S = 15.0          # wait this long for the answer to a question
 STOP_REASONS = ("user said stop", "hey jerry stop", "esc pressed")
 # Events the running step waits for (they come from execute and infer).
@@ -209,6 +212,7 @@ class Planner:
         self.last_plan: list[str] = []
         self.last_end = 0.0
         self.carried: list[str] = []  # this plan is the rest of the last one: its steps count too
+        self.finals: list[tuple[set[str], float]] = []  # words of the last finished sentences, and when
         self.started = 0.0
         self.actions = 0
         self.versions: set[int] = set()  # intent versions of this task's steps: only their actions count
@@ -267,6 +271,9 @@ class Planner:
             if not self.busy:
                 self.out.put(intent)  # "stop": an empty intent, direct passes it on
             return
+        if intent.final and self.heard_before(text):
+            self.log("repeat_ignored", text=text)
+            return
         if not intent.final:
             if self.busy:
                 return  # partial words change nothing while a plan runs
@@ -292,6 +299,17 @@ class Planner:
             return
         self.update(clauses, unfinished, addition, text)
 
+    def heard_before(self, text: str) -> bool:
+        """Speech-to-text sent the pieces, then the whole sentence again: this sentence holds the
+        last one and more, and every word of it was heard in the last RESEND_S seconds.
+        (A new short command, or the same one said twice, is not a re-send.)"""
+        words = set(re.findall(r"[a-z0-9]+", text.lower().replace("%", " percent")))
+        self.finals = [(w, at) for w, at in self.finals if now() - at < RESEND_S]
+        seen = set().union(*(w for w, _ in self.finals))
+        last = self.finals[-1][0] if self.finals else words
+        self.finals.append((words, now()))
+        return last < words <= seen
+
     def hold(self, text: str, intent: Intent) -> None:
         """Wait CONTINUE_S for the rest of a half sentence. Nothing more came: go on with it."""
         self.held = intent
@@ -311,6 +329,8 @@ class Planner:
         """The user is still speaking, the first step is clear: start it now if it is safe."""
         if self.loading is not None and not self.loading.done():
             return  # the app list is not read yet
+        if key(first) in self.last_plan and now() - self.last_end < CONTINUE_S:
+            return  # speech-to-text is sending the sentence again: this step was just done
         action = direct.resolve(first)
         if not action or action[0] != "open" or ":" in action[1]["name"]:
             return  # only opening an app or a website is safe to start before the sentence ends
