@@ -13,6 +13,10 @@ Before each command we run three checks. Each one drops the command
                   ("command_retargeted"). Otherwise the click is dropped, the rest
                   of that plan is cancelled (state.cancel_all) and observe is asked
                   for a fresh frame, so the model can plan again on the new screen.
+                  A click on a numbered element (args "element" and "name", see
+                  agent/core/elements.py) is checked by name instead: Windows says what is
+                  under the point now. Another name there -> dropped as "element_changed",
+                  handled like ui_changed. Windows cannot say -> the picture check above.
 Coordinates arrive normalized 0-1000 and are converted to screen pixels here.
 DRY_RUN=1 logs every command and never touches the mouse or keyboard.
 Safety (not a stale check): a click outside the Windows work area, i.e. on the
@@ -47,7 +51,7 @@ import pyautogui
 from PIL import Image
 
 from agent.contracts import Command, Intent, SharedState, new_version, now
-from agent.core import desktop, guard, media, observe, voice
+from agent.core import desktop, elements, guard, media, observe, voice
 
 from agent.core import approval  # noqa: E402  (approval imports execute too)
 
@@ -137,6 +141,12 @@ def drop_reason(cmd: Command, state: SharedState) -> tuple[str | None, dict]:
         return "too_old", {"age_ms": round(age_ms)}
 
     if cmd.kind in ("click", "double_click"):
+        if cmd.args.get("element") and cmd.args.get("name"):
+            w, h = observe.screen_size()
+            if not on_overlay(cmd, w, h):  # under our overlay Windows would name the overlay
+                there = elements.check(to_pixels(cmd.args["x"], cmd.args["y"], w, h), cmd.args["name"])
+                if there is not None:  # Windows knows what is there: that decides, not the picture
+                    return (None if there else "element_changed"), {"element_there": there}
         change = ui_change_around(cmd)
         if change is not None and change > STALE_THRESHOLD:
             return "ui_changed", {"region_change": round(change, 3)}
@@ -466,7 +476,7 @@ async def handle(planned: Command, state: SharedState) -> bool:
         state.metrics.log("command_dropped_stale", reason=reason, kind=cmd.kind,
                           args=cmd.args, frame_id=cmd.frame_id,
                           intent_version=cmd.intent_version, **details)
-        if reason == "ui_changed":
+        if reason in ("ui_changed", "element_changed"):
             # The rest of this plan (e.g. the "done" after the click) was made for
             # a screen that no longer exists: cancel it and ask for a fresh look.
             state.cancel_all("stale ui")

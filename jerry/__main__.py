@@ -43,6 +43,7 @@ def main() -> None:
     os.environ.setdefault("ACTIVATION", "jerry")  # a local "Hey Jerry" wakes it (agent/core/assistant.py)
     os.environ.setdefault("VIDEO_PAUSE", "1")  # no screen pictures while a video plays, until you speak (observe.py)
     os.environ.setdefault("DIRECT_CLICK", "1")  # click a button by its name without the model (agent/core/buttons.py)
+    os.environ.setdefault("ELEMENTS", "1")  # the model clicks numbered elements, not x and y (agent/core/elements.py)
     from jerry import app
     arguments = ["--mock"] if args.mock else []
     for name in ("run", "text"):
