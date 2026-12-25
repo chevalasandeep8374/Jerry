@@ -277,6 +277,23 @@ async def flow_checks() -> None:
     check("'yes, shut down' -> that click, once", len(r.executed("click")) == 1)
     approval.clear("test")
 
+    # "Write an email for my manager" (live): the model clicked the taskbar 9 times, all blocked,
+    # and Jerry said nothing. Now: the 3rd blocked click ends the task and Jerry says why.
+    r = Run()
+    said: list[str] = []
+    real_outside, real_say = execute.outside_work_area, execute.voice.say
+    execute.outside_work_area = lambda cmd, w, h: True  # every click lands on the taskbar
+    execute.voice.say = said.append
+    version = new_version()
+    r.state.intent.put(Intent("write an email for my manager", version, True, now()))
+    results = [await execute.handle(Command("click", {"x": 440, "y": 972}, 0, version, now()), r.state)
+               for _ in range(execute.MAX_BLOCKED)]
+    execute.outside_work_area, execute.voice.say = real_outside, real_say
+    check("taskbar clicks are blocked; the 3rd one ends the task", not any(results)
+          and len(r.named("command_blocked")) == 3 and len(r.named("task_given_up")) == 1
+          and r.state.intent.get().text == "", r.named("task_given_up"))
+    check("... and Jerry says why", len(said) == 1 and "taskbar" in said[0], said)
+
     # "Hey Jerry, stop" while a click is still being checked (live: the checks took 1.2 s, and the
     # click came 0.3 s AFTER the stop): the click must not happen.
     r = Run()

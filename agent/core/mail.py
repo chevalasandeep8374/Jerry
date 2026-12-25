@@ -2,6 +2,7 @@
 
     "write an email to my colleague using the file in Documents, folder 1"
     "email Ravi saying I will be late"           "send that to him"  (memory: that file, him)
+    "write an email for my manager"              ("for" a person works like "to")
 
 - The address comes ONLY from the user's words: contacts.json or an address said in full.
   Not in contacts: Jerry says so and opens nothing. Never a guess.
@@ -28,7 +29,7 @@ _STOP = r"(?= (?:using|with|from|saying|that says|to say|telling|about|regarding
 # The recipient: one to three words (or an address) before the rest of the sentence.
 _TO = r"(?P<to>[\w.+-]+@[\w.-]+|(?:my |our |the )?[a-z][\w'-]*(?: [a-z][\w'-]*){0,2}?)"
 PATTERNS = [re.compile(p, re.IGNORECASE) for p in (
-    rf"{_VERB} {_MAIL} to {_TO}{_STOP}(?P<rest>.*)",
+    rf"{_VERB} {_MAIL} (?P<prep>to|for) {_TO}{_STOP}(?P<rest>.*)",
     rf"{_VERB} (?P<what>it|that|this|the file|this file|that file|[\w-]+\.(?:txt|md|docx|pdf)) to {_TO}{_STOP}(?P<rest>.*)",
     rf"(?:e-?mail|mail) {_TO}{_STOP}(?P<rest>.*)",
 )]
@@ -57,7 +58,7 @@ def parse(text: str) -> dict | None:
         if m := pattern.fullmatch(text):
             found = m.groupdict()
             return {"to": found["to"].strip(), "what": (found.get("what") or "").lower(),
-                    "rest": found["rest"].strip(" ,.")}
+                    "rest": found["rest"].strip(" ,."), "prep": (found.get("prep") or "to").lower()}
     return None
 
 
@@ -80,7 +81,10 @@ def draft(text: str) -> Draft | str | None:
     person = contacts.lookup(asked["to"])
     if person is None:
         name = contacts.clean_name(asked["to"])
-        return f"I don't have an email address for {name}. Please add it to contacts.json."
+        if asked["prep"] == "for" and name not in ROLES and not re.match(r"(?:my|our) ", asked["to"], re.IGNORECASE):
+            return None  # "write an email for the meeting": not a person, so not ours to answer
+        shown = f"your {name}" if re.match(r"my ", asked["to"], re.IGNORECASE) else name
+        return f"I don't have an email address for {shown}. Please add it to contacts.json."
     name, address = person
 
     path = ""

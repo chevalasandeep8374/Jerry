@@ -131,6 +131,17 @@ def mail_checks() -> None:
     check("'email Ravi' waits a moment for '... saying ...'", direct.may_continue("email Ravi")
           and not direct.may_continue("email Ravi saying hi") and not direct.may_continue("send that to Ravi"))
     check("not an email request", mail.draft("write hello world") is None and mail.draft("send the message") is None)
+    # The user's live test: "Write an email for my manager." went to the model (only "to" was known).
+    d = mail.draft("Write an email for my colleague saying the report is ready.")
+    check("'write an email FOR my colleague ...' is a draft too", isinstance(d, mail.Draft)
+          and d.to == "colleague@example.com" and d.body.startswith("Hi,\n\nThe report is ready."), d)
+    check("'for my manager' with no address: Jerry says so",
+          mail.draft("Write an email for my manager.")
+          == "I don't have an email address for your manager. Please add it to contacts.json.")
+    check("'write an email for the meeting': not a person, not ours",
+          mail.draft("write an email for the meeting tomorrow") is None)
+    check("'write an email for my manager' waits a moment for '... saying ...'",
+          direct.may_continue("write an email for my manager"))
 
 
 def direct_checks() -> None:

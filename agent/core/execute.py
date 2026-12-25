@@ -61,6 +61,10 @@ STALE_THRESHOLD = float(os.getenv("STALE_THRESHOLD", "0.25"))  # fraction of cha
 RETARGET = os.getenv("RETARGET", "1") == "1"
 NEXT_WAIT_S = 2.0                 # time for the player to show the next song after "next"
 TYPING_CONTROLS = (50003, 50004)  # UI Automation combo box and edit: Shift+N would type an "N"
+# "Write an email for my manager" in the user's live test: the model clicked the Gmail button on
+# the taskbar 9 times, every click was blocked, and Jerry said nothing. Now it stops and says why.
+MAX_BLOCKED = 3
+blocked = (0, 0)                  # (intent version, taskbar / overlay clicks blocked for it)
 RETARGET_MIN_CONF = float(os.getenv("RETARGET_MIN_CONF", "0.9"))  # match score needed (0..1)
 RETARGET_MARGIN = float(os.getenv("RETARGET_MARGIN", "0.1"))      # best must beat 2nd best by this
 # Never move a click further than this. LOGICAL pixels (what the user sees): at 125%
@@ -440,8 +444,19 @@ async def handle(planned: Command, state: SharedState) -> bool:
         state.metrics.log("command_blocked", reason=reason, kind=cmd.kind, args=cmd.args,
                           frame_id=cmd.frame_id, intent_version=cmd.intent_version)
         # The rest of the plan (often "done") assumed this click happened: drop it
-        # and let the model look again, like a stale click (at most 6 calls per intent).
+        # and let the model look again (it is told the click was blocked) ...
         state.cancel_all("click blocked")
+        global blocked
+        count = blocked[1] + 1 if blocked[0] == cmd.intent_version else 1
+        blocked = (cmd.intent_version, count)
+        if count >= MAX_BLOCKED:  # ... but not for ever: give up and tell the user
+            state.intent.put(Intent("", new_version(cmd.intent_version), True, now()))
+            where = "the taskbar" if reason == "outside_work_area" else "my own window"
+            state.metrics.log("task_given_up", reason="clicks blocked", where=where, count=count,
+                              intent_version=cmd.intent_version)
+            voice.say(f"I kept trying to click {where}, and I don't click there. "
+                      "Please say it another way, for example 'open' and the app's name.")
+            return False
         observe.request_frame()
         state.state_changed.set()
         return False
