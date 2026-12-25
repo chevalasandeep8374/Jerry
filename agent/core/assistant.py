@@ -43,12 +43,14 @@ ACTING_QUIET_S = 2.0   # no new action for this long: the task is over -> LISTEN
 PLANNING_QUIET_S = 12.0  # nothing from the model for this long -> LISTENING
 MODIFIERS = ("ctrl", "shift", "alt", "win")
 current: "Assistant | None" = None  # the running one, for the app's play button
+NOT_WAKE_S = 10.0      # "not_wake" (see wake.py) back to IDLE only this soon after the wake
 # Events that mean "something is still going on": they keep Jerry awake.
 ACTIVE_EVENTS = {"transcript", "audio_end", "speech_end", "intent_changed", "model_request_sent",
                  "command_executed", "plan_made", "plan_extended", "plan_changed", "step_started",
-                 "step_done", "step_failed", "task_question", "task_finished",
+                 "step_done", "step_failed", "task_question", "task_finished", "task_given_up",
                  "approval_needed", "approval_ignored", *(APPROVAL_END := (
                      "approval_given", "approval_denied", "approval_expired", "approval_cancelled"))}
+SPEECH_EVENTS = {"transcript", "audio_end", "speech_end", "intent_changed"}  # someone talks
 
 
 class Microphone:
@@ -156,7 +158,10 @@ class Assistant:
         self.start_listen, self.start_infer = start_listen, start_infer
         self.mode = ""
         self.awake_tasks: list[asyncio.Task] = []
-        self.last_activity = 0.0
+        self.last_activity = 0.0  # anything going on, someone talking included
+        self.last_command = 0.0   # the wake or something Jerry did (not just talk)
+        self.woke_at = 0.0
+        self.woken_by_word = False
         self.loop: asyncio.AbstractEventLoop | None = None
         self.mic: Microphone | None = None
 
@@ -170,14 +175,14 @@ class Assistant:
     def wake(self, why: str, heard_at: float | None = None) -> None:
         """IDLE -> LISTENING: beep, start listen and infer."""
         if self.mode != IDLE:
-            self.last_activity = now()
+            self.last_activity = self.last_command = now()
             return
         if why != "typed":
             beep(high=True)
         if self.mic is not None:  # listen gets the audio from 1.5 s before the wake word on
             self.mic.give_from = (heard_at - BEFORE_WAKE_S) if heard_at else now()
         talk.awake = True  # "Go to sleep" heard by speech-to-text must not outlive the next wake
-        self.last_activity = now()
+        self.last_activity = self.last_command = self.woke_at = now()
         observe.request_frame()  # a fresh picture for the model's first look
         self.awake_tasks = [asyncio.create_task(self.start_listen(), name="listen"),
                             asyncio.create_task(self.start_infer(), name="infer")]
@@ -211,7 +216,12 @@ class Assistant:
         if kind == "stop":
             if self.mode != IDLE:
                 self.stop()
+        elif kind == "not_wake":  # the words were "hey ... jerry" with a gap: not a call
+            if (self.woken_by_word and self.mode in (LISTENING, PLANNING) and not task.busy()
+                    and approval.pending is None and now() - self.woke_at < NOT_WAKE_S):
+                self.sleep("not 'Hey Jerry' after all")
         else:
+            self.woken_by_word = self.mode == IDLE  # this "wake" woke Jerry up (not_wake may undo it)
             self.wake("hey jerry", heard_at)
 
     def on_event(self, t: float, event: str, fields: dict) -> None:
@@ -220,9 +230,16 @@ class Assistant:
             if event == "speech_end" and fields.get("source") == "text":
                 self.wake("typed")  # a typed instruction works without "Hey Jerry"
             return
-        if event not in ACTIVE_EVENTS and event != "speech_ignored":
+        if event == "speech_ignored":
+            # Talk that is not a command does not keep Jerry awake: back to the time of the
+            # last command, so people talking in the room send Jerry to sleep on time.
+            self.last_activity = self.last_command
+        elif event not in ACTIVE_EVENTS:
             return
-        self.last_activity = now()
+        else:
+            self.last_activity = now()
+            if event not in SPEECH_EVENTS:
+                self.last_command = now()
         if event == "approval_needed":
             self.set(WAITING_APPROVAL, fields.get("question", ""))
             return
@@ -233,6 +250,8 @@ class Assistant:
             return
         if event == "task_finished":
             self.set(LISTENING, "task done" if fields.get("ok") else "task stopped")
+        elif event == "task_given_up":
+            self.set(LISTENING, "gave up: " + fields.get("reason", ""))
         elif task.busy():  # a plan of several steps runs: its own "done"s are not the end
             if event in ("plan_made", "plan_changed") or (event == "step_started" and fields.get("tool") == "model"):
                 self.set(PLANNING, event)

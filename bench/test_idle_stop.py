@@ -2,6 +2,9 @@
 nothing is clicked or typed.
 
     idle  (test 8): 5 minutes of normal talk without "Hey Jerry" -> 0 cloud calls.
+    talk30 (test 1, second half): 30 minutes of normal talk and video-like narration in all
+                    5 Windows voices, with sound-alike words, without "Hey Jerry" -> at most 1
+                    false wake (and no cloud call while IDLE).
                     Counted two ways: the cloud events in the log (speech-to-text or model
                     connected, a model request, a transcript), and the agent's own internet
                     connections (TCP port 443), looked at every 5 s.
@@ -12,6 +15,7 @@ nothing is clicked or typed.
 A fake microphone plays a Windows voice (your microphone is not used).
 
 Run:  python -m bench.test_idle_stop idle      (5 min 20 s)
+      python -m bench.test_idle_stop talk30    (31 min)
       python -m bench.test_idle_stop stop      (about 40 s)
 """
 from __future__ import annotations
@@ -37,6 +41,52 @@ TALK = [  # everyday talk; none of it is "Hey Jerry"
     "Let us play some music while we clean the kitchen.",
     "Send me the photos from the trip when you are free.",
 ]
+MORE_TALK = [  # more everyday talk, some with words that sound a bit like the name
+    "Hey there, how was your day at college?",
+    "I am very tired, I will sleep early tonight.",
+    "Sorry, I could not hear you, the fan is too loud.",
+    "We need to hurry, the bus leaves in five minutes.",
+    "She bought cherry tomatoes and some fresh bread.",
+    "The ferry to the island was full this morning.",
+    "My uncle Gerald lives in Hyderabad with his kids.",
+    "Merry Christmas to you and your whole family.",
+    "Is it going to rain tomorrow, or will it be sunny?",
+    "Every Sunday we visit my grandmother in the village.",
+    "Do you want tea or coffee with your breakfast?",
+    "The jelly in the fridge is for the children.",
+    "Hey, did you see the cricket match yesterday?",
+    "That was a very close game, India won in the last over.",
+    "I have to submit my assignment before Friday.",
+    "Can you help me move this table to the other room?",
+    "Our neighbour's dog keeps barking all night.",
+    "The price of vegetables has gone up again this week.",
+    "I forgot my charger at home, can I borrow yours?",
+    "We should plan a trip to Goa in January.",
+    "He is learning to play the guitar on weekends.",
+    "Turn left at the temple and the shop is on your right.",
+    "My phone battery dies so fast these days.",
+    "Let me check my calendar and I will call you back.",
+    "The new restaurant near the station is really good.",
+    "Please do not forget to water the plants.",
+    "I watched a documentary about the ocean last night.",
+    "Jenny and Harry are coming to the party on Saturday.",
+    "The kids are playing football in the park.",
+    "Who left the lights on in the kitchen?",
+]
+NARRATION = [  # like a video or a podcast: long, with short pauses
+    "Welcome back to the channel. In today's video we are going to look at five simple ways to save "
+    "money every month. The first tip is very easy, and most people never think about it.",
+    "The city was quiet in the early morning. Fishermen were already at the harbour, and the first "
+    "ferry of the day was getting ready to leave for the island.",
+    "Now add two cups of water, a pinch of salt and the chopped onions. Stir it well and let it cook "
+    "on a low flame for about ten minutes, until it turns golden brown.",
+    "In the second half the home team played much better. They scored twice in ten minutes, and the "
+    "crowd was on its feet until the very last whistle.",
+    "Scientists say the new telescope can see galaxies that are more than ten billion years old. "
+    "This could change what we know about the early universe.",
+    "If you liked this video, do not forget to like and subscribe, and tell me in the comments what "
+    "you want to see next. See you in the next one.",
+]
 CLOUD = ("stt_connected", "live_connected", "model_request_sent", "model_usage", "frame_prefilled",
          "transcript", "model_first_token")
 T2 = "Hey Jerry, open YouTube, search for lo-fi music and play the first video"
@@ -54,9 +104,27 @@ def child(mode: str, run: str) -> None:
     from bench.test_assistant import FakeMic, build
     from bench.wake.synth import RATE, say, voices
 
-    os.environ.update(DRY_RUN="1", FOLLOW_UP_S="15")  # (bench.test_assistant set FOLLOW_UP_S=4)
+    from agent.core import assistant
+    os.environ.update(DRY_RUN="1")
+    assistant.FOLLOW_UP_S = 15.0  # the real default: importing bench.test_assistant set it to 4
     voice = [v for v in voices() if "Heera" in v][0]
-    if mode == "idle":
+    if mode == "talk30":
+        import random
+        rng, parts, total = random.Random(7), [], 0.0
+        everyone, cache = voices(), {}
+        lines = [(t, 0) for t in TALK + MORE_TALK] + [(t, 1) for t in NARRATION]
+        while total < 1800.0:
+            text, narration = rng.choice(lines)
+            who = rng.choice(everyone)
+            if (text, who) not in cache:
+                cache[text, who] = say(text, who)
+            clip = cache[text, who]
+            gap = rng.uniform(0.2, 0.6) if narration else rng.uniform(0.5, 4.0)
+            parts += [("talk", clip), gap]
+            total += len(clip) / RATE + gap
+        audio, ends = build(parts)
+        audio = audio[:int(1800.0 * RATE)]
+    elif mode == "idle":
         parts, total = [], 0.0
         while total < IDLE_S:
             for text in TALK:
@@ -83,6 +151,9 @@ def child(mode: str, run: str) -> None:
             connections.append([time.time(), len(open_443)])
             time.sleep(5)
     threading.Thread(target=watch_net, daemon=True).start()
+    if sys.platform == "win32":  # the PC went to sleep after 26 min of the first talk30 run:
+        import ctypes            # keep it awake while this process runs (ends with the process)
+        ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x00000001)  # CONTINUOUS | SYSTEM_REQUIRED
 
     asyncio.run(agent_main.main(agent_main.parse_args(["--run", run, "--timeout", f"{len(audio) / RATE + 3:.0f}"])))
     at = lambda sample: mic.started + sample / RATE  # noqa: E731
@@ -97,21 +168,46 @@ def read(run: str) -> tuple[list[dict], dict]:
     return events, extra
 
 
-def report_idle(run: str) -> bool:
+def report_idle(run: str, wakes_allowed: int = 0) -> bool:
     events, extra = read(run)
     started = next(e for e in events if e["event"] == "agent_started")
     cloud = [e for e in events if e["event"] in CLOUD]
-    wakes = [e for e in events if e["event"] == "wake_word" and e.get("kind") == "wake"]
+    heard = [e for e in events if e["event"] == "wake_word" and e.get("kind") == "wake"]
+    taken_back = [e for e in events if e["event"] == "jerry_state" and e.get("reason") == "not 'Hey Jerry' after all"]
+    # a false wake that Jerry took back (wake.py: "hey ... jerry" with a gap) is not counted
+    wakes = [w for w in heard if not any(0 < b["t"] - w["t"] < 10 for b in taken_back)]
     stops = [e for e in events if e["event"] == "wake_word" and e.get("kind") == "stop"]  # in IDLE: nothing
     states = [e.get("state") for e in events if e["event"] == "jerry_state"]
     open_now = [n for _, n in extra["connections"]]
     minutes = (events[-1]["t"] - extra["mic_started"]) / 60
     print(f"dry_run={started['dry_run']} | {minutes:.1f} min of talk without 'Hey Jerry'")
+    stamps = [t for t, _ in extra["connections"]]  # every 5 s while the process runs
+    paused = sum(b - a for a, b in zip(stamps, stamps[1:]) if b - a > 60)
+    if paused:
+        print(f"WARNING: nothing ran for {paused / 60:.0f} min (the PC slept?): only "
+              f"{minutes - paused / 60:.0f} min of the talk was played")
     print(f"cloud events: {len(cloud)} {sorted({e['event'] for e in cloud})}")
-    print(f"'Hey Jerry' heard (false wakes): {len(wakes)} | a stop phrase heard while IDLE (does nothing): "
+    print(f"false wakes: {len(wakes)} | a stop phrase heard while IDLE (does nothing): "
           f"{len(stops)} | Jerry states: {sorted(set(s for s in states if s))}")
     print(f"open internet connections (every 5 s): max {max(open_now, default=0)}, "
           f"samples with any: {sum(1 for n in open_now if n)}/{len(open_now)}")
+    awake, since = 0.0, None
+    for e in (e for e in events if e["event"] == "jerry_state"):
+        if e.get("state") != "idle" and since is None:
+            since = e["t"]
+        elif e.get("state") == "idle" and since is not None:
+            awake, since = awake + e["t"] - since, None
+    print(f"'Hey Jerry' heard {len(heard)}x, taken back {len(taken_back)}x (a gap between the words) | "
+          f"awake {awake:.0f} s in all")
+    for e in heard:
+        back = next((b for b in taken_back if 0 < b["t"] - e["t"] < 10), None)
+        print(f"   wake at {(e['t'] - extra['mic_started']) / 60:.1f} min: "
+              + (f"taken back {back['t'] - e['t']:.1f} s later" if back else "kept (a false wake)"))
+    if wakes_allowed:  # a false wake opens speech-to-text: then cloud calls are expected
+        ok = len(wakes) <= wakes_allowed
+        print(f"FALSE WAKE TEST: {'PASS' if ok else 'FAIL'} ({len(wakes)} in {minutes:.0f} min, "
+              f"target <= {wakes_allowed})")
+        return ok
     ok = not cloud and not wakes and max(open_now, default=0) == 0
     print("IDLE TEST:", "PASS (0 cloud calls)" if ok else "FAIL")
     return ok
@@ -150,7 +246,7 @@ def main(mode: str) -> int:
             os.remove(os.path.join(LOGS, old))
     subprocess.run([sys.executable, "-m", "bench.test_idle_stop", "--child", mode, run], check=False,
                    env=dict(os.environ, PYTHONIOENCODING="utf-8"))
-    ok = report_idle(run) if mode == "idle" else report_stop(run)
+    ok = report_stop(run) if mode == "stop" else report_idle(run, 1 if mode == "talk30" else 0)
     return 0 if ok else 1
 
 

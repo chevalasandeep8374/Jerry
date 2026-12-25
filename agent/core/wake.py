@@ -4,7 +4,8 @@
 Two detectors with the same interface; bench/wake/compare.py measures both on the user's voice
 (the default, "vosk2", runs the Indian and the US Vosk models together: best on the user's takes):
 
-    spotter.feed(pcm)  -> "wake", "stop" or None      pcm: int16 numpy array, 16 kHz mono
+    spotter.feed(pcm)  -> "wake", "stop", "not_wake" or None   pcm: int16 numpy array, 16 kHz mono
+                          ("not_wake": the "wake" just before was not "Hey Jerry" after all)
     spotter.reset()
 
 VoskSpotter: offline speech recognition (Vosk) that may only choose between a few phrases.
@@ -31,6 +32,10 @@ DECOYS = ("hey", "stop", "jerry", "hey jenny", "hey cherry", "hey very", "hey th
 # Vosk must explain the rest of the sentence with our few words, and misses the wake word
 # (user's set 2: one breath 3/5 -> 5/5; 32 words were no better and cost more CPU).
 COMMAND_WORDS = ("open", "play", "search", "youtube", "the", "to", "set", "close")  # 8 words: as good as 32
+# "She bought cherry tomatoes": the Indian model heard "hey jerry", with "she bought" as "hey"
+# and then 0.36 s until "jerry". In all of the user's takes "jerry" starts right where "hey"
+# ends (0.00-0.01 s). The final result has word times; a bigger gap is not a wake word.
+MAX_GAP_S = 0.15
 
 
 def kind_of(text: str) -> str | None:
@@ -45,6 +50,13 @@ def kind_of(text: str) -> str | None:
     if any(text.strip().startswith(p) for p in WAKE_PHRASES):
         return "wake"
     return None
+
+
+def said_together(words: list[dict]) -> bool:
+    """Vosk's final words with times: does "jerry" start right after "hey" (MAX_GAP_S)?"""
+    if len(words) < 2 or words[0]["word"] != "hey" or words[1]["word"] != "jerry":
+        return True  # not "hey jerry" at the start: nothing to measure
+    return words[1]["start"] - words[0]["end"] <= MAX_GAP_S
 
 
 class VoskSpotter:
@@ -81,6 +93,12 @@ class VoskSpotter:
             words = [w for w in result.get("result", []) if w["word"] != "[unk]"]
             confident = all(w["conf"] >= self.min_conf for w in words)
             kind = kind_of(result.get("text", "")) if confident else None
+            if kind == "wake" and not said_together(result.get("result", [])):
+                # A wake from a partial result is fast, but the partials have no word times
+                # (asking for them makes Vosk give partials only at the end: 1 s slower),
+                # so it is taken back here. (Taking back every wake whose final result is not
+                # "hey jerry" also took back 12 of the user's 50 real takes: no.)
+                kind = "not_wake" if "wake" in self.fired else None
             fired = self._fire(kind)
             self.fired, self.last_partial = set(), None  # the utterance is over
             return fired
