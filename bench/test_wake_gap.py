@@ -52,12 +52,14 @@ class FakeRecognizer:
         return json.dumps({"text": " ".join(w["word"] for w in found), "result": found})
 
 
-def spotter_events(script: list) -> list:
-    s = object.__new__(wake.VoskSpotter)  # no model: the recognizer is a fake
-    s.min_conf, s.use_partial, s.fired, s.last_partial = 0.0, True, set(), None
-    s.rec = FakeRecognizer(script)
+def spotter_events(script: list, loud: tuple = ()) -> list:
+    """loud: the steps where the person is still speaking (the others are quiet)."""
     import numpy as np
-    return [e for e in (s.feed(np.zeros(960, np.int16)) for _ in script) if e]
+    s = object.__new__(wake.VoskSpotter)  # no model: the recognizer is a fake
+    s.min_conf, s.use_partial, s.fired, s.last_partial, s.peak, s.quiet = 0.0, True, set(), None, 0.0, 0
+    s.rec = FakeRecognizer(script)
+    speech = (np.sin(np.arange(960) / 3) * 3000).astype(np.int16)
+    return [e for e in (s.feed(speech if i in loud else np.zeros(960, np.int16)) for i in range(len(script))) if e]
 
 
 TOGETHER = words(("hey", 0.21, 0.42), ("jerry", 0.42, 0.90))       # the user's take 02
@@ -76,6 +78,15 @@ def test_wake() -> None:
     check("1f. only a final with the gap -> nothing", got == [], str(got))
     got = spotter_events([("final", words(("hey", 0, 0.2), ("jerry", 0.6, 1.0), ("stop", 1.0, 1.4)))])
     check("1g. a stop phrase is still a stop", got == ["stop"], str(got))
+    # "Hey Jerry, scroll down": at "scr..." the words so far were "hey jerry stop" (all 5 voices).
+    got = spotter_events(["hey jerry", "hey jerry", "hey jerry stop", "hey jerry stop", "hey jerry stop",
+                          "hey jerry stop [unk]", ("final", words(("hey", 0, .2), ("jerry", .2, .6), ("stop", .6, .8),
+                                                                  ("[unk]", .8, 1.2)))], loud=range(7))
+    check("4a. 'hey jerry s(croll down)' while still speaking: a wake, NOT a stop", got == ["wake"], str(got))
+    got = spotter_events(["hey jerry stop"] * 2 + ["hey jerry stop"] * (wake.QUIET_CHUNKS + 1), loud=(0, 1))
+    check("4b. 'hey jerry stop', then quiet: a stop", got == ["stop"], str(got))
+    check("4c. 'stop the music' is no stop", wake.kind_of("stop the music") is None
+          and wake.kind_of("[unk] hey jerry stop") == "stop")
 
 
 async def test_assistant() -> None:

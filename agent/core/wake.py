@@ -36,6 +36,11 @@ COMMAND_WORDS = ("open", "play", "search", "youtube", "the", "to", "set", "close
 # and then 0.36 s until "jerry". In all of the user's takes "jerry" starts right where "hey"
 # ends (0.00-0.01 s). The final result has word times; a bigger gap is not a wake word.
 MAX_GAP_S = 0.15
+# "Hey Jerry, scroll down": at "scr..." the words so far were "hey jerry stop" (all 5 Windows
+# voices; also search, set, show, start). A stop is the LAST thing said: the stop phrase ends
+# the words, and the person has been quiet for QUIET_CHUNKS x 60 ms since.
+QUIET_CHUNKS = 3
+QUIET_RMS = 200.0  # quieter than this (or than 15% of the loudest part) is quiet
 
 
 def kind_of(text: str) -> str | None:
@@ -44,8 +49,7 @@ def kind_of(text: str) -> str | None:
     "Hey Jerry" wakes only at the START of what was said: in "...some food, I am really hungry
     now" the Indian model heard "[unk] hey jerry now" ([unk] = other words) and woke Jerry. A
     real call starts with "Hey Jerry"; on the user's recordings this rule found as many takes."""
-    clean = " ".join(w for w in text.split() if w != "[unk]")
-    if any(p in clean for p in STOP_PHRASES):
+    if any(text.strip().endswith(p) for p in STOP_PHRASES):  # "stop the music": no
         return "stop"
     if any(text.strip().startswith(p) for p in WAKE_PHRASES):
         return "wake"
@@ -80,6 +84,7 @@ class VoskSpotter:
         self.rec.SetWords(True)
         self.fired: set[str] = set()  # one event of each kind per utterance
         self.last_partial: str | None = None
+        self.peak, self.quiet = 0.0, 0  # the loudest 60 ms of this utterance; quiet chunks since speech
 
     def _fire(self, kind: str | None) -> str | None:
         if kind is None or kind in self.fired:
@@ -88,6 +93,9 @@ class VoskSpotter:
         return kind
 
     def feed(self, pcm: np.ndarray) -> str | None:
+        rms = float(np.sqrt(np.mean(pcm.astype(np.float32) ** 2))) if len(pcm) else 0.0
+        self.peak = max(self.peak, rms)
+        self.quiet = self.quiet + 1 if rms < max(QUIET_RMS, 0.15 * self.peak) else 0
         if self.rec.AcceptWaveform(pcm.astype(np.int16).tobytes()):
             result = json.loads(self.rec.Result())
             words = [w for w in result.get("result", []) if w["word"] != "[unk]"]
@@ -100,10 +108,12 @@ class VoskSpotter:
                 # "hey jerry" also took back 12 of the user's 50 real takes: no.)
                 kind = "not_wake" if "wake" in self.fired else None
             fired = self._fire(kind)
-            self.fired, self.last_partial = set(), None  # the utterance is over
+            self.fired, self.last_partial, self.peak = set(), None, 0.0  # the utterance is over
             return fired
         if self.use_partial:  # the words so far: fast, but they can still change
             kind = kind_of(json.loads(self.rec.PartialResult()).get("partial", ""))
+            if kind == "stop" and self.quiet < QUIET_CHUNKS:
+                kind = None  # maybe "hey jerry s(croll ...)": wait until the person is quiet
             stable, self.last_partial = kind == self.last_partial, kind
             return self._fire(kind) if stable else None  # the same in 2 updates in a row (+60 ms)
         return None
