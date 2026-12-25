@@ -73,10 +73,18 @@ def _subject_and_saying(rest: str) -> tuple[str, str]:
     return subject, saying
 
 
+# "Write an email" with no one to send it to (only e-mail words: "send the message" is a Send button)
+NO_ONE = re.compile(rf"(?:(?:please|just|now|ok|okay|can you|could you)[ ,]+)*{_VERB} (?:an? |the )?(?:e-?mail|mail)"
+                    r"(?: (?:to|for))?", re.IGNORECASE)
+
+
 def draft(text: str) -> Draft | str | None:
     """A Draft, or a short sentence saying what is missing, or None (not an email request)."""
     asked = parse(text)
     if asked is None:
+        if NO_ONE.fullmatch(text.strip(" .!?")):
+            # "Write an email": never the model (live, it typed a made-up text into WhatsApp).
+            return "Who should the email go to?"
         return None
     person = contacts.lookup(asked["to"])
     if person is None:

@@ -385,6 +385,8 @@ def check_and_perform(cmd: Command, state: SharedState) -> tuple[str | None, dic
         point = to_pixels(cmd.args["x"], cmd.args["y"], screen_w, screen_h) \
             if cmd.kind in ("click", "double_click") else None
         block = guard.check(cmd.kind, cmd.args, intent.text if intent else "", point)
+        if guard.last_window:
+            details["window"] = guard.last_window  # where it went: in the log, for the next bug
         if block and block.need and approval.take(block.need.fingerprint):
             block = None  # the user approved exactly this action just now
         if block:

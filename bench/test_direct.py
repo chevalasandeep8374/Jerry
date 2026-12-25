@@ -35,7 +35,7 @@ SENTENCES = {
     "open desktop": "model",  # two apps end in "Desktop": do not guess
     "open the settings menu": "model", "open foo bar": "model",
     "search cats on YouTube": direct.SEARCH["youtube"] + "cats",
-    "search Google Gemini": direct.SEARCH["google"] + "google+gemini",
+    "search Google Gemini": direct.SEARCH["youtube"] + "google+gemini",  # YouTube is in front
     "close this tab.": ("tab", 1), "close this": ("tab", 1), "close the window": ("window", 1),
     "close YouTube": ("tab", 1),  # the browser tab, not the editor with youtube.py open
     "close notepad": ("window", 2), "close chrome": ("window", 1), "close the popup": "model",
@@ -59,7 +59,8 @@ SENTENCES = {
     "make sure it works": "model",
     "Pause. Pause.": "pause", "pause pause": "pause", "Close close close": ("tab", 1),
     "Search latest Mahesh Babu picture and set it as my WhatsApp status.": "model",
-    "search salt and pepper": direct.SEARCH["google"] + "salt+and+pepper",
+    "search salt and pepper": direct.SEARCH["youtube"] + "salt+and+pepper",
+    "search salt and pepper on google": direct.SEARCH["google"] + "salt+and+pepper",
     "Open YouTube and search Mahesh Babu songs.": direct.SEARCH["youtube"] + "mahesh+babu+songs",
     "Escape from full screen.": ["escape"], "exit full screen": ["escape"], "leave the full screen mode": ["escape"],
 }
@@ -158,6 +159,12 @@ def main() -> None:
     desktop.foreground = lambda: NOTEPAD.hwnd
     results.append(("full screen outside YouTube -> F11", outcome("make it full screen") == ["f11"]
                     and outcome("escape from full screen") == ["f11"]))
+    results.append(("YouTube not in front: 'search Mahesh Babu songs' -> Google",
+                    outcome("search Mahesh Babu songs") == direct.SEARCH["google"] + "mahesh+babu+songs"))
+    desktop.list_windows = lambda: [BROWSER, NOTEPAD]
+    desktop.foreground = lambda: BROWSER.hwnd
+    results.append(("YouTube in front (the user's live test): 'search Mahesh Babu songs' -> YouTube",
+                    outcome("search Mahesh Babu songs") == direct.SEARCH["youtube"] + "mahesh+babu+songs"))
     desktop.list_windows = lambda: [BROWSER, NOTEPAD, EDITOR]
     desktop.foreground = lambda: BROWSER.hwnd
     results += asyncio.run(timing())

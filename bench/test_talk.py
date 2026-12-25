@@ -104,6 +104,16 @@ async def gate() -> list[tuple[str, bool]]:
     results += [("the same command said again works again", first == ["Scroll down."]
                  and await say("Scroll down.") == ["Scroll down."]),
                 ("also twice in one breath", await say("Scroll down. Scroll down.") == ["Scroll down."])]
+    # The user's live test: "Write an email" ... (pause) ... "for my colleague" came as two sentences.
+    results += [("'write an email' goes through", await say("Write an email") == ["Write an email"]),
+                ("'for my colleague' after it: one email request",
+                 await say("for my colleague") == ["Write an email for my colleague"]),
+                ("'for my colleague' alone: not a command", await say("for my colleague") == [])]
+    await say("Write an email")
+    talk.HALF_S, half_s = 0.01, talk.HALF_S
+    await asyncio.sleep(0.05)
+    results += [("... but not long after", await say("for my colleague") == [])]
+    talk.HALF_S = half_s
     loop.cancel()
     state.metrics.close()
     return results

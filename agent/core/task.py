@@ -83,13 +83,7 @@ def split_steps(text: str) -> tuple[list[str], bool]:
     return [p for p in parts if p], unfinished
 
 
-def site_in_front() -> str | None:
-    """"youtube" or "google" if that is the browser tab in front (where "search ..." should go)."""
-    windows = desktop.list_windows()
-    if windows and windows[0].is_browser:
-        title = windows[0].title.lower()
-        return next((site for site in ("youtube", "google") if site in title), None)
-    return None
+site_in_front = direct.site_in_front  # "youtube" or "google": where "search ..." should go
 
 
 def make_steps(clauses: list[str], site: str | None) -> tuple[list[Step], str | None]:

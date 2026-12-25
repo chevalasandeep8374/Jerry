@@ -26,6 +26,7 @@ from agent.core import desktop
 
 ENABLED = False
 card_rect: tuple[int, int, int, int] | None = None  # Jerry's approval card on the screen (pixels)
+last_window = ""  # the window the last check looked at ("WhatsApp (whatsapp)"): execute logs it
 
 # A button with one of these words in its name has consequences. word -> the verb of "yes, <verb> it"
 _WORDS = {
@@ -85,8 +86,34 @@ class Block:
 # ---------- what is on the screen (replaced by fakes in the tests) ----------
 
 def _front() -> desktop.Window | None:
-    windows = desktop.list_windows()
-    return windows[0] if windows and windows[0].hwnd == desktop.foreground() else None
+    """The window that gets the keys. Asked from Windows itself: in the user's live test the
+    window list did not start with it, the guard saw "no window", and an Enter went to WhatsApp."""
+    hwnd = desktop.foreground()
+    if not hwnd:
+        return None
+    for win in desktop.list_windows():
+        if win.hwnd == hwnd:
+            return win
+    return _window_of(hwnd)
+
+
+def _window_of(hwnd: int) -> desktop.Window | None:
+    """Title and program of a window that is not in the app list (a popup: its main window)."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        import psutil
+        u = ctypes.windll.user32
+        root = u.GetAncestor(hwnd, 3) or hwnd  # 3 = GA_ROOTOWNER
+        title = ctypes.create_unicode_buffer(300)
+        u.GetWindowTextW(root, title, 300)
+        pid = wintypes.DWORD()
+        u.GetWindowThreadProcessId(root, ctypes.byref(pid))
+        exe = psutil.Process(pid.value).name().lower().removesuffix(".exe")
+        return desktop.Window(root, title.value, exe)
+    except Exception:  # noqa: BLE001 - unknown: the rules treat it as unknown
+        return None
 
 
 def _uia():
@@ -100,8 +127,10 @@ def _uia():
 
 
 def element_at(x: int, y: int) -> Element:
+    global last_window
     win = _front()
     found = Element(hwnd=win.hwnd if win else 0, title=win.title if win else "", exe=win.exe if win else "")
+    last_window = f"{found.title[:40]} ({found.exe})" if win else "(unknown)"
     try:
         from ctypes.wintypes import POINT
         e = _uia().ElementFromPoint(POINT(x, y))
@@ -112,8 +141,10 @@ def element_at(x: int, y: int) -> Element:
 
 
 def focused() -> Element:
+    global last_window
     win = _front()
     found = Element(hwnd=win.hwnd if win else 0, title=win.title if win else "", exe=win.exe if win else "")
+    last_window = f"{found.title[:40]} ({found.exe})" if win else "(unknown)"
     try:
         e = _uia().GetFocusedElement()
         found.name, found.control, found.password = e.CurrentName or "", e.CurrentControlType, bool(e.CurrentIsPassword)
@@ -148,6 +179,8 @@ def _short(text: str) -> str:
 
 def check(kind: str, args: dict, instruction: str, point: tuple[int, int] | None = None) -> Block | None:
     """None: go ahead. Otherwise why not, and what approval would allow it."""
+    global last_window
+    last_window = ""
     if kind in ("click", "double_click") and point and card_rect:
         left, top, right, bottom = card_rect
         if left <= point[0] < right and top <= point[1] < bottom:
@@ -190,6 +223,8 @@ def check(kind: str, args: dict, instruction: str, point: tuple[int, int] | None
             verb = _WORDS.get(m[1].lower(), "send")  # "reply", "message": a send
         if combo == "enter" and (here.exe in CHAT_APPS or CHAT_TITLE.search(here.title)):
             verb = "send"  # Enter in a chat sends the message
+        if combo == "enter" and not here.title and not here.exe:
+            verb = "send"  # we can't see where this Enter goes: it may send something
         if verb is None and here.exe in SETTINGS_APPS:
             verb = "change"
         if verb:

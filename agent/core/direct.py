@@ -167,6 +167,15 @@ def resolve_read(text: str) -> tuple[str, dict] | None:
     return "say", {"text": f"{name}: {content[:READ_ALOUD]}" if content else f"{name} is empty.", "file": name}
 
 
+def site_in_front() -> str | None:
+    """"youtube" or "google" if that is the browser tab in front (where "search ..." should go)."""
+    windows = desktop.list_windows()
+    if windows and windows[0].is_browser:
+        title = windows[0].title.lower()
+        return next((site for site in ("youtube", "google") if site in title), None)
+    return None
+
+
 def resolve(text: str) -> tuple[str, dict] | None:
     """Sentence -> (command kind, args), or None if the model has to handle it."""
     said, text = text, clean(text)
@@ -196,7 +205,9 @@ def resolve(text: str) -> tuple[str, dict] | None:
     if search and re.search(rf"\band (?:then )?(?:{_NEXT_STEP})\b", search["what"]):
         return None  # "search a picture and set it as my status": two steps, the model plans them
     if search:
-        where = search.groupdict().get("where") or "google"
+        # Not said where: YouTube if YouTube is in front (the user's live test: "search Mahesh
+        # Babu songs" on YouTube went to Google), else Google.
+        where = search.groupdict().get("where") or site_in_front() or "google"
         return "open", {"name": f"{where} search: {search['what']}",
                         "target": SEARCH[where] + quote_plus(search["what"])}
 
@@ -274,6 +285,8 @@ def may_continue(text: str) -> bool:
         return True  # free text: more words can always follow
     if (asked := mail.parse(text)) and not asked["rest"] and not asked["what"]:
         return True  # "email Ravi" ... "saying I am late"
+    if mail.NO_ONE.fullmatch(text):
+        return True  # "write an email" ... "for my colleague"
     if m := re.fullmatch(r"close(?: (.+))?", text):
         return (m[1] or "") in ("", "this", "that")  # "close this" ... "tab". "close it" ends there.
     if m := re.fullmatch(r"(?:open|launch|start|go to|visit) (?:the )?(.+)", text):

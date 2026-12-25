@@ -15,7 +15,7 @@ import tempfile
 os.environ.update(DRY_RUN="1", JERRY_SPEAK="0", APPROVAL_WAIT_S="60")
 
 from agent.contracts import Command, Intent, LatestSlot, Metrics, SharedState, new_version, now  # noqa: E402
-from agent.core import approval, execute, guard, mail, talk  # noqa: E402
+from agent.core import approval, desktop, execute, guard, mail, talk  # noqa: E402
 from agent.core.guard import Element  # noqa: E402
 
 RESULTS: list[bool] = []
@@ -44,6 +44,22 @@ def fake_screen() -> None:
     guard.focused = lambda: here["focus"]
     approval.gmail_window = lambda: GMAIL
     approval.read_draft = lambda win: on_screen.get("draft")
+
+
+def front_checks() -> None:
+    """The live bug: the window list did not start with the window that gets the keys (WhatsApp),
+    so the guard saw no window at all. Now Windows is asked for that window itself."""
+    real = (desktop.list_windows, desktop.foreground, guard._window_of)
+    other = desktop.Window(1, "Inbox - Gmail - Google Chrome", "chrome")
+    desktop.list_windows = lambda: [other]
+    desktop.foreground = lambda: 99
+    guard._window_of = lambda hwnd: desktop.Window(hwnd, "WhatsApp", "whatsapp")
+    front = guard._front()
+    check("the window with the keys is found even when it is not first in the list",
+          front is not None and front.title == "WhatsApp", front)
+    desktop.foreground = lambda: 1
+    check("... and the usual case still works", guard._front() is other)
+    desktop.list_windows, desktop.foreground, guard._window_of = real
 
 
 def rule_checks() -> None:
@@ -78,6 +94,8 @@ def rule_checks() -> None:
           guard.check("type", {"text": "say hi\n"}, "type say hi") is not None)
     focus("Type a message", exe="chrome", title="(2) WhatsApp - Google Chrome")
     check("Enter in WhatsApp Web: needs approval", key(["enter"], "type hello") is not None)
+    focus("", exe="", title="")
+    check("Enter when no one knows which window gets it: needs approval", key(["enter"], "type hello") is not None)
     focus("Search", exe="chrome", title="Slack tutorial - YouTube - Google Chrome")
     check("Enter in a YouTube search about Slack: no approval", key(["enter"], "search slack tutorial") is None)
     focus("Message Body")
@@ -339,6 +357,7 @@ async def flow_checks() -> None:
 
 def main() -> None:
     fake_screen()
+    front_checks()
     rule_checks()
     asyncio.run(flow_checks())
     print(f"\n{sum(RESULTS)}/{len(RESULTS)} passed")

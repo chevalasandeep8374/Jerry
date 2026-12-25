@@ -140,6 +140,10 @@ def mail_checks() -> None:
           == "I don't have an email address for your manager. Please add it to contacts.json.")
     check("'write an email for the meeting': not a person, not ours",
           mail.draft("write an email for the meeting tomorrow") is None)
+    check("'Write an email' with no one: Jerry asks, never the model (live: it typed in WhatsApp)",
+          mail.draft("Write an email.") == "Who should the email go to?"
+          and direct.resolve("Write an email") == ("say", {"text": "Who should the email go to?", "problem": True})
+          and direct.may_continue("write an email") and mail.draft("send the message") is None)
     check("'write an email for my manager' waits a moment for '... saying ...'",
           direct.may_continue("write an email for my manager"))
 

@@ -110,12 +110,18 @@ awake = True  # False after "Stop listening". The Jerry play button sets it back
 # so the planner adds the step to the plan instead of replacing the steps not done yet.
 mark_additions = False
 _ADDITION = re.compile(r"\W*(?:and|also|then)\b", re.IGNORECASE)
+# "Write an email" ... (a pause) ... "for my colleague": speech-to-text sent two sentences, and the
+# second one alone is no command. Within HALF_S they are one: "write an email for my colleague".
+_HALF_EMAIL = re.compile(r"(?:write|send|draft|compose|make|prepare) (?:an? |the )?(?:e-?mail|mail)", re.IGNORECASE)
+_REST_OF_EMAIL = re.compile(r"(?:to|for) \S", re.IGNORECASE)
+HALF_S = 8.0
 
 
 async def run(heard: LatestSlot[Intent], commands: LatestSlot[Intent], state: SharedState) -> None:
     """Pass on the sentences that are commands; log and forget the rest."""
     global awake
     awake, seen, given = True, 0, Given()
+    half, half_at = "", 0.0  # the last command, if it was "write an email" with no one to send it to
     while True:
         intent = await heard.get_newer(seen)
         seen = heard.seq
@@ -129,6 +135,11 @@ async def run(heard: LatestSlot[Intent], commands: LatestSlot[Intent], state: Sh
             continue
         said = strip_filler(text).rstrip(" .!?")
         command = find_command(text)
+        if command is None and half and now() - half_at < HALF_S and _REST_OF_EMAIL.match(said):
+            command = f"{half} {said}"  # "write an email" + "for my colleague"
+        if intent.final:
+            half, half_at = (command.rstrip(" .!?"), now()) if command and _HALF_EMAIL.fullmatch(
+                command.rstrip(" .!?")) else ("", 0.0)
 
         if _WAKE.fullmatch(said):
             if intent.final:
