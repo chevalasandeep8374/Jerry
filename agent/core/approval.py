@@ -46,7 +46,7 @@ class Request:
 
     @property
     def phrase(self) -> str:
-        return f"yes, {self.verb} it"
+        return f"yes, {self.verb}" + ("" if " " in self.verb else " it")  # "yes, shut down"
 
 
 pending: Request | None = None

@@ -3,7 +3,9 @@
     click on "Send" / "Delete" / "Pay" / "Install" / "Don't save" ...   -> needs approval
     Ctrl+Enter, Alt+S, the Delete key                                   -> needs approval
     Enter (or a typed line break) when the instruction is to send/post  -> needs approval
-    any click or key in Windows Settings / Control Panel                -> needs approval
+    Enter (or a typed line break) in a chat app (WhatsApp, Teams ...)   -> needs approval
+    any click or key in Windows Settings / Control Panel / Quick Settings -> needs approval
+    click on "Shut down" / "Restart" / "Sign out"                       -> needs approval
     closing a window with unsaved work ("*notes.txt - Notepad")         -> needs approval
     typing into a password field, an OTP or a card number               -> never (user does it)
     a click on Jerry's approval card                                    -> never
@@ -33,12 +35,20 @@ _WORDS = {
     "buy": "buy", "purchase": "buy", "order": "buy", "place order": "buy", "checkout": "buy", "check out": "buy",
     "pay": "pay", "transfer": "pay", "book": "book",
     "install": "install", "uninstall": "uninstall", "reset": "reset", "format": "reset", "unsubscribe": "unsubscribe",
+    "shut down": "shut down", "shutdown": "shut down", "restart": "restart", "sign out": "sign out",
 }
 RISKY_NAME = re.compile(r"\b(" + "|".join(sorted(map(re.escape, _WORDS), key=len, reverse=True)) + r")\b", re.IGNORECASE)
 # An instruction to do one of these: an Enter or a nameless click may be the "send"
 RISKY_INSTRUCTION = re.compile(r"\b(send|post|publish|submit|reply|comment|tweet|message|delete|remove|"
                                r"buy|purchase|order|checkout|pay|transfer|install|uninstall)\b", re.IGNORECASE)
-SETTINGS_APPS = {"systemsettings", "control", "mmc", "regedit", "services", "gpedit", "windowsterminal"}
+SETTINGS_APPS = {"systemsettings", "control", "mmc", "regedit", "services", "gpedit", "windowsterminal",
+                 "shellhost", "shellexperiencehost"}  # the last two: Quick Settings (Wi-Fi, Bluetooth ...)
+# In a chat app Enter sends what is typed. In the user's live test "type say hi" typed it in
+# WhatsApp and pressed Enter: a message sent without asking. Desktop apps by exe, web apps by title.
+CHAT_APPS = {"whatsapp", "whatsapp.root", "telegram", "signal", "ms-teams", "teams", "slack", "discord",
+             "skype", "messenger"}
+CHAT_TITLE = re.compile(r"^(?:\(\d+\) )?(?:whatsapp|telegram|messenger)\b|\| microsoft teams|"
+                        r"^(?:discord|slack) \||- (?:discord|slack)\b", re.IGNORECASE)
 SEND_KEYS = {"ctrl+enter": "send", "alt+s": "send", "delete": "delete", "shift+delete": "delete"}
 SECRET_WORDS = re.compile(r"\b(password|passcode|passwd|pin|otp|one[- ]time|verification code|security code|"
                           r"cvv|cvc|card number)\b", re.IGNORECASE)
@@ -178,6 +188,8 @@ def check(kind: str, args: dict, instruction: str, point: tuple[int, int] | None
         verb = SEND_KEYS.get(combo)
         if combo == "enter" and (m := RISKY_INSTRUCTION.search(instruction) or RISKY_NAME.search(here.name)):
             verb = _WORDS.get(m[1].lower(), "send")  # "reply", "message": a send
+        if combo == "enter" and (here.exe in CHAT_APPS or CHAT_TITLE.search(here.title)):
+            verb = "send"  # Enter in a chat sends the message
         if verb is None and here.exe in SETTINGS_APPS:
             verb = "change"
         if verb:

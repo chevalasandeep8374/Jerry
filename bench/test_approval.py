@@ -70,6 +70,23 @@ def rule_checks() -> None:
     check("Enter for a search: no approval", key(["enter"], "search for cats") is None)
     check("typing a line break to send: needs approval",
           guard.check("type", {"text": "hello\n"}, "reply hello to Ravi") is not None)
+    # The user's live test: "type say hi" in WhatsApp typed it and pressed Enter (a message sent).
+    focus("Type a message", exe="whatsapp", title="WhatsApp")
+    check("Enter in the WhatsApp app, instruction 'type say hi': needs approval ('send')",
+          (b := key(["enter"], "type say hi")) and b.need.verb == "send")
+    check("a typed line break in WhatsApp: needs approval",
+          guard.check("type", {"text": "say hi\n"}, "type say hi") is not None)
+    focus("Type a message", exe="chrome", title="(2) WhatsApp - Google Chrome")
+    check("Enter in WhatsApp Web: needs approval", key(["enter"], "type hello") is not None)
+    focus("Search", exe="chrome", title="Slack tutorial - YouTube - Google Chrome")
+    check("Enter in a YouTube search about Slack: no approval", key(["enter"], "search slack tutorial") is None)
+    focus("Message Body")
+    b = click("Bluetooth", exe="shellhost", title="Quick settings")
+    check("a click in Quick Settings (Bluetooth): needs approval ('change')", b and b.need.verb == "change")
+    for name, verb in (("Shut down", "shut down"), ("Restart", "restart"), ("Sign out", "sign out")):
+        b = click(name, exe="startmenuexperiencehost", title="Start")
+        check(f"click '{name}' in the power menu needs approval ('yes, {verb}')", b and b.need.verb == verb)
+    check("the overlay says 'yes, shut down'", approval.Request("click", "x", "shut down", "q").phrase == "yes, shut down")
 
     b = guard.check("close", {"what": "window", "title": "*notes.txt - Notepad", "hwnd": 3}, "")
     check("closing a window with unsaved work needs approval", b and b.need.verb == "close", b and b.need.question)
@@ -240,6 +257,24 @@ async def flow_checks() -> None:
     r.state.intent.put(Intent("delete it", version, True, now()))
     done = await execute.handle(Command("click", {"x": 300, "y": 400}, 0, version, now()), r.state)
     check("the next 'Delete' click needs a new approval", not done and len(r.named("approval_needed")) == 2)
+    approval.clear("test")
+
+    # "Click on shut down" (the user's live test clicked it without asking): "yes, shut down" allows it.
+    r = Run()
+    at("Shut down", exe="startmenuexperiencehost", title="Start")
+    version = new_version()
+    r.state.intent.put(Intent("click on shut down", version, True, now()))
+    click = Command("click", {"x": 74, "y": 710}, 0, version, now())
+    done = await execute.handle(click, r.state)
+    asked = r.named("approval_needed")
+    check("model clicks 'Shut down': refused, Jerry asks 'yes, shut down'", not done and asked
+          and asked[0]["phrase"] == "yes, shut down", asked and asked[0]["question"])
+    approval.hear("okay")
+    await r.settle(0.1)
+    check("'okay' does not shut down", not r.executed("click"))
+    approval.hear("yes, shut down")
+    await r.settle()
+    check("'yes, shut down' -> that click, once", len(r.executed("click")) == 1)
     approval.clear("test")
 
     # "Hey Jerry, stop" while a click is still being checked (live: the checks took 1.2 s, and the
