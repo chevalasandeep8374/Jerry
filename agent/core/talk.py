@@ -134,7 +134,9 @@ async def run(heard: LatestSlot[Intent], commands: LatestSlot[Intent], state: Sh
                 given.remember(intent.text)
             continue
         command = find_command(text)
-        if telugu.ENABLED and intent.final and telugu.is_telugu(text, command is not None):
+        if telugu.ENABLED and telugu.is_telugu(text, command is not None):
+            if not intent.final:
+                continue  # "Volume taggin..." is not an English command: wait for the whole sentence
             english = await telugu.translate(text, state.metrics)  # "YouTube lo ... pettu" -> English
             if english:
                 text, command = english, find_command(english)

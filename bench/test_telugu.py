@@ -2,6 +2,7 @@
 
     1. what counts as Telugu (Telugu letters, Telugu words in English letters), and what never
        goes to the model (an English command, English talk)
+    1b. the rules on this PC: the sentences from the user's live test, no model needed
     2. translate(): the English command; "NONE", an error or a slow answer -> nothing
     3. in talk.py: a Telugu command goes on as the English command; Telugu talk is ignored;
        while Jerry waits for "yes, send it" nothing is translated (approvals stay English)
@@ -42,6 +43,31 @@ def check(name: str, ok: bool, detail: str = "") -> None:
     print(("PASS " if ok else "FAIL ") + name + (f"  ({detail})" if detail else ""))
 
 
+# What speech-to-text wrote in the user's live Telugu test -> what the rules on this PC make of it
+# (None: the model is asked). Live, the model timed out or was busy for 6 of these 21 sentences.
+RULES = {
+    "Chrome open chey.": "open Chrome", "YouTube open chey.": "open YouTube",
+    "Full screen pettu.": "make it full screen", "Sound taggichu.": "decrease the volume",
+    "Hey Jerry, sound taggincu.": "decrease the volume", "sound తగ్గించు": "decrease the volume",
+    "Volume tagginchu.": "decrease the volume", "sound penchu": "increase the volume",
+    "volume konchem penchu": "increase the volume", ". YouTube sound unmute chey.": "unmute",
+    "Close chey.": "close", "Nice Papa song search chey.": "search Nice Papa song",
+    "Mahesh Babu songs ani type chey.": "type Mahesh Babu songs", "first song open chey": "open first song",
+    "Hey Jerry, YouTube lo Mahesh Babu songs pettu.": "play Mahesh Babu songs on YouTube",
+    "ad skip chey": "skip ad", "next song pettu": "play the next song",
+    "inka mundu pettina song pettu": "play the previous song", "కిందకి scroll చెయ్యి": "scroll down",
+    "ee tab close cheyyi": "close tab", "Notepad open cheyyi": "open Notepad",
+    "Left side lo unna first song pettu.": None, "nenu ninna cinema ki vellanu": None,
+}
+
+
+def rules_checks() -> None:
+    wrong = {t: (telugu.by_rules(t), want) for t, want in RULES.items() if telugu.by_rules(t) != want}
+    check(f"rules on this PC: {len(RULES) - len(wrong)}/{len(RULES)} of the live sentences right", not wrong, wrong)
+    check("a Telugu verb makes it Telugu even after an English command word ('Volume tagginchu')",
+          telugu.is_telugu("Volume tagginchu.", True))
+
+
 def detect_checks() -> None:
     check("Telugu letters", telugu.is_telugu("సౌండ్ తగ్గించు", False))
     check("Telugu words in English letters", telugu.is_telugu("YouTube lo Mahesh Babu songs pettu", False))
@@ -56,7 +82,7 @@ async def translate_checks() -> None:
     async def ready() -> None:
         return None
     telugu._ready = ready
-    answers = {"video aapu": "pause the video", "nenu bagunnanu": "NONE"}
+    answers = {"ee video ni aapandi ra": "pause the video", "nenu bagunnanu": "NONE"}
 
     async def fake(text: str) -> str:
         if text == "slow":
@@ -69,14 +95,18 @@ async def translate_checks() -> None:
     metrics = Metrics("test_telugu", log_dir=tempfile.gettempdir())
     logged: list = []
     metrics.subscribe(lambda t, e, f: logged.append((e, f)))
-    check("translate: the English command", await telugu.translate("video aapu", metrics) == "pause the video")
+    answers["sound tagginchu"] = "MODEL WAS ASKED"
+    check("translate: the rules answer first, without the model",
+          await telugu.translate("sound tagginchu", metrics) == "decrease the volume")
+    check("translate: the English command (model)", await telugu.translate("ee video ni aapandi ra", metrics)
+          == "pause the video")
     check("translate: 'NONE' (not a command) -> nothing", await telugu.translate("nenu bagunnanu") is None)
     check("translate: no answer in time -> nothing", await telugu.translate("slow") is None)
     check("translate: an error -> nothing", await telugu.translate("broken", metrics) is None)
     metrics.close()
-    check("each translation is logged (with the time, and the error)",
-          [e for e, _ in logged] == ["translated", "translated"] and "ms" in logged[0][1]
-          and "error" in logged[1][1], logged)
+    check("each translation is logged (how, the time, and the error)",
+          [(e, f.get("how")) for e, f in logged] == [("translated", "rules"), ("translated", "model"), ("translated", "model")]
+          and "ms" in logged[0][1] and "error" in logged[2][1], logged)
     telugu.TIMEOUT_S = timeout
 
     # 3. in talk.py
@@ -97,6 +127,11 @@ async def translate_checks() -> None:
     check("talk: a Telugu command goes on in English",
           await say("YouTube lo Mahesh Babu songs pettu") == ["play Mahesh Babu songs on YouTube"])
     check("talk: Telugu talk is ignored", await say("annam tinnava") == [])
+    out.clear()
+    heard.put(Intent("Volume tagginchu", heard.seq + 1, False, now()))  # not finished yet
+    await asyncio.sleep(0.05)
+    check("talk: an unfinished 'Volume tagginchu' is not passed on as English", out == [], out)
+    check("talk: the finished one is the English command", await say("Volume tagginchu.") == ["decrease the volume"])
     check("talk: an English command is not translated", await say("Open YouTube.") == ["Open YouTube."])
     approval.pending = approval.Request("email", "x", "send", "Should I send it?")
     asked: list[str] = []
@@ -135,6 +170,7 @@ async def live_checks() -> None:
 
 def main() -> int:
     detect_checks()
+    rules_checks()
     asyncio.run(translate_checks())
     plan_checks()
     if "--live" in sys.argv:
