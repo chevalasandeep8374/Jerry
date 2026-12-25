@@ -18,7 +18,7 @@ import re
 
 from agent.brain._text import differs_in_meaning
 from agent.contracts import Intent, LatestSlot, SharedState, now
-from agent.core import approval, memory, voice
+from agent.core import approval, memory, telugu, voice
 
 COMMAND_WORDS = (
     "open launch start close quit exit click double-click double tap press select choose "
@@ -133,8 +133,12 @@ async def run(heard: LatestSlot[Intent], commands: LatestSlot[Intent], state: Sh
                 approval.hear(intent.text)
                 given.remember(intent.text)
             continue
-        said = strip_filler(text).rstrip(" .!?")
         command = find_command(text)
+        if telugu.ENABLED and intent.final and telugu.is_telugu(text, command is not None):
+            english = await telugu.translate(text, state.metrics)  # "YouTube lo ... pettu" -> English
+            if english:
+                text, command = english, find_command(english)
+        said = strip_filler(text).rstrip(" .!?")
         if command is None and half and now() - half_at < HALF_S and _REST_OF_EMAIL.match(said):
             command = f"{half} {said}"  # "write an email" + "for my colleague"
         if intent.final:

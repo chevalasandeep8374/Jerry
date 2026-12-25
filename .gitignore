@@ -18,3 +18,6 @@ contacts.json
 bench/logs/*.stacks.txt
 # live run logs: they list the window titles on the PC
 bench/logs/p7_*
+
+# Transcripts of the user's Telugu/English recordings (bench/test_telugu_voice.py)
+bench/logs/test_telugu_voice_*

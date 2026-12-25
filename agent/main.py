@@ -33,7 +33,7 @@ import sys
 from dotenv import load_dotenv
 
 from agent.contracts import Intent, LatestSlot, Metrics, SharedState, now
-from agent.core import approval, direct, execute, guard, memory, observe, talk, task
+from agent.core import approval, direct, execute, guard, memory, observe, talk, task, telugu
 
 
 def parse_args(argv=None) -> argparse.Namespace:
@@ -127,6 +127,7 @@ def build_loops(state: SharedState, args: argparse.Namespace) -> list:
     if use_talk:
         memory.watch(state.metrics)  # "open it", "send that to him": a short memory of the task
         guard.ENABLED = True  # sending, deleting, paying ... need the user's "yes" (not for --text)
+        telugu.prepare()  # its model client, made now (2.5 s) for the first Telugu command
         steps.append(approval.run(state))
         steps.append(talk.run(heard.intent, commands, state))
     if use_talk and direct.ENABLED:  # talk -> task (plans of several steps) -> direct

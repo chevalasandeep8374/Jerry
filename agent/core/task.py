@@ -80,7 +80,19 @@ def split_steps(text: str) -> tuple[list[str], bool]:
     unfinished = bool(_UNFINISHED.search(text))
     parts = [re.sub(r"[\s,]*\b(?:and|then|also)$", "", p.strip(" ,.;"), flags=re.IGNORECASE).strip(" ,.;")
              for p in _SPLIT.split(text.strip())]
-    return [p for p in parts if p], unfinished
+    steps = []
+    for part in filter(None, parts):
+        if m := _PLAY_ON_YOUTUBE.fullmatch(part):  # two steps that work without the model's search
+            steps += [f"search {m[1]} on YouTube", "play the first video"]
+        else:
+            steps.append(part)
+    return steps, unfinished
+
+
+# "play Mahesh Babu songs on YouTube" (also what a Telugu "YouTube lo ... pettu" becomes):
+# a search on YouTube, then the first video. Not "play the next video on YouTube".
+_PLAY_ON_YOUTUBE = re.compile(r"play (?!(?:the |this |a )?(?:next|previous|first|second|third|last|video|song|it|this)\b)"
+                              r"(.+?) (?:on|in) youtube", re.IGNORECASE)
 
 
 site_in_front = direct.site_in_front  # "youtube" or "google": where "search ..." should go

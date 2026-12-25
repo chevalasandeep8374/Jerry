@@ -59,6 +59,8 @@ VAD_MIN_RMS = float(os.getenv("VAD_MIN_RMS", "90"))
 ACTIVATION = os.getenv("ACTIVATION", "wake").strip().lower() or "wake"
 PTT_KEY = os.getenv("PTT_KEY", "ctrl_r").strip().lower() or "ctrl_r"
 STT_LANGUAGE_CODES = [c.strip() for c in os.getenv("STT_LANGUAGE_CODES", "en-IN,en-US").split(",") if c.strip()]
+if os.getenv("TELUGU", "1") == "1" and "te-IN" not in STT_LANGUAGE_CODES:
+    STT_LANGUAGE_CODES.append("te-IN")  # Telugu commands too (agent/core/telugu.py translates them)
 STT_CUSTOM_VOCABULARY = [
     w.strip()
     for w in os.getenv("STT_CUSTOM_VOCABULARY", "Agent,Hey Agent,OK Agent,Okay Agent").split(",")
