@@ -38,7 +38,46 @@ _WORDS = {
     "install": "install", "uninstall": "uninstall", "reset": "reset", "format": "reset", "unsubscribe": "unsubscribe",
     "shut down": "shut down", "shutdown": "shut down", "restart": "restart", "sign out": "sign out",
 }
+# Other forms of those words on a button: "Sending...", "Deletes 3 files", "Submission".
+_WORDS.update({
+    "sends": "send", "sending": "send", "submits": "submit", "submitting": "submit",
+    "publishes": "post", "publishing": "post", "posting": "post", "tweets": "post", "tweeting": "post",
+    "deletes": "delete", "deleting": "delete", "removes": "delete", "removing": "delete",
+    "erases": "delete", "erasing": "delete", "trashes": "delete", "trashing": "delete", "discards": "delete",
+    "discarding": "delete", "buys": "buy", "buying": "buy", "purchasing": "buy", "pays": "pay", "paying": "pay",
+    "transferring": "pay", "installing": "install", "uninstalling": "uninstall", "unsubscribing": "unsubscribe",
+})
+# Nouns: on a button they act ("Payments" that pays), on a link, tab or table cell they are only
+# a page or a column ("Payments" tab, "Payment methods" link): those are not asked about.
+_NOUNS = {"submission": "submit", "deletion": "delete", "removal": "delete", "erasure": "delete",
+          "payment": "pay", "payments": "pay", "purchases": "buy", "transfers": "pay"}
+_PHRASES = [  # several words: (pattern, verb)
+    (r"cancel(?:s|led|ling|ing)? (?:my |the |your |this )?(?:subscription|membership|plan|account)", "cancel"),
+]
 RISKY_NAME = re.compile(r"\b(" + "|".join(sorted(map(re.escape, _WORDS), key=len, reverse=True)) + r")\b", re.IGNORECASE)
+_NOUN = re.compile(r"\b(" + "|".join(map(re.escape, _NOUNS)) + r")\b", re.IGNORECASE)
+_PHRASE = [(re.compile(rf"\b{p}\b", re.IGNORECASE), verb) for p, verb in _PHRASES]
+_ORDER_NOUN = re.compile(r"\b(?:sort|track|view|in|by|recent|past|previous|cancel) order\b|"
+                         r"\border (?:by|history|status|details|summary|number|id|tracking|date|total|list)\b",
+                         re.IGNORECASE)
+# Controls that show or lead somewhere, not act: hyperlink, list item, tab item, text, tree item, data item
+SHOWING = {50005, 50007, 50019, 50020, 50024, 50029}
+
+
+def risky(name: str, control: int = 0) -> str | None:
+    """The verb of the approval this element needs ("send"), or None. Windows' name of a button:
+    "Send", "send_button" (a web page's id), "Payments" (on a button, not on a tab)."""
+    name = name.replace("_", " ")
+    for m in RISKY_NAME.finditer(name):
+        if m[1].lower() == "order" and _ORDER_NOUN.search(name):
+            continue  # "Sort order", "Order by", "Track order", "Order history": not a purchase
+        return _WORDS[m[1].lower()]
+    for pattern, verb in _PHRASE:
+        if pattern.search(name):
+            return verb
+    if control not in SHOWING and (m := _NOUN.search(name)):
+        return _NOUNS[m[1].lower()]
+    return None
 # An instruction to do one of these: an Enter or a nameless click may be the "send"
 RISKY_INSTRUCTION = re.compile(r"\b(send|post|publish|submit|reply|comment|tweet|message|delete|remove|"
                                r"buy|purchase|order|checkout|pay|transfer|install|uninstall)\b", re.IGNORECASE)
@@ -197,8 +236,7 @@ def check(kind: str, args: dict, instruction: str, point: tuple[int, int] | None
         here = element_at(*point)
         window = _short(here.title or here.exe or "this window")
         where = f"{kind}|{here.exe}|{here.hwnd}|{round(point[0], -1)}|{round(point[1], -1)}"
-        if m := RISKY_NAME.search(here.name):
-            verb = _WORDS[m[1].lower()]
+        if verb := risky(here.name, here.control):
             return Block("needs_approval", Need("click", f"{where}|{here.name}", verb,
                                                f"Should I click '{_short(here.name)}' in {window}?",
                                                {"button": here.name, "window": here.title}))
@@ -219,8 +257,10 @@ def check(kind: str, args: dict, instruction: str, point: tuple[int, int] | None
         here = focused()
         window = _short(here.title or here.exe or "this window")
         verb = SEND_KEYS.get(combo)
-        if combo == "enter" and (m := RISKY_INSTRUCTION.search(instruction) or RISKY_NAME.search(here.name)):
+        if combo == "enter" and (m := RISKY_INSTRUCTION.search(instruction)):
             verb = _WORDS.get(m[1].lower(), "send")  # "reply", "message": a send
+        elif combo == "enter" and (named := risky(here.name, here.control)):
+            verb = named
         if combo == "enter" and (here.exe in CHAT_APPS or CHAT_TITLE.search(here.title)):
             verb = "send"  # Enter in a chat sends the message
         if combo == "enter" and not here.title and not here.exe:
