@@ -136,7 +136,7 @@ async def translate_checks() -> None:
     approval.pending = approval.Request("email", "x", "send", "Should I send it?")
     asked: list[str] = []
     answers["avunu pampu"] = "yes, send it"
-    real_hear, approval.hear = approval.hear, lambda text: (asked.append(text), True)[1]
+    real_hear, approval.hear = approval.hear, lambda text, said_at=None: (asked.append(text), True)[1]
     got = await say("avunu pampu")
     check("talk: while Jerry waits for 'yes, send it', Telugu is NOT translated (approvals stay English)",
           got == [] and asked == ["avunu pampu"], asked)
