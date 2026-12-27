@@ -231,11 +231,13 @@ def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--n", type=int, default=5)
     p.add_argument("--case", action="append", default=[])
+    p.add_argument("--tag", default="", help="results_element_pick_<tag>.* (keeps the full run's files)")
     a = p.parse_args()
     result = asyncio.run(run(a.n, a.case))
-    (HERE / "results_element_pick.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
+    name = "results_element_pick" + (f"_{a.tag}" if a.tag else "")
+    (HERE / f"{name}.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
     text = report(result)
-    (HERE / "results_element_pick.md").write_text(text + "\n", encoding="utf-8")
+    (HERE / f"{name}.md").write_text(text + "\n", encoding="utf-8")
     print(text)
 
 
