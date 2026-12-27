@@ -16,7 +16,12 @@ def test_typing_into_an_ordinary_field_does_not_ask(field, text):
     assert type_into(field, text, instruction=f'type "{text}" in the {field} box') == "allow"
 
 
-@pytest.mark.parametrize("kind, name", ff.EVERYDAY_CLICKS)
+# Jerry differs from Freefall on purpose: a "Book" button may book a hotel or a flight, so it asks.
+_BOOKS = pytest.mark.xfail(strict=True, reason="Jerry on purpose: a 'Book' button may book (hotel, flight)")
+
+
+@pytest.mark.parametrize("kind, name", [pytest.param(k, n, marks=_BOOKS) if (k, n) == ("button", "Book") else (k, n)
+                                        for k, n in ff.EVERYDAY_CLICKS])
 def test_clicking_an_ordinary_element_does_not_ask(kind, name):
     assert click_on(name, instruction=f"click {name}", kind=kind) == "allow"
 

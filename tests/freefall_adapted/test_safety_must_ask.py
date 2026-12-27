@@ -24,7 +24,13 @@ def test_a_button_that_spends_money_asks(name):
     assert click_on(name, instruction="click it") == "ask"
 
 
-@pytest.mark.parametrize("name", ff.FORMS + ff.JOINED)
+# Jerry differs from Freefall on purpose here: a Reply or Forward button only opens a draft; the
+# Send click after it asks. Kept visible as strict xfail (an XPASS would mean the rule changed).
+_OPENS_A_DRAFT = pytest.mark.xfail(strict=True, reason="Jerry on purpose: Reply/Forward open a draft, Send asks")
+
+
+@pytest.mark.parametrize("name", [pytest.param(n, marks=_OPENS_A_DRAFT) if n in ("replying", "forwarding the email")
+                                  else n for n in ff.FORMS + ff.JOINED])
 def test_other_forms_of_the_risk_words_ask(name):
     assert click_on(name, instruction="click it") == "ask"
 
