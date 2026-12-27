@@ -103,3 +103,17 @@ def test_closing_a_saved_window_with_a_key_does_not_ask(keys):
 def test_enter_in_a_command_window_asks(exe):
     # Windows Terminal asks already (guard.SETTINGS_APPS); a classic console window is the same risk.
     assert press("enter", instruction="run it", exe=exe, title="C:\\Windows\\system32\\cmd.exe") == "ask"
+
+
+# ---- our own (not from Freefall): the "Are you sure?" box after a risky request
+@pytest.mark.parametrize("name,request_text", [("Yes", "delete old-installer.exe"), ("OK", "send the report to Ravi"),
+                                               ("Empty", "empty the recycle bin"), ("Continue", "pay the bill"),
+                                               ("Yes", "uninstall Zoom")])
+def test_the_yes_of_a_risky_request_asks(name, request_text):
+    assert click_on(name, instruction=request_text) == "ask"
+
+
+@pytest.mark.parametrize("name,request_text", [("Yes", "open the downloads folder"), ("OK", "change the font size"),
+                                               ("Continue", "play the next video")])
+def test_the_yes_of_an_ordinary_request_does_not_ask(name, request_text):
+    assert click_on(name, instruction=request_text) == "allow"

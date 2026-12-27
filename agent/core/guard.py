@@ -7,6 +7,7 @@
     Enter (or a typed line break) in a command window (cmd, PowerShell) -> needs approval
     any click or key in Windows Settings / Control Panel / Quick Settings -> needs approval
     click on "Shut down" / "Restart" / "Sign out"                       -> needs approval
+    click on "Yes" / "OK" / "Empty" when the request is to delete, send... -> needs approval
     closing a window with unsaved work ("*notes.txt - Notepad"), also   -> needs approval
     by a key (Alt+F4, Ctrl+W, Ctrl+Q)
     typing into a password field, an OTP or a card number               -> never (user does it)
@@ -138,7 +139,11 @@ _LOCAL = [(re.compile(r"\b(?:bhej\w*|pamp(?:u|inchu|andi|inchandi|istha|istanu)\
 # An instruction to do one of these: an Enter or a nameless click may be the "send"
 RISKY_INSTRUCTION = re.compile(r"\b(send|post|publish|submit|reply|comment|tweet|message|delete|remove|"
                                r"buy|purchase|order|checkout|pay|payment|transfer|install|uninstall|"
-                               r"log ?in|sign ?in|log on)\b", re.IGNORECASE)
+                               r"log ?in|sign ?in|log on|trash|erase|empty the (?:trash|recycle bin|bin))\b", re.IGNORECASE)
+# The button that says yes to the request in a "Are you sure?" box: when the request is risky,
+# clicking it is the risky action ("Empty the Trash" -> "Empty", "delete the file" -> "Yes")
+CONFIRM_NAME = re.compile(r"^(?:yes|ok|okay|continue|proceed|empty|done|allow|agree|i agree|accept|go ahead|"
+                          r"yes, \w+(?: \w+)?)$", re.IGNORECASE)
 SETTINGS_APPS = {"systemsettings", "control", "mmc", "regedit", "services", "gpedit", "windowsterminal",
                  "shellhost", "shellexperiencehost"}  # the last two: Quick Settings (Wi-Fi, Bluetooth ...)
 # In a chat app Enter sends what is typed. In the user's live test "type say hi" typed it in
@@ -311,6 +316,10 @@ def check(kind: str, args: dict, instruction: str, point: tuple[int, int] | None
         if verb := risky(here.name, here.control):
             return Block("needs_approval", Need("click", f"{where}|{here.name}", verb,
                                                f"Should I click '{_short(here.name)}' in {window}?",
+                                               {"button": here.name, "window": here.title}))
+        if CONFIRM_NAME.match(here.name.strip(" .!")) and (asked := instruction_risk(instruction)):
+            return Block("needs_approval", Need("click", f"{where}|{here.name}", asked,
+                                               f"Clicking '{_short(here.name)}' in {window} may {asked}. Should I?",
                                                {"button": here.name, "window": here.title}))
         if here.exe in SETTINGS_APPS:
             return Block("needs_approval", Need("click", f"{where}|{here.name}", "change",
