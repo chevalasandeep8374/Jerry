@@ -68,6 +68,10 @@ _PHRASES = [  # several words: (pattern, verb)
     (r"add (?:funds|money|credit)|top[- ]?up|(?:add|leave|send) a tip", "pay"),
     (r"empty (?:the )?(?:recycle bin|trash|bin)", "delete"),
 ]
+# On a button only (a "Sign in" link just opens the sign-in page): sending a login, signing a document
+_BUTTON_PHRASES = [(re.compile(r"\b(?:sign[- ]?in|log[- ]?in|log[- ]?on)\b", re.IGNORECASE), "sign in"),
+                   (re.compile(r"^(?:sign|adopt and sign|sign (?:now|here|document|and (?:send|submit|finish))|"
+                               r"click to sign|finish signing)$", re.IGNORECASE), "sign")]
 _EXACT = {"tip": "pay"}  # only the whole name: "Tips", "Tip of the day" are not payments
 # A price on a button ("$4.99", "Buy for US$9.99", "Rs 499") is a purchase
 _PRICE = re.compile(r"(?:[$€£₹]|\b(?:US|CA|AU)\$|\b(?:USD|EUR|GBP|INR|Rs\.?)\s?)\s?\d", re.IGNORECASE)
@@ -79,6 +83,12 @@ _ORDER_NOUN = re.compile(r"\b(?:sort|track|view|in|by|recent|past|previous|cance
                          re.IGNORECASE)
 # Controls that show or lead somewhere, not act: hyperlink, list item, tab item, text, tree item, data item
 SHOWING = {50005, 50007, 50019, 50020, 50024, 50029}
+
+
+def _asked_verb(word: str) -> str:
+    """The approval verb for a word of the instruction: "log in" -> "sign in", "reply" -> "send"."""
+    word = word.lower()
+    return "sign in" if re.match(r"(?:log|sign)", word) else _WORDS.get(word, "send")
 
 
 def risky(name: str, control: int = 0) -> str | None:
@@ -96,12 +106,17 @@ def risky(name: str, control: int = 0) -> str | None:
         return verb
     if _PRICE.search(name):
         return "buy"
-    if control not in SHOWING and (m := _NOUN.search(name)):
-        return _NOUNS[m[1].lower()]
+    if control not in SHOWING:
+        if m := _NOUN.search(name):
+            return _NOUNS[m[1].lower()]
+        for pattern, verb in _BUTTON_PHRASES:
+            if pattern.search(name.strip()):
+                return verb
     return None
 # An instruction to do one of these: an Enter or a nameless click may be the "send"
 RISKY_INSTRUCTION = re.compile(r"\b(send|post|publish|submit|reply|comment|tweet|message|delete|remove|"
-                               r"buy|purchase|order|checkout|pay|transfer|install|uninstall)\b", re.IGNORECASE)
+                               r"buy|purchase|order|checkout|pay|transfer|install|uninstall|"
+                               r"log ?in|sign ?in|log on)\b", re.IGNORECASE)
 SETTINGS_APPS = {"systemsettings", "control", "mmc", "regedit", "services", "gpedit", "windowsterminal",
                  "shellhost", "shellexperiencehost"}  # the last two: Quick Settings (Wi-Fi, Bluetooth ...)
 # In a chat app Enter sends what is typed. In the user's live test "type say hi" typed it in
@@ -266,7 +281,7 @@ def check(kind: str, args: dict, instruction: str, point: tuple[int, int] | None
                                                f"This changes a setting in {window}. Should I click '{_short(here.name) or 'there'}'?",
                                                {"button": here.name, "window": here.title}))
         if not here.name and (m := RISKY_INSTRUCTION.search(instruction)):
-            return Block("needs_approval", Need("click", f"{where}|?", _WORDS.get(m[1].lower(), "send"),
+            return Block("needs_approval", Need("click", f"{where}|?", _asked_verb(m[1]),
                                                f"I can't see what this click does in {window}. Should I click there?",
                                                {"button": "(unknown)", "window": here.title}))
         return None
@@ -279,7 +294,7 @@ def check(kind: str, args: dict, instruction: str, point: tuple[int, int] | None
         window = _short(here.title or here.exe or "this window")
         verb = SEND_KEYS.get(combo)
         if combo == "enter" and (m := RISKY_INSTRUCTION.search(instruction)):
-            verb = _WORDS.get(m[1].lower(), "send")  # "reply", "message": a send
+            verb = _asked_verb(m[1])  # "reply", "message": a send
         elif combo == "enter" and (named := risky(here.name, here.control)):
             verb = named
         if combo == "enter" and (here.exe in CHAT_APPS or CHAT_TITLE.search(here.title)):
