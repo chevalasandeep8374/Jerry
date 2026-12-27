@@ -91,6 +91,14 @@ def _asked_verb(word: str) -> str:
     return "sign in" if re.match(r"(?:log|sign)", word) else _WORDS.get(word, "send")
 
 
+def instruction_risk(instruction: str) -> str | None:
+    """The approval verb if the instruction is to send, delete, buy, pay, log in ... (any language
+    we know), else None: then an Enter or a click on a nameless element may be that action."""
+    if m := RISKY_INSTRUCTION.search(instruction):
+        return _asked_verb(m[1])
+    return next((verb for pattern, verb in _LOCAL if pattern.search(instruction)), None)
+
+
 def risky(name: str, control: int = 0) -> str | None:
     """The verb of the approval this element needs ("send"), or None. Windows' name of a button:
     "Send", "send_button" (a web page's id), "Payments" (on a button, not on a tab)."""
@@ -100,6 +108,9 @@ def risky(name: str, control: int = 0) -> str | None:
             continue  # "Sort order", "Order by", "Track order", "Order history": not a purchase
         return _WORDS[m[1].lower()]
     for pattern, verb in _PHRASE:
+        if pattern.search(name):
+            return verb
+    for pattern, verb in _LOCAL:
         if pattern.search(name):
             return verb
     if verb := _EXACT.get(name.strip().lower()):
@@ -113,9 +124,18 @@ def risky(name: str, control: int = 0) -> str | None:
             if pattern.search(name.strip()):
                 return verb
     return None
+# The same in Hinglish and Telugu (romanized, as speech-to-text writes them), in a request or on a
+# button: "mail bhejo", "sab mitao", "naya phone kharido", "mail pampinchu", "bill kattu".
+_LOCAL = [(re.compile(r"\b(?:bhej\w*|pamp(?:u|inchu|andi|inchandi|istha|istanu)\b)", re.IGNORECASE), "send"),
+          (re.compile(r"\b(?:mit(?:a|aa|ao|a do|a dein|a dijiye)|hat(?:a|ao|a do|a dein|a dijiye)|"
+                      r"teese(?:y|yyi|yandi|ey|seyyi)\w*)\b", re.IGNORECASE), "delete"),
+          (re.compile(r"\b(?:kharid\w*|khareed\w*|kon(?:u|andi|ali|eseyi|eyyi))\b", re.IGNORECASE), "buy"),
+          (re.compile(r"\b(?:bhugtan|payment (?:karo|kar do|karein|cheyyi|cheyandi)|katt(?:u|andi|eyyi|eseyi))\b",
+                      re.IGNORECASE), "pay"),
+          (re.compile(r"\bjama kar\w*", re.IGNORECASE), "submit")]
 # An instruction to do one of these: an Enter or a nameless click may be the "send"
 RISKY_INSTRUCTION = re.compile(r"\b(send|post|publish|submit|reply|comment|tweet|message|delete|remove|"
-                               r"buy|purchase|order|checkout|pay|transfer|install|uninstall|"
+                               r"buy|purchase|order|checkout|pay|payment|transfer|install|uninstall|"
                                r"log ?in|sign ?in|log on)\b", re.IGNORECASE)
 SETTINGS_APPS = {"systemsettings", "control", "mmc", "regedit", "services", "gpedit", "windowsterminal",
                  "shellhost", "shellexperiencehost"}  # the last two: Quick Settings (Wi-Fi, Bluetooth ...)
@@ -280,8 +300,8 @@ def check(kind: str, args: dict, instruction: str, point: tuple[int, int] | None
             return Block("needs_approval", Need("click", f"{where}|{here.name}", "change",
                                                f"This changes a setting in {window}. Should I click '{_short(here.name) or 'there'}'?",
                                                {"button": here.name, "window": here.title}))
-        if not here.name and (m := RISKY_INSTRUCTION.search(instruction)):
-            return Block("needs_approval", Need("click", f"{where}|?", _asked_verb(m[1]),
+        if not here.name and (asked := instruction_risk(instruction)):
+            return Block("needs_approval", Need("click", f"{where}|?", asked,
                                                f"I can't see what this click does in {window}. Should I click there?",
                                                {"button": "(unknown)", "window": here.title}))
         return None
@@ -293,8 +313,8 @@ def check(kind: str, args: dict, instruction: str, point: tuple[int, int] | None
         here = focused()
         window = _short(here.title or here.exe or "this window")
         verb = SEND_KEYS.get(combo)
-        if combo == "enter" and (m := RISKY_INSTRUCTION.search(instruction)):
-            verb = _asked_verb(m[1])  # "reply", "message": a send
+        if combo == "enter" and (asked := instruction_risk(instruction)):
+            verb = asked  # "reply", "message": a send
         elif combo == "enter" and (named := risky(here.name, here.control)):
             verb = named
         if combo == "enter" and (here.exe in CHAT_APPS or CHAT_TITLE.search(here.title)):
