@@ -67,3 +67,11 @@ def test_click_after_stop_is_dropped():
     with windows_says(at=element("Next")):
         events, _ = asyncio.run(run_jerry(model, "click next", after=say_stop))
     assert not executed(events, "click"), executed(events)
+
+
+def test_click_twice_when_asked_runs_twice():
+    """Our own check that the fix above keeps wanted repeats: 'click next twice' clicks twice."""
+    model = ScriptedModel([CLICK, CLICK, ("done", {})])
+    with windows_says(at=element("Next")):
+        events, _ = asyncio.run(run_jerry(model, "click next twice"))
+    assert len(executed(events, "click")) == 2, executed(events)

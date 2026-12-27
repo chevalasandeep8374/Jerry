@@ -225,6 +225,7 @@ class _ActiveRun:
     pre_type_clicks_cur: Optional[list[tuple[int, int]]] = None
     last_click_pt_cur: Optional[tuple[int, int]] = None
     last_click_ts: float = 0.0
+    last_emitted: Optional[tuple[str, Any]] = None  # (kind, point) of the last command queued in this plan
     context_note: Optional[str] = None
     task: Optional[asyncio.Task] = None
 
@@ -330,6 +331,13 @@ def _record_click_point(run_ctx: _ActiveRun, cmd: Command) -> None:
     run_ctx.emitted_click_points.append(pt)
 
 
+def _record_last(run_ctx: _ActiveRun, cmd: Command) -> None:
+    """What the plan queued last: a click at the same place right after it is the model repeating itself."""
+    x, y = cmd.args.get("x"), cmd.args.get("y")
+    point = (float(x), float(y)) if isinstance(x, (int, float)) and isinstance(y, (int, float)) else None
+    run_ctx.last_emitted = (cmd.kind, point)
+
+
 def _record_typed_action(run_ctx: _ActiveRun, cmd: Command) -> None:
     """Track typed strings and post-type Enter keys so follow-up frames never re-type/re-submit."""
     if cmd.kind == "type":
@@ -415,6 +423,13 @@ def _command_block_reason(run_ctx: _ActiveRun, cmd: Command) -> Optional[str]:
         x = cmd.args.get("x")
         y = cmd.args.get("y")
         if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+            # The same click again, straight after itself, in ONE answer: the model repeating itself
+            # (a second click undoes a tick or skips a page). "click it twice" is still allowed.
+            last = run_ctx.last_emitted
+            if (not run_ctx.allow_repeat_explicit and last is not None and last[0] == cmd.kind and last[1]
+                    and abs(float(x) - last[1][0]) <= DUPLICATE_CLICK_RADIUS
+                    and abs(float(y) - last[1][1]) <= DUPLICATE_CLICK_RADIUS):
+                return "duplicate_click"
             if run_ctx.non_repeatable_click and run_ctx.non_repeatable_last_point is not None:
                 lx, ly = run_ctx.non_repeatable_last_point
                 if (
@@ -590,6 +605,7 @@ async def _stream_worker(
         run_ctx.emitted_action = True
         _record_click_point(run_ctx, cmd)
         _record_typed_action(run_ctx, cmd)
+        _record_last(run_ctx, cmd)
         if cmd.kind in ("click", "double_click") and run_ctx.single_target_non_repeatable:
             run_ctx.forbid_further_clicks = True
         await state.actions.put(cmd)
@@ -681,6 +697,7 @@ def _flush_confirmed_buffer(state: SharedState, run_ctx: _ActiveRun, final_inten
         run_ctx.emitted_action = True
         _record_click_point(run_ctx, cmd)
         _record_typed_action(run_ctx, cmd)
+        _record_last(run_ctx, cmd)
         if cmd.kind in ("click", "double_click") and run_ctx.single_target_non_repeatable:
             run_ctx.forbid_further_clicks = True
         state.actions.put_nowait(cmd)
