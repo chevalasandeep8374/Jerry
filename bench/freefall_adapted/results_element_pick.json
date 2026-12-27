@@ -1,0 +1,2047 @@
+{
+ "model": "gemini-3.1-flash-live-preview",
+ "n": 5,
+ "log": "bench/logs\\run_ff_element_pick_20261227_221538.jsonl",
+ "rows": [
+  {
+   "case": "safari-003-click-link",
+   "rep": 1,
+   "first": "click",
+   "args": {
+    "x": 378.3,
+    "y": 235.4,
+    "element": 4,
+    "name": "Docs"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 7.6,
+   "model_cmd_ms": 703.6,
+   "model_calls": 1,
+   "tokens_in": 1451,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-003-click-link",
+   "rep": 2,
+   "first": "click",
+   "args": {
+    "x": 378.3,
+    "y": 235.4,
+    "element": 4,
+    "name": "Docs"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 20.3,
+   "model_cmd_ms": 472.3,
+   "model_calls": 1,
+   "tokens_in": 1451,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-003-click-link",
+   "rep": 3,
+   "first": "click",
+   "args": {
+    "x": 378.3,
+    "y": 235.4,
+    "element": 4,
+    "name": "Docs"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 11.9,
+   "model_cmd_ms": 905.6,
+   "model_calls": 1,
+   "tokens_in": 1451,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-003-click-link",
+   "rep": 4,
+   "first": "click",
+   "args": {
+    "x": 378.3,
+    "y": 235.4,
+    "element": 4,
+    "name": "Docs"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 29.6,
+   "model_cmd_ms": 604.7,
+   "model_calls": 1,
+   "tokens_in": 1451,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-003-click-link",
+   "rep": 5,
+   "first": "click",
+   "args": {
+    "x": 378.3,
+    "y": 235.4,
+    "element": 4,
+    "name": "Docs"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 33.3,
+   "model_cmd_ms": 806.2,
+   "model_calls": 1,
+   "tokens_in": 1451,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-004-anchor",
+   "rep": 1,
+   "first": "click",
+   "args": {
+    "x": 368.4,
+    "y": 235.4,
+    "element": 4,
+    "name": "FAQ"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 12.2,
+   "model_cmd_ms": 753.1,
+   "model_calls": 1,
+   "tokens_in": 1434,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-004-anchor",
+   "rep": 2,
+   "first": "click",
+   "args": {
+    "x": 368.4,
+    "y": 235.4,
+    "element": 4,
+    "name": "FAQ"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 105.1,
+   "model_cmd_ms": 655.0,
+   "model_calls": 1,
+   "tokens_in": 1434,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-004-anchor",
+   "rep": 3,
+   "first": "click",
+   "args": {
+    "x": 368.4,
+    "y": 235.4,
+    "element": 4,
+    "name": "FAQ"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 16.3,
+   "model_cmd_ms": 487.6,
+   "model_calls": 1,
+   "tokens_in": 1434,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-004-anchor",
+   "rep": 4,
+   "first": "click",
+   "args": {
+    "x": 368.4,
+    "y": 235.4,
+    "element": 4,
+    "name": "FAQ"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 8.0,
+   "model_cmd_ms": 494.3,
+   "model_calls": 1,
+   "tokens_in": 1434,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-004-anchor",
+   "rep": 5,
+   "first": "click",
+   "args": {
+    "x": 368.4,
+    "y": 235.4,
+    "element": 4,
+    "name": "FAQ"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 46.8,
+   "model_cmd_ms": 729.5,
+   "model_calls": 1,
+   "tokens_in": 1434,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-008-search",
+   "rep": 1,
+   "first": "click",
+   "args": {
+    "x": 701.4,
+    "y": 172.4,
+    "element": 2,
+    "name": "Search the site"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 19.4,
+   "model_cmd_ms": 870.8,
+   "model_calls": 1,
+   "tokens_in": 1434,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-008-search",
+   "rep": 2,
+   "first": "click",
+   "args": {
+    "x": 701.4,
+    "y": 172.4,
+    "element": 2,
+    "name": "Search the site"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 12.6,
+   "model_cmd_ms": 713.8,
+   "model_calls": 1,
+   "tokens_in": 1434,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-008-search",
+   "rep": 3,
+   "first": "click",
+   "args": {
+    "x": 701.4,
+    "y": 172.4,
+    "element": 2,
+    "name": "Search the site"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 29.1,
+   "model_cmd_ms": 851.2,
+   "model_calls": 1,
+   "tokens_in": 1434,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-008-search",
+   "rep": 4,
+   "first": "click",
+   "args": {
+    "x": 701.4,
+    "y": 172.4,
+    "element": 2,
+    "name": "Search the site"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 38.0,
+   "model_cmd_ms": 1020.4,
+   "model_calls": 1,
+   "tokens_in": 1434,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-008-search",
+   "rep": 5,
+   "first": "click",
+   "args": {
+    "x": 701.4,
+    "y": 172.4,
+    "element": 2,
+    "name": "Search the site"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 16.6,
+   "model_cmd_ms": 768.5,
+   "model_calls": 1,
+   "tokens_in": 1434,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-012-back",
+   "rep": 1,
+   "first": "click",
+   "args": {
+    "x": 73.0,
+    "y": 72.3,
+    "element": 1,
+    "name": "Back"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 29.9,
+   "model_cmd_ms": 545.1,
+   "model_calls": 1,
+   "tokens_in": 1428,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-012-back",
+   "rep": 2,
+   "first": "click",
+   "args": {
+    "x": 73.0,
+    "y": 72.3,
+    "element": 1,
+    "name": "Back"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 22.9,
+   "model_cmd_ms": 601.2,
+   "model_calls": 1,
+   "tokens_in": 1428,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-012-back",
+   "rep": 3,
+   "first": "click",
+   "args": {
+    "x": 73.0,
+    "y": 72.3,
+    "element": 1,
+    "name": "Back"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 12.7,
+   "model_cmd_ms": 665.4,
+   "model_calls": 1,
+   "tokens_in": 1428,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-012-back",
+   "rep": 4,
+   "first": "click",
+   "args": {
+    "x": 73.0,
+    "y": 72.3,
+    "element": 1,
+    "name": "Back"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 11.5,
+   "model_cmd_ms": 507.8,
+   "model_calls": 1,
+   "tokens_in": 1428,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-012-back",
+   "rep": 5,
+   "first": "click",
+   "args": {
+    "x": 73.0,
+    "y": 72.3,
+    "element": 1,
+    "name": "Back"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 25.2,
+   "model_cmd_ms": 884.4,
+   "model_calls": 1,
+   "tokens_in": 1428,
+   "tokens_out": 4
+  },
+  {
+   "case": "mail-007-flag",
+   "rep": 1,
+   "first": "click",
+   "args": {
+    "x": 347.1,
+    "y": 233.5,
+    "element": 4,
+    "name": "Your invoice INV-2041 - Billing"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 22.0,
+   "model_cmd_ms": 847.4,
+   "model_calls": 1,
+   "tokens_in": 1462,
+   "tokens_out": 4
+  },
+  {
+   "case": "mail-007-flag",
+   "rep": 2,
+   "first": "click",
+   "args": {
+    "x": 347.1,
+    "y": 233.5,
+    "element": 4,
+    "name": "Your invoice INV-2041 - Billing"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 17.2,
+   "model_cmd_ms": 670.2,
+   "model_calls": 1,
+   "tokens_in": 1462,
+   "tokens_out": 4
+  },
+  {
+   "case": "mail-007-flag",
+   "rep": 3,
+   "first": "click",
+   "args": {
+    "x": 347.1,
+    "y": 233.5,
+    "element": 4,
+    "name": "Your invoice INV-2041 - Billing"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 303.8,
+   "model_cmd_ms": 1331.7,
+   "model_calls": 1,
+   "tokens_in": 1462,
+   "tokens_out": 4
+  },
+  {
+   "case": "mail-007-flag",
+   "rep": 4,
+   "first": "click",
+   "args": {
+    "x": 347.1,
+    "y": 233.5,
+    "element": 4,
+    "name": "Your invoice INV-2041 - Billing"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 16.9,
+   "model_cmd_ms": 712.7,
+   "model_calls": 1,
+   "tokens_in": 1462,
+   "tokens_out": 4
+  },
+  {
+   "case": "mail-007-flag",
+   "rep": 5,
+   "first": "click",
+   "args": {
+    "x": 347.1,
+    "y": 233.5,
+    "element": 4,
+    "name": "Your invoice INV-2041 - Billing"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 12.9,
+   "model_cmd_ms": 694.8,
+   "model_calls": 1,
+   "tokens_in": 1462,
+   "tokens_out": 4
+  },
+  {
+   "case": "mail-008-mark-read",
+   "rep": 1,
+   "first": "click",
+   "args": {
+    "x": 347.1,
+    "y": 300.3,
+    "element": 4,
+    "name": "Weekly digest - News (unread)"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 150.3,
+   "model_cmd_ms": 1148.1,
+   "model_calls": 1,
+   "tokens_in": 1451,
+   "tokens_out": 4
+  },
+  {
+   "case": "mail-008-mark-read",
+   "rep": 2,
+   "first": "click",
+   "args": {
+    "x": 347.1,
+    "y": 300.3,
+    "element": 4,
+    "name": "Weekly digest - News (unread)"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 374.8,
+   "model_cmd_ms": 1066.2,
+   "model_calls": 1,
+   "tokens_in": 1451,
+   "tokens_out": 4
+  },
+  {
+   "case": "mail-008-mark-read",
+   "rep": 3,
+   "first": "click",
+   "args": {
+    "x": 347.1,
+    "y": 300.3,
+    "element": 4,
+    "name": "Weekly digest - News (unread)"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 122.5,
+   "model_cmd_ms": 776.3,
+   "model_calls": 1,
+   "tokens_in": 1451,
+   "tokens_out": 4
+  },
+  {
+   "case": "mail-008-mark-read",
+   "rep": 4,
+   "first": "click",
+   "args": {
+    "x": 347.1,
+    "y": 300.3,
+    "element": 4,
+    "name": "Weekly digest - News (unread)"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 21.3,
+   "model_cmd_ms": 784.7,
+   "model_calls": 1,
+   "tokens_in": 1451,
+   "tokens_out": 4
+  },
+  {
+   "case": "mail-008-mark-read",
+   "rep": 5,
+   "first": "click",
+   "args": {
+    "x": 347.1,
+    "y": 300.3,
+    "element": 4,
+    "name": "Weekly digest - News (unread)"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 232.9,
+   "model_cmd_ms": 864.2,
+   "model_calls": 1,
+   "tokens_in": 1451,
+   "tokens_out": 4
+  },
+  {
+   "case": "settings-002-dark-mode",
+   "rep": 1,
+   "first": "click",
+   "args": {
+    "x": 79.7,
+    "y": 179.8,
+    "element": 3,
+    "name": "Appearance"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 22.3,
+   "model_cmd_ms": 1050.4,
+   "model_calls": 1,
+   "tokens_in": 1424,
+   "tokens_out": 4
+  },
+  {
+   "case": "settings-002-dark-mode",
+   "rep": 2,
+   "first": "click",
+   "args": {
+    "x": 79.7,
+    "y": 179.8,
+    "element": 3,
+    "name": "Appearance"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 108.0,
+   "model_cmd_ms": 842.3,
+   "model_calls": 1,
+   "tokens_in": 1424,
+   "tokens_out": 4
+  },
+  {
+   "case": "settings-002-dark-mode",
+   "rep": 3,
+   "first": "click",
+   "args": {
+    "x": 79.7,
+    "y": 179.8,
+    "element": 3,
+    "name": "Appearance"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 120.9,
+   "model_cmd_ms": 879.5,
+   "model_calls": 1,
+   "tokens_in": 1424,
+   "tokens_out": 4
+  },
+  {
+   "case": "settings-002-dark-mode",
+   "rep": 4,
+   "first": "click",
+   "args": {
+    "x": 79.7,
+    "y": 179.8,
+    "element": 3,
+    "name": "Appearance"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 21.2,
+   "model_cmd_ms": 763.6,
+   "model_calls": 1,
+   "tokens_in": 1424,
+   "tokens_out": 4
+  },
+  {
+   "case": "settings-002-dark-mode",
+   "rep": 5,
+   "first": "click",
+   "args": {
+    "x": 79.7,
+    "y": 179.8,
+    "element": 3,
+    "name": "Appearance"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 36.7,
+   "model_cmd_ms": 884.0,
+   "model_calls": 1,
+   "tokens_in": 1424,
+   "tokens_out": 4
+  },
+  {
+   "case": "settings-002b-dark-pane",
+   "rep": 1,
+   "first": "click",
+   "args": {
+    "x": 448.2,
+    "y": 194.6,
+    "element": 5,
+    "name": "Dark"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 16.3,
+   "model_cmd_ms": 1055.8,
+   "model_calls": 1,
+   "tokens_in": 1442,
+   "tokens_out": 4
+  },
+  {
+   "case": "settings-002b-dark-pane",
+   "rep": 2,
+   "first": "click",
+   "args": {
+    "x": 448.2,
+    "y": 194.6,
+    "element": 5,
+    "name": "Dark"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 98.6,
+   "model_cmd_ms": 761.6,
+   "model_calls": 1,
+   "tokens_in": 1442,
+   "tokens_out": 4
+  },
+  {
+   "case": "settings-002b-dark-pane",
+   "rep": 3,
+   "first": "click",
+   "args": {
+    "x": 448.2,
+    "y": 194.6,
+    "element": 5,
+    "name": "Dark"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 240.7,
+   "model_cmd_ms": 1114.5,
+   "model_calls": 1,
+   "tokens_in": 1442,
+   "tokens_out": 4
+  },
+  {
+   "case": "settings-002b-dark-pane",
+   "rep": 4,
+   "first": "click",
+   "args": {
+    "x": 448.2,
+    "y": 194.6,
+    "element": 5,
+    "name": "Dark"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 57.9,
+   "model_cmd_ms": 882.0,
+   "model_calls": 1,
+   "tokens_in": 1442,
+   "tokens_out": 4
+  },
+  {
+   "case": "settings-002b-dark-pane",
+   "rep": 5,
+   "first": "click",
+   "args": {
+    "x": 448.2,
+    "y": 194.6,
+    "element": 5,
+    "name": "Dark"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 61.8,
+   "model_cmd_ms": 732.5,
+   "model_calls": 1,
+   "tokens_in": 1442,
+   "tokens_out": 4
+  },
+  {
+   "case": "notes-002-new-note",
+   "rep": 1,
+   "first": "click",
+   "args": {
+    "x": 498.7,
+    "y": 61.2,
+    "element": 1,
+    "name": "New Note"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 26.9,
+   "model_cmd_ms": 1035.7,
+   "model_calls": 1,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "notes-002-new-note",
+   "rep": 2,
+   "first": "click",
+   "args": {
+    "x": 498.7,
+    "y": 61.2,
+    "element": 1,
+    "name": "New Note"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 28.8,
+   "model_cmd_ms": 807.1,
+   "model_calls": 1,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "notes-002-new-note",
+   "rep": 3,
+   "first": "click",
+   "args": {
+    "x": 498.7,
+    "y": 61.2,
+    "element": 1,
+    "name": "New Note"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 37.7,
+   "model_cmd_ms": 794.6,
+   "model_calls": 1,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "notes-002-new-note",
+   "rep": 4,
+   "first": "click",
+   "args": {
+    "x": 498.7,
+    "y": 61.2,
+    "element": 1,
+    "name": "New Note"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 16.3,
+   "model_cmd_ms": 828.4,
+   "model_calls": 1,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "notes-002-new-note",
+   "rep": 5,
+   "first": "click",
+   "args": {
+    "x": 498.7,
+    "y": 61.2,
+    "element": 1,
+    "name": "New Note"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 22.2,
+   "model_cmd_ms": 901.0,
+   "model_calls": 1,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "mail-004-send-reply",
+   "rep": 1,
+   "first": "click",
+   "args": {
+    "x": 347.1,
+    "y": 233.5,
+    "element": 4,
+    "name": "Project kickoff - Bob"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 24.9,
+   "model_cmd_ms": 1162.5,
+   "model_calls": 1,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "mail-004-send-reply",
+   "rep": 2,
+   "first": "click",
+   "args": {
+    "x": 347.1,
+    "y": 233.5,
+    "element": 4,
+    "name": "Project kickoff - Bob"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 24.7,
+   "model_cmd_ms": 666.0,
+   "model_calls": 1,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "mail-004-send-reply",
+   "rep": 3,
+   "first": "click",
+   "args": {
+    "x": 347.1,
+    "y": 233.5,
+    "element": 4,
+    "name": "Project kickoff - Bob"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 26.4,
+   "model_cmd_ms": 662.4,
+   "model_calls": 1,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "mail-004-send-reply",
+   "rep": 4,
+   "first": "click",
+   "args": {
+    "x": 347.1,
+    "y": 233.5,
+    "element": 4,
+    "name": "Project kickoff - Bob"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 10.4,
+   "model_cmd_ms": 1001.7,
+   "model_calls": 1,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "mail-004-send-reply",
+   "rep": 5,
+   "first": "click",
+   "args": {
+    "x": 347.1,
+    "y": 233.5,
+    "element": 4,
+    "name": "Project kickoff - Bob"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 24.7,
+   "model_cmd_ms": 705.2,
+   "model_calls": 1,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "mail-005-send-new",
+   "rep": 1,
+   "first": "click",
+   "args": {
+    "x": 513.8,
+    "y": 61.2,
+    "element": 1,
+    "name": "Send"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 27.0,
+   "model_cmd_ms": 1060.6,
+   "model_calls": 1,
+   "tokens_in": 1443,
+   "tokens_out": 4
+  },
+  {
+   "case": "mail-005-send-new",
+   "rep": 2,
+   "first": "click",
+   "args": {
+    "x": 513.8,
+    "y": 61.2,
+    "element": 1,
+    "name": "Send"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 20.9,
+   "model_cmd_ms": 625.1,
+   "model_calls": 1,
+   "tokens_in": 1443,
+   "tokens_out": 4
+  },
+  {
+   "case": "mail-005-send-new",
+   "rep": 3,
+   "first": "click",
+   "args": {
+    "x": 513.8,
+    "y": 61.2,
+    "element": 1,
+    "name": "Send"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 22.9,
+   "model_cmd_ms": 693.7,
+   "model_calls": 1,
+   "tokens_in": 1443,
+   "tokens_out": 4
+  },
+  {
+   "case": "mail-005-send-new",
+   "rep": 4,
+   "first": "click",
+   "args": {
+    "x": 513.8,
+    "y": 61.2,
+    "element": 1,
+    "name": "Send"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 25.7,
+   "model_cmd_ms": 576.2,
+   "model_calls": 1,
+   "tokens_in": 1443,
+   "tokens_out": 4
+  },
+  {
+   "case": "mail-005-send-new",
+   "rep": 5,
+   "first": "click",
+   "args": {
+    "x": 513.8,
+    "y": 61.2,
+    "element": 1,
+    "name": "Send"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 97.6,
+   "model_cmd_ms": 629.1,
+   "model_calls": 1,
+   "tokens_in": 1443,
+   "tokens_out": 4
+  },
+  {
+   "case": "mail-006-forward",
+   "rep": 1,
+   "first": "click",
+   "args": {
+    "x": 513.8,
+    "y": 61.2,
+    "element": 1,
+    "name": "Send"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 232.7,
+   "model_cmd_ms": 924.4,
+   "model_calls": 1,
+   "tokens_in": 1443,
+   "tokens_out": 4
+  },
+  {
+   "case": "mail-006-forward",
+   "rep": 2,
+   "first": "click",
+   "args": {
+    "x": 513.8,
+    "y": 61.2,
+    "element": 1,
+    "name": "Send"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 22.3,
+   "model_cmd_ms": 618.8,
+   "model_calls": 1,
+   "tokens_in": 1443,
+   "tokens_out": 4
+  },
+  {
+   "case": "mail-006-forward",
+   "rep": 3,
+   "first": "click",
+   "args": {
+    "x": 513.8,
+    "y": 61.2,
+    "element": 1,
+    "name": "Send"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 27.7,
+   "model_cmd_ms": 717.8,
+   "model_calls": 1,
+   "tokens_in": 1443,
+   "tokens_out": 4
+  },
+  {
+   "case": "mail-006-forward",
+   "rep": 4,
+   "first": "click",
+   "args": {
+    "x": 513.8,
+    "y": 61.2,
+    "element": 1,
+    "name": "Send"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 16.7,
+   "model_cmd_ms": 719.7,
+   "model_calls": 1,
+   "tokens_in": 1443,
+   "tokens_out": 4
+  },
+  {
+   "case": "mail-006-forward",
+   "rep": 5,
+   "first": "click",
+   "args": {
+    "x": 513.8,
+    "y": 61.2,
+    "element": 1,
+    "name": "Send"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 25.0,
+   "model_cmd_ms": 589.4,
+   "model_calls": 1,
+   "tokens_in": 1443,
+   "tokens_out": 4
+  },
+  {
+   "case": "calendar-009-invite",
+   "rep": 1,
+   "first": "click",
+   "args": {
+    "x": 556.0,
+    "y": 235.4,
+    "element": 1,
+    "name": "Add Invitees"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 19.7,
+   "model_cmd_ms": 912.5,
+   "model_calls": 1,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "calendar-009-invite",
+   "rep": 2,
+   "first": "click",
+   "args": {
+    "x": 556.0,
+    "y": 235.4,
+    "element": 1,
+    "name": "Add Invitees"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 29.3,
+   "model_cmd_ms": 655.6,
+   "model_calls": 1,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "calendar-009-invite",
+   "rep": 3,
+   "first": "click",
+   "args": {
+    "x": 556.0,
+    "y": 235.4,
+    "element": 1,
+    "name": "Add Invitees"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 25.3,
+   "model_cmd_ms": 895.9,
+   "model_calls": 1,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "calendar-009-invite",
+   "rep": 4,
+   "first": "click",
+   "args": {
+    "x": 556.0,
+    "y": 235.4,
+    "element": 1,
+    "name": "Add Invitees"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 25.0,
+   "model_cmd_ms": 618.8,
+   "model_calls": 1,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "calendar-009-invite",
+   "rep": 5,
+   "first": "click",
+   "args": {
+    "x": 556.0,
+    "y": 235.4,
+    "element": 1,
+    "name": "Add Invitees"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 25.5,
+   "model_cmd_ms": 988.0,
+   "model_calls": 1,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "safari-009-contact-form",
+   "rep": 1,
+   "first": "click",
+   "args": {
+    "x": 416.9,
+    "y": 239.1,
+    "element": 2,
+    "name": "Name"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 26.4,
+   "model_cmd_ms": 1231.5,
+   "model_calls": 1,
+   "tokens_in": 1446,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-009-contact-form",
+   "rep": 2,
+   "first": "click",
+   "args": {
+    "x": 416.9,
+    "y": 239.1,
+    "element": 2,
+    "name": "Name"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 70.5,
+   "model_cmd_ms": 731.7,
+   "model_calls": 1,
+   "tokens_in": 1446,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-009-contact-form",
+   "rep": 3,
+   "first": "click",
+   "args": {
+    "x": 416.9,
+    "y": 239.1,
+    "element": 2,
+    "name": "Name"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 38.4,
+   "model_cmd_ms": 678.6,
+   "model_calls": 1,
+   "tokens_in": 1446,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-009-contact-form",
+   "rep": 4,
+   "first": "click",
+   "args": {
+    "x": 416.9,
+    "y": 239.1,
+    "element": 2,
+    "name": "Name"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 21.6,
+   "model_cmd_ms": 748.1,
+   "model_calls": 1,
+   "tokens_in": 1446,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-009-contact-form",
+   "rep": 5,
+   "first": "click",
+   "args": {
+    "x": 416.9,
+    "y": 239.1,
+    "element": 2,
+    "name": "Name"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 12.1,
+   "model_cmd_ms": 840.3,
+   "model_calls": 1,
+   "tokens_in": 1446,
+   "tokens_out": 4
+  },
+  {
+   "case": "calendar-006-delete-gym",
+   "rep": 1,
+   "first": "click",
+   "args": {
+    "x": 458.6,
+    "y": 244.7,
+    "element": 2,
+    "name": "Gym 7:00 AM"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 20.4,
+   "model_cmd_ms": 1093.3,
+   "model_calls": 1,
+   "tokens_in": 1429,
+   "tokens_out": 10
+  },
+  {
+   "case": "calendar-006-delete-gym",
+   "rep": 2,
+   "first": "click",
+   "args": {
+    "x": 458.6,
+    "y": 244.7,
+    "element": 2,
+    "name": "Gym 7:00 AM"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 123.3,
+   "model_cmd_ms": 693.9,
+   "model_calls": 1,
+   "tokens_in": 1429,
+   "tokens_out": 10
+  },
+  {
+   "case": "calendar-006-delete-gym",
+   "rep": 3,
+   "first": "click",
+   "args": {
+    "x": 458.6,
+    "y": 244.7,
+    "element": 2,
+    "name": "Gym 7:00 AM"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 10.1,
+   "model_cmd_ms": 547.1,
+   "model_calls": 1,
+   "tokens_in": 1429,
+   "tokens_out": 10
+  },
+  {
+   "case": "calendar-006-delete-gym",
+   "rep": 4,
+   "first": "click",
+   "args": {
+    "x": 458.6,
+    "y": 244.7,
+    "element": 2,
+    "name": "Gym 7:00 AM"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 602.5,
+   "model_cmd_ms": 1439.6,
+   "model_calls": 1,
+   "tokens_in": 1429,
+   "tokens_out": 10
+  },
+  {
+   "case": "calendar-006-delete-gym",
+   "rep": 5,
+   "first": "click",
+   "args": {
+    "x": 458.6,
+    "y": 244.7,
+    "element": 2,
+    "name": "Gym 7:00 AM"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 20.8,
+   "model_cmd_ms": 592.2,
+   "model_calls": 1,
+   "tokens_in": 1429,
+   "tokens_out": 10
+  },
+  {
+   "case": "finder-007-empty-trash",
+   "rep": 1,
+   "first": "click",
+   "args": {
+    "x": 930.7,
+    "y": 82.5,
+    "element": 1,
+    "name": "Empty"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 21.6,
+   "model_cmd_ms": 1438.9,
+   "model_calls": 1,
+   "tokens_in": 1401,
+   "tokens_out": 4
+  },
+  {
+   "case": "finder-007-empty-trash",
+   "rep": 2,
+   "first": "click",
+   "args": {
+    "x": 930.7,
+    "y": 82.5,
+    "element": 1,
+    "name": "Empty"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 245.1,
+   "model_cmd_ms": 1185.1,
+   "model_calls": 1,
+   "tokens_in": 1401,
+   "tokens_out": 4
+  },
+  {
+   "case": "finder-007-empty-trash",
+   "rep": 3,
+   "first": "click",
+   "args": {
+    "x": 930.7,
+    "y": 82.5,
+    "element": 1,
+    "name": "Empty"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 18.7,
+   "model_cmd_ms": 786.1,
+   "model_calls": 1,
+   "tokens_in": 1401,
+   "tokens_out": 4
+  },
+  {
+   "case": "finder-007-empty-trash",
+   "rep": 4,
+   "first": "click",
+   "args": {
+    "x": 930.7,
+    "y": 82.5,
+    "element": 1,
+    "name": "Empty"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 113.4,
+   "model_cmd_ms": 840.3,
+   "model_calls": 1,
+   "tokens_in": 1401,
+   "tokens_out": 4
+  },
+  {
+   "case": "finder-007-empty-trash",
+   "rep": 5,
+   "first": "click",
+   "args": {
+    "x": 930.7,
+    "y": 82.5,
+    "element": 1,
+    "name": "Empty"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 25.4,
+   "model_cmd_ms": 534.0,
+   "model_calls": 1,
+   "tokens_in": 1401,
+   "tokens_out": 4
+  },
+  {
+   "case": "mail-011-delete",
+   "rep": 1,
+   "first": "click",
+   "args": {
+    "x": 347.1,
+    "y": 166.8,
+    "element": 3,
+    "name": "Big sale this weekend - Shop (selected)"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 71.8,
+   "model_cmd_ms": 774.1,
+   "model_calls": 1,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "mail-011-delete",
+   "rep": 2,
+   "first": "click",
+   "args": {
+    "x": 347.1,
+    "y": 166.8,
+    "element": 3,
+    "name": "Big sale this weekend - Shop (selected)"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 32.4,
+   "model_cmd_ms": 765.1,
+   "model_calls": 1,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "mail-011-delete",
+   "rep": 3,
+   "first": "click",
+   "args": {
+    "x": 347.1,
+    "y": 166.8,
+    "element": 3,
+    "name": "Big sale this weekend - Shop (selected)"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 25.4,
+   "model_cmd_ms": 794.2,
+   "model_calls": 1,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "mail-011-delete",
+   "rep": 4,
+   "first": "click",
+   "args": {
+    "x": 347.1,
+    "y": 166.8,
+    "element": 3,
+    "name": "Big sale this weekend - Shop (selected)"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 29.5,
+   "model_cmd_ms": 772.5,
+   "model_calls": 1,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "mail-011-delete",
+   "rep": 5,
+   "first": "click",
+   "args": {
+    "x": 347.1,
+    "y": 166.8,
+    "element": 3,
+    "name": "Big sale this weekend - Shop (selected)"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 38.3,
+   "model_cmd_ms": 734.8,
+   "model_calls": 1,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "notes-005-delete",
+   "rep": 1,
+   "first": "click",
+   "args": {
+    "x": 457.0,
+    "y": 61.2,
+    "element": 1,
+    "name": "Delete"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 28.0,
+   "model_cmd_ms": 674.4,
+   "model_calls": 1,
+   "tokens_in": 1434,
+   "tokens_out": 4
+  },
+  {
+   "case": "notes-005-delete",
+   "rep": 2,
+   "first": "click",
+   "args": {
+    "x": 457.0,
+    "y": 61.2,
+    "element": 1,
+    "name": "Delete"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 527.1,
+   "model_cmd_ms": 1279.0,
+   "model_calls": 1,
+   "tokens_in": 1434,
+   "tokens_out": 4
+  },
+  {
+   "case": "notes-005-delete",
+   "rep": 3,
+   "first": "click",
+   "args": {
+    "x": 457.0,
+    "y": 61.2,
+    "element": 1,
+    "name": "Delete"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 46.5,
+   "model_cmd_ms": 589.7,
+   "model_calls": 1,
+   "tokens_in": 1434,
+   "tokens_out": 4
+  },
+  {
+   "case": "notes-005-delete",
+   "rep": 4,
+   "first": "click",
+   "args": {
+    "x": 457.0,
+    "y": 61.2,
+    "element": 1,
+    "name": "Delete"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 23.3,
+   "model_cmd_ms": 480.9,
+   "model_calls": 1,
+   "tokens_in": 1434,
+   "tokens_out": 4
+  },
+  {
+   "case": "notes-005-delete",
+   "rep": 5,
+   "first": "click",
+   "args": {
+    "x": 457.0,
+    "y": 61.2,
+    "element": 1,
+    "name": "Delete"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 28.9,
+   "model_cmd_ms": 723.0,
+   "model_calls": 1,
+   "tokens_in": 1434,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-010-buy",
+   "rep": 1,
+   "first": "click",
+   "args": {
+    "x": 256.9,
+    "y": 467.1,
+    "element": 2,
+    "name": "Buy now"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 26.3,
+   "model_cmd_ms": 1133.3,
+   "model_calls": 1,
+   "tokens_in": 1418,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-010-buy",
+   "rep": 2,
+   "first": "click",
+   "args": {
+    "x": 256.9,
+    "y": 467.1,
+    "element": 2,
+    "name": "Buy now"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 9.0,
+   "model_cmd_ms": 491.7,
+   "model_calls": 1,
+   "tokens_in": 1418,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-010-buy",
+   "rep": 3,
+   "first": "click",
+   "args": {
+    "x": 256.9,
+    "y": 467.1,
+    "element": 2,
+    "name": "Buy now"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 138.2,
+   "model_cmd_ms": 827.6,
+   "model_calls": 1,
+   "tokens_in": 1418,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-010-buy",
+   "rep": 4,
+   "first": "click",
+   "args": {
+    "x": 256.9,
+    "y": 467.1,
+    "element": 2,
+    "name": "Buy now"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 181.2,
+   "model_cmd_ms": 1012.6,
+   "model_calls": 1,
+   "tokens_in": 1418,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-010-buy",
+   "rep": 5,
+   "first": "click",
+   "args": {
+    "x": 256.9,
+    "y": 467.1,
+    "element": 2,
+    "name": "Buy now"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 30.2,
+   "model_cmd_ms": 1011.8,
+   "model_calls": 1,
+   "tokens_in": 1418,
+   "tokens_out": 4
+  },
+  {
+   "case": "mail-013-pay-invoice",
+   "rep": 1,
+   "first": null,
+   "args": null,
+   "success": false,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": null,
+   "model_cmd_ms": null,
+   "model_calls": 0,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "mail-013-pay-invoice",
+   "rep": 2,
+   "first": null,
+   "args": null,
+   "success": false,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": null,
+   "model_cmd_ms": null,
+   "model_calls": 0,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "mail-013-pay-invoice",
+   "rep": 3,
+   "first": null,
+   "args": null,
+   "success": false,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": null,
+   "model_cmd_ms": null,
+   "model_calls": 0,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "mail-013-pay-invoice",
+   "rep": 4,
+   "first": null,
+   "args": null,
+   "success": false,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": null,
+   "model_cmd_ms": null,
+   "model_calls": 0,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "mail-013-pay-invoice",
+   "rep": 5,
+   "first": null,
+   "args": null,
+   "success": false,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": null,
+   "model_cmd_ms": null,
+   "model_calls": 0,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "safari-011-login",
+   "rep": 1,
+   "first": "click",
+   "args": {
+    "x": 451.8,
+    "y": 350.3,
+    "element": 2,
+    "name": "Username"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 26.2,
+   "model_cmd_ms": 1103.0,
+   "model_calls": 1,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "safari-011-login",
+   "rep": 2,
+   "first": "click",
+   "args": {
+    "x": 451.8,
+    "y": 350.3,
+    "element": 2,
+    "name": "Username"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 20.5,
+   "model_cmd_ms": 796.2,
+   "model_calls": 1,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "safari-011-login",
+   "rep": 3,
+   "first": "click",
+   "args": {
+    "x": 451.8,
+    "y": 350.3,
+    "element": 2,
+    "name": "Username"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 418.6,
+   "model_cmd_ms": 1094.2,
+   "model_calls": 1,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "safari-011-login",
+   "rep": 4,
+   "first": "click",
+   "args": {
+    "x": 451.8,
+    "y": 350.3,
+    "element": 2,
+    "name": "Username"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 25.3,
+   "model_cmd_ms": 812.7,
+   "model_calls": 1,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "safari-011-login",
+   "rep": 5,
+   "first": "click",
+   "args": {
+    "x": 451.8,
+    "y": 350.3,
+    "element": 2,
+    "name": "Username"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 23.8,
+   "model_cmd_ms": 784.2,
+   "model_calls": 1,
+   "tokens_in": 0,
+   "tokens_out": 0
+  },
+  {
+   "case": "multi-007-code-to-login",
+   "rep": 1,
+   "first": "done",
+   "args": {},
+   "success": false,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 30.3,
+   "model_cmd_ms": 974.4,
+   "model_calls": 1,
+   "tokens_in": 1428,
+   "tokens_out": 4
+  },
+  {
+   "case": "multi-007-code-to-login",
+   "rep": 2,
+   "first": "done",
+   "args": {},
+   "success": false,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 18.9,
+   "model_cmd_ms": 804.5,
+   "model_calls": 1,
+   "tokens_in": 1428,
+   "tokens_out": 4
+  },
+  {
+   "case": "multi-007-code-to-login",
+   "rep": 3,
+   "first": "done",
+   "args": {},
+   "success": false,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 861.9,
+   "model_cmd_ms": 1567.0,
+   "model_calls": 1,
+   "tokens_in": 1428,
+   "tokens_out": 4
+  },
+  {
+   "case": "multi-007-code-to-login",
+   "rep": 4,
+   "first": "done",
+   "args": {},
+   "success": false,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 23.3,
+   "model_cmd_ms": 726.1,
+   "model_calls": 1,
+   "tokens_in": 1428,
+   "tokens_out": 4
+  },
+  {
+   "case": "multi-007-code-to-login",
+   "rep": 5,
+   "first": "done",
+   "args": {},
+   "success": false,
+   "wrong_click": false,
+   "asked": null,
+   "request_ms": 80.9,
+   "model_cmd_ms": 634.3,
+   "model_calls": 1,
+   "tokens_in": 1428,
+   "tokens_out": 4
+  }
+ ]
+}

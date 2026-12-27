@@ -171,7 +171,9 @@ async def run(n: int, only: list[str]) -> dict:
             t_end = time.monotonic() + TURN_S
             while time.monotonic() < t_end and not any(e["event"] == "command_parsed" for e in events[start:]):
                 await asyncio.sleep(0.05)
-            await asyncio.sleep(0.8)  # the rest of the turn (usage) arrives
+            t_usage = time.monotonic() + 6.0  # the turn ends with its token count (model_usage)
+            while time.monotonic() < t_usage and not any(e["event"] == "model_usage" for e in events[start:]):
+                await asyncio.sleep(0.05)
             part = events[start:]
             t0 = part[0]["t"]
             first = next((e for e in part if e["event"] == "command_parsed"), None)
