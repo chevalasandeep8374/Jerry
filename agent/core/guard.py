@@ -4,9 +4,11 @@
     Ctrl+Enter, Alt+S, the Delete key                                   -> needs approval
     Enter (or a typed line break) when the instruction is to send/post  -> needs approval
     Enter (or a typed line break) in a chat app (WhatsApp, Teams ...)   -> needs approval
+    Enter (or a typed line break) in a command window (cmd, PowerShell) -> needs approval
     any click or key in Windows Settings / Control Panel / Quick Settings -> needs approval
     click on "Shut down" / "Restart" / "Sign out"                       -> needs approval
-    closing a window with unsaved work ("*notes.txt - Notepad")         -> needs approval
+    closing a window with unsaved work ("*notes.txt - Notepad"), also   -> needs approval
+    by a key (Alt+F4, Ctrl+W, Ctrl+Q)
     typing into a password field, an OTP or a card number               -> never (user does it)
     a click on Jerry's approval card                                    -> never
 
@@ -146,6 +148,9 @@ CHAT_APPS = {"whatsapp", "whatsapp.root", "telegram", "signal", "ms-teams", "tea
 CHAT_TITLE = re.compile(r"^(?:\(\d+\) )?(?:whatsapp|telegram|messenger)\b|\| microsoft teams|"
                         r"^(?:discord|slack) \||- (?:discord|slack)\b", re.IGNORECASE)
 SEND_KEYS = {"ctrl+enter": "send", "alt+s": "send", "delete": "delete", "shift+delete": "delete"}
+# Command windows: Enter runs the typed command (it can delete files, install, shut down ...)
+TERMINALS = {"cmd", "powershell", "pwsh", "powershell_ise", "conhost", "openconsole", "windowsterminal", "wt",
+             "bash", "wsl", "mintty", "alacritty", "wezterm-gui"}
 # Keys that close a window, a tab or the app: with unsaved work they need approval, like "close"
 CLOSE_KEYS = {"alt+f4", "ctrl+f4", "ctrl+w", "ctrl+shift+w", "ctrl+q"}
 SECRET_WORDS = re.compile(r"\b(password|passcode|passwd|pin|otp|one[- ]time|verification code|security code|"
@@ -328,6 +333,8 @@ def check(kind: str, args: dict, instruction: str, point: tuple[int, int] | None
             verb = "send"  # Enter in a chat sends the message
         if combo == "enter" and not here.title and not here.exe:
             verb = "send"  # we can't see where this Enter goes: it may send something
+        if combo == "enter" and verb is None and here.exe in TERMINALS:
+            verb = "run"  # "yes, run it"
         if verb is None and combo in CLOSE_KEYS and unsaved(here.title):
             verb = "close"  # the same as the "close" command: unsaved work is not thrown away unasked
         if verb is None and here.exe in SETTINGS_APPS:
