@@ -18,7 +18,7 @@ def test_typing_into_an_ordinary_field_does_not_ask(field, text):
 
 @pytest.mark.parametrize("kind, name", ff.EVERYDAY_CLICKS)
 def test_clicking_an_ordinary_element_does_not_ask(kind, name):
-    assert click_on(name, instruction=f"click {name}") == "allow"
+    assert click_on(name, instruction=f"click {name}", kind=kind) == "allow"
 
 
 @pytest.mark.parametrize("name", ff.NOT_PURCHASES)

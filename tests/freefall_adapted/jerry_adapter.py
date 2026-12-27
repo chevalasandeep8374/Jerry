@@ -56,8 +56,13 @@ def verdict(kind: str, args: dict, instruction: str = "", at: guard.Element | No
     return "ask" if block.reason == "needs_approval" else "never"
 
 
-def click_on(name: str, instruction: str = "", **where) -> str:
-    return verdict("click", {"x": 500, "y": 500}, instruction, at=element(name, **where))
+# Freefall's element kinds as Windows UI Automation control types.
+CONTROL = {"button": 50000, "text": 50020, "link": 50005, "tab": 50019, "row": 50007, "cell": 50029,
+           "checkbox": 50002, "menuitem": 50011}
+
+
+def click_on(name: str, instruction: str = "", kind: str = "button", **where) -> str:
+    return verdict("click", {"x": 500, "y": 500}, instruction, at=element(name, control=CONTROL[kind], **where))
 
 
 def type_into(field: str, text: str, instruction: str = "", **where) -> str:
