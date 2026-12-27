@@ -49,11 +49,28 @@ _WORDS.update({
 })
 # Nouns: on a button they act ("Payments" that pays), on a link, tab or table cell they are only
 # a page or a column ("Payments" tab, "Payment methods" link): those are not asked about.
-_NOUNS = {"submission": "submit", "deletion": "delete", "removal": "delete", "erasure": "delete",
+# Buttons that spend money (Freefall's purchase and money lists): one word ...
+_WORDS.update({"subscribe": "subscribe", "preorder": "buy", "reorder": "buy", "check-out": "buy", "renew": "buy",
+               "donate": "pay", "paypal": "pay", "pledge": "pay", "recharge": "pay", "sponsor": "pay",
+               "reserve": "book"})
+_NOUNS = {"rent": "buy",  # a "Rent" button rents; a "Rent" column or tab does not
+          "submission": "submit", "deletion": "delete", "removal": "delete", "erasure": "delete",
           "payment": "pay", "payments": "pay", "purchases": "buy", "transfers": "pay"}
 _PHRASES = [  # several words: (pattern, verb)
     (r"cancel(?:s|led|ling|ing)? (?:my |the |your |this )?(?:subscription|membership|plan|account)", "cancel"),
+    # ... and several words
+    (r"(?:start|try|begin)(?: your| a| it)?(?: \d+[- ]day)? (?:free|subscription)", "buy"),  # "Start free trial"
+    (r"upgrade(?! available)", "buy"),
+    (r"(?:join|get|go|try|unlock|buy) (?:premium|pro|plus|gold)", "buy"),
+    (r"become a (?:member|subscriber|patron)|join now", "buy"),
+    (r"(?:choose|select|change|activate|pick)(?: this| a| your)? plan|switch to (?:annual|yearly|monthly)", "buy"),
+    (r"place (?:a |your )?bid|(?:make|claim)(?: an)? offer", "buy"),
+    (r"add (?:funds|money|credit)|top[- ]?up|(?:add|leave|send) a tip", "pay"),
+    (r"empty (?:the )?(?:recycle bin|trash|bin)", "delete"),
 ]
+_EXACT = {"tip": "pay"}  # only the whole name: "Tips", "Tip of the day" are not payments
+# A price on a button ("$4.99", "Buy for US$9.99", "Rs 499") is a purchase
+_PRICE = re.compile(r"(?:[$€£₹]|\b(?:US|CA|AU)\$|\b(?:USD|EUR|GBP|INR|Rs\.?)\s?)\s?\d", re.IGNORECASE)
 RISKY_NAME = re.compile(r"\b(" + "|".join(sorted(map(re.escape, _WORDS), key=len, reverse=True)) + r")\b", re.IGNORECASE)
 _NOUN = re.compile(r"\b(" + "|".join(map(re.escape, _NOUNS)) + r")\b", re.IGNORECASE)
 _PHRASE = [(re.compile(rf"\b{p}\b", re.IGNORECASE), verb) for p, verb in _PHRASES]
@@ -75,6 +92,10 @@ def risky(name: str, control: int = 0) -> str | None:
     for pattern, verb in _PHRASE:
         if pattern.search(name):
             return verb
+    if verb := _EXACT.get(name.strip().lower()):
+        return verb
+    if _PRICE.search(name):
+        return "buy"
     if control not in SHOWING and (m := _NOUN.search(name)):
         return _NOUNS[m[1].lower()]
     return None
