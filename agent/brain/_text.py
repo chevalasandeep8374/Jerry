@@ -95,6 +95,9 @@ _TRAILING_WORD_PUNCT_RE = r"[\s,:\.\-!;।]*"
 _TYPE_INTENT_RE = re.compile(
     r"(?:"
     r"\b(?:type|typing|write|writing|dictate|dictating|fill\s+(?:in|out)|enter\s+text|spell\s+out|search)\b"
+    # "Log in with the username tester", "sign in as tester": the user name has to be typed
+    r"|\b(?:log|sign)\s*(?:in|on)\s+(?:with|as|using)\b"
+    r"|\bwith\s+(?:the|my)\s+(?:user\s*name|e-?mail(?:\s+address)?|name|login|message|subject)\b"
     r"|\b(?:open|go\s+to|goto|visit|navigate\s+to)\s+(?:the\s+|a\s+)?"
     r"(?:(?:https?://|www\.)\S+"
     r"|localhost\b\S*"
