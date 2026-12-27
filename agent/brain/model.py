@@ -25,6 +25,10 @@ DEFAULT_BASELINE_MODEL = "gemini-3.1-flash-lite"
 # Between-task swap resets context to ~800 tokens in <1 ms; capping turns per session avoids
 # unbounded history growth during multi-turn retries (server compression disabled by default
 # because mid-turn sliding-window eviction breaks Live tool-turn continuity on 3.1-flash-live).
+# The model's scroll is in mouse-wheel units (120 = one notch). It sometimes asks for -100, less
+# than one notch: Windows apps move the page by a few pixels or not at all, the next screenshot
+# looks the same, and it asks for -100 again until the run times out. Smaller asks become this.
+MIN_MODEL_SCROLL = int(os.getenv("MIN_MODEL_SCROLL", "360"))  # 3 notches, about 300 pixels
 LIVE_COMPRESS = os.getenv("LIVE_COMPRESS", "0") == "1"
 LIVE_COMPRESS_TRIGGER = int(os.getenv("LIVE_COMPRESS_TRIGGER", "1100"))
 LIVE_COMPRESS_TARGET = int(os.getenv("LIVE_COMPRESS_TARGET", "800"))
@@ -169,7 +173,9 @@ def _build_tools() -> list[types.Tool]:
             parameters=types.Schema(
                 type=types.Type.OBJECT,
                 properties={
-                    "dy": types.Schema(type=types.Type.INTEGER, description="Scroll delta (+ up, - down)."),
+                    "dy": types.Schema(type=types.Type.INTEGER, description=(
+                        "Scroll delta in mouse-wheel units (+ up, - down): 120 is one notch, about "
+                        "100 pixels; about 700 is one screen.")),
                 },
                 required=["dy"],
             ),
@@ -252,6 +258,8 @@ def _function_call_to_command(
             amount = int(round(float(raw_dy)))
         except (TypeError, ValueError):
             amount = 0
+        if 0 < abs(amount) < MIN_MODEL_SCROLL:
+            amount = MIN_MODEL_SCROLL if amount > 0 else -MIN_MODEL_SCROLL
         return Command(
             kind="scroll",
             args={
