@@ -429,7 +429,7 @@ command, wake word, push-to-talk key, or obey everything), `RETARGET=0/1`, `VERI
 Direct commands: "open <app or website>", "close this / this tab / this window / <name>",
 "search <words> [on YouTube]", "scroll up / down", "minimize this / <name>",
 "pause / play the video", "increase / decrease the volume", "set the volume to 60", "mute",
-"press enter", "reload the page", "go back / forward", "new / next / previous tab", "zoom in / out" (browser),
+"press enter", "press 7" (one digit), "reload the page", "go back / forward", "new / next / previous tab", "zoom in / out" (browser),
 "make it full screen" (F in a YouTube tab, otherwise F11), "escape from / exit full screen" (Esc in a YouTube tab, otherwise F11).
 A word said twice counts once ("Pause. Pause." = "pause"). A search with a second step ("search a picture
 and set it as my status") goes to the model. Offline test: `python -m bench.test_direct`.

@@ -56,6 +56,9 @@ _VOLUME = r"(?:(?:the|my|system|laptop|computer) )*(?:volumes?|sounds?|audio)"
 _A_BIT = r"(?: (?:a )?(?:little bit|little|bit|lot|more))*"
 # Keys that mean the same in every program, and shortcuts that every browser knows.
 KEYS = {"enter": "enter", "return": "enter", "tab": "tab", "space": "space", "backspace": "backspace"}
+# "press 7" / "press seven" (Calculator, a menu, a video's number keys): that one key
+KEYS.update({str(d): str(d) for d in range(10)})
+KEYS.update(zip("zero one two three four five six seven eight nine".split(), map(str, range(10))))
 BROWSER_KEYS = {"reload": ["ctrl", "r"], "refresh": ["ctrl", "r"], "go back": ["alt", "left"],
                 "go forward": ["alt", "right"], "next tab": ["ctrl", "tab"],
                 "previous tab": ["ctrl", "shift", "tab"], "new tab": ["ctrl", "t"], "open new tab": ["ctrl", "t"],
