@@ -146,6 +146,8 @@ CHAT_APPS = {"whatsapp", "whatsapp.root", "telegram", "signal", "ms-teams", "tea
 CHAT_TITLE = re.compile(r"^(?:\(\d+\) )?(?:whatsapp|telegram|messenger)\b|\| microsoft teams|"
                         r"^(?:discord|slack) \||- (?:discord|slack)\b", re.IGNORECASE)
 SEND_KEYS = {"ctrl+enter": "send", "alt+s": "send", "delete": "delete", "shift+delete": "delete"}
+# Keys that close a window, a tab or the app: with unsaved work they need approval, like "close"
+CLOSE_KEYS = {"alt+f4", "ctrl+f4", "ctrl+w", "ctrl+shift+w", "ctrl+q"}
 SECRET_WORDS = re.compile(r"\b(password|passcode|passwd|pin|otp|one[- ]time|verification code|security code|"
                           r"cvv|cvc|card number)\b", re.IGNORECASE)
 
@@ -268,6 +270,11 @@ def luhn(digits: str) -> bool:
     return total % 10 == 0
 
 
+def unsaved(title: str) -> bool:
+    """A window title that says there is unsaved work: "*notes.txt - Notepad", "● main.py"."""
+    return title.startswith(("*", "●")) or bool(re.search(r"\b(unsaved|not saved)\b", title, re.IGNORECASE))
+
+
 def _short(text: str) -> str:
     return text if len(text) <= 60 else text[:57] + "..."
 
@@ -321,6 +328,8 @@ def check(kind: str, args: dict, instruction: str, point: tuple[int, int] | None
             verb = "send"  # Enter in a chat sends the message
         if combo == "enter" and not here.title and not here.exe:
             verb = "send"  # we can't see where this Enter goes: it may send something
+        if verb is None and combo in CLOSE_KEYS and unsaved(here.title):
+            verb = "close"  # the same as the "close" command: unsaved work is not thrown away unasked
         if verb is None and here.exe in SETTINGS_APPS:
             verb = "change"
         if verb:
@@ -331,7 +340,7 @@ def check(kind: str, args: dict, instruction: str, point: tuple[int, int] | None
 
     if kind == "close" and args.get("what") == "window":
         title = str(args.get("title", ""))
-        if title.startswith(("*", "●")) or re.search(r"\b(unsaved|not saved)\b", title, re.IGNORECASE):
+        if unsaved(title):
             return Block("needs_approval", Need("close", f"close|{args.get('hwnd')}|{title}", "close",
                                                f"'{_short(title)}' has unsaved work. Should I close it?",
                                                {"window": title}))
