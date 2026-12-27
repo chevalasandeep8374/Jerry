@@ -107,6 +107,48 @@ def test_answer_said_before_the_question_is_not_an_answer(delete_button):
     asyncio.run(go())
 
 
+def test_answer_whose_speech_began_before_the_question_is_not_an_answer(delete_button):
+    """The same with Jerry's real signals: listen.py logs speech_start when the user begins and
+    speech_end when they stop; the final text (its Intent made now) comes after the question."""
+    async def go():
+        r = Run()
+        heard: LatestSlot[Intent] = LatestSlot()
+        commands: LatestSlot[Intent] = LatestSlot()
+        r.state.metrics.log("speech_start", utterance_id=1)  # the user begins "yes, delete it" ...
+        await asyncio.sleep(0.05)
+        await ask_to_delete(r)                               # ... Jerry asks meanwhile ...
+        r.state.metrics.log("speech_end", source="vad", text="Yes, delete it.")
+        loop = asyncio.create_task(talk.run(heard, commands, r.state))
+        heard.put(Intent("Yes, delete it.", new_version(), True, now()))
+        await asyncio.sleep(0.3)
+        assert not r.clicks(), "an answer begun before the question approved the click"
+        await asyncio.sleep(talk.Given.SAME_S)  # a person says it again (sooner = speech-to-text repeating itself)
+        r.state.metrics.log("speech_start", utterance_id=2)  # now the user answers the question
+        r.state.metrics.log("speech_end", source="vad", text="Yes, delete it.")
+        heard.put(Intent("Yes, delete it.", new_version(), True, now()))
+        await asyncio.sleep(0.3)
+        loop.cancel()
+        assert len(r.clicks()) == 1, "the real answer, said after the question, must still work"
+    asyncio.run(go())
+
+
+def test_typed_answer_after_the_question_works(delete_button):
+    """A typed 'yes, delete it' has no speech: its own time decides (old speech does not block it)."""
+    async def go():
+        r = Run()
+        r.state.metrics.log("speech_start", utterance_id=1)
+        r.state.metrics.log("speech_end", source="vad", text="delete the first email")
+        await asyncio.sleep(0.05)
+        await ask_to_delete(r)
+        heard: LatestSlot[Intent] = LatestSlot()
+        loop = asyncio.create_task(talk.run(heard, LatestSlot(), r.state))
+        heard.put(Intent("yes, delete it", new_version(), True, now()))
+        await asyncio.sleep(0.3)
+        loop.cancel()
+        assert len(r.clicks()) == 1
+    asyncio.run(go())
+
+
 def test_stop_right_after_yes_stops_the_action(delete_button):
     """Freefall test_stop_before_send idea: "yes, delete it" and at once "stop" (or Esc):
     the approved click must not happen."""

@@ -55,6 +55,7 @@ _lock = threading.Lock()
 _state: SharedState | None = None
 _loop: asyncio.AbstractEventLoop | None = None
 _timer: asyncio.TimerHandle | None = None
+_speech: list[float | None] = [None, None]  # start and end of the user's latest sentence (listen.py)
 
 
 def log(event: str, **fields) -> None:
@@ -124,12 +125,25 @@ def clear(reason: str) -> None:
         _end("approval_cancelled", "", reason=reason)
 
 
-def hear(text: str) -> bool:
+def _said_before(request: Request, said_at: float | None) -> bool:
+    """Was this sentence begun before Jerry asked? Then it answers something else ("yes, delete it"
+    said out of habit, or about the last thing), even if its text arrives after the question."""
+    if said_at is not None and said_at < request.made:
+        return True
+    start, end = _speech
+    return start is not None and start < request.made and (end is None or end >= request.made)
+
+
+def hear(text: str, said_at: float | None = None) -> bool:
     """A sentence the user said (or typed) while Jerry waits. True if it was taken as the answer
-    (then it is not a command). Only "yes, <verb> it" approves."""
+    (then it is not a command). Only "yes, <verb> it" approves, and only if it was said after
+    the question (said_at: when the sentence was made; its start is known from listen.py)."""
     if pending is None:
         return False
     said = _HEY.sub("", text.strip()).strip(" .!?")
+    if _said_before(pending, said_at):
+        log("approval_ignored", text=said, wanted=pending.phrase, why="said before the question")
+        return True
     if re.fullmatch(rf"{_YES}[\s,.!]+(?:please )?(?:go ahead and )?{pending.verb}(?: it| this| that| the email| the message)?"
                     rf"(?: now| please)?", said, re.IGNORECASE):
         _grant("voice", said)
@@ -283,6 +297,10 @@ async def send_email(draft: mail.Draft, fp: str) -> None:
 
 def _on_event(t: float, event: str, fields: dict) -> None:
     """Metrics subscriber (any thread)."""
+    if event == "speech_start":
+        _speech[:] = [t, None]
+    elif event == "speech_end" and fields.get("source") != "text":
+        _speech[1] = t
     if event == "cancelled" and fields.get("reason") in STOP_REASONS:
         _loop.call_soon_threadsafe(clear, "stopped")
     elif event == "command_executed" and fields.get("kind") == "open" and (fields.get("args") or {}).get("email"):
@@ -296,6 +314,7 @@ def start(state: SharedState) -> None:
     global _state, _loop, pending
     _state, _loop, pending = state, asyncio.get_running_loop(), None
     _tokens.clear()
+    _speech[:] = [None, None]
     state.metrics.subscribe(_on_event)
 
 
