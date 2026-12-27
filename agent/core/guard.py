@@ -154,7 +154,8 @@ TERMINALS = {"cmd", "powershell", "pwsh", "powershell_ise", "conhost", "opencons
 # Keys that close a window, a tab or the app: with unsaved work they need approval, like "close"
 CLOSE_KEYS = {"alt+f4", "ctrl+f4", "ctrl+w", "ctrl+shift+w", "ctrl+q"}
 SECRET_WORDS = re.compile(r"\b(password|passcode|passwd|pin|otp|one[- ]time|verification code|security code|"
-                          r"cvv|cvc|card number)\b", re.IGNORECASE)
+                          r"authentication code|auth code|login code|log-?in code|sign[- ]?in code|access code|"
+                          r"recovery code|backup code|2fa|mfa|two[- ]factor|cvv|cvc|card number)\b", re.IGNORECASE)
 
 
 @dataclass
@@ -259,10 +260,13 @@ def focused() -> Element:
 
 def looks_secret(text: str, instruction: str, field_name: str) -> bool:
     """A card number, an OTP / PIN / CVV, or anything the instruction calls a password."""
-    digits = re.sub(r"[ -]", "", text)
-    if re.fullmatch(r"\d{13,19}", digits) and luhn(digits):
-        return True
-    if SECRET_WORDS.search(instruction) or SECRET_WORDS.search(field_name):
+    for line in text.splitlines() or [text]:  # "4111 1111 1111 1111\n12/27\n123": each line by itself
+        digits = re.sub(r"[ -]", "", line)
+        if re.fullmatch(r"\d{13,19}", digits) and luhn(digits):
+            return True
+    # The instruction without the text itself: 'type "password" in the search box' is a search
+    said = instruction.replace(text.strip(), " ") if text.strip() else instruction
+    if SECRET_WORDS.search(said) or SECRET_WORDS.search(field_name):
         return True  # "type my password ...", or the field is called "OTP" / "PIN" / "CVV"
     return False
 
