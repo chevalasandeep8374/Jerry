@@ -14,8 +14,17 @@ Every decision is made by Jerry's own code: `guard.py`, `approval.py`, `talk.py`
 `observe.py`, `elements.py`, `execute.py`, `infer.py`, `listen.py`, `wake.py`.
 
 A failing test here is a real finding about Jerry, not a broken test: tests are not weakened to
-pass. Known open findings are listed in the branch's report. One test is marked `xfail` on
-purpose ("type hello world" goes to the model by design).
+pass. Open findings (7 failing tests):
+- `test_change_detection.py` (4): one typed letter, a changed button label or a ticked checkbox
+  change Jerry's 64x36 change thumbnail by 0.0, so such a frame does not count as "changed".
+  Not fixed yet: more sensitivity means more frames and model calls (a blinking caret); it
+  needs a live test first.
+- `test_instant_everyday.py` (3): "open downloads" (Jerry opens only Start menu apps and
+  https:// sites), "open chrome and notepad" and "open calculator and add 2 and 2" are not split
+  into steps (only "... and then ..." is); they go to the model, slower but not wrong.
+
+Marked `xfail` on purpose (Jerry differs from Freefall by design): "type hello world" goes to
+the model; a "Book" button asks; "Reply" / "Forward" do not ask (the Send click does).
 
 Not run here (they need the cloud, real key presses or cost money):
 `bench/test_esc.py`, `test_idle_stop.py`, `test_memory_tokens.py`, `test_plan_stt.py`,
