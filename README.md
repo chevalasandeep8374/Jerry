@@ -488,6 +488,7 @@ One command runs every offline test: Jerry's own test scripts (`bench/test_*.py`
 no cloud and no real key presses) and the tests adapted from Freefall (`tests/freefall_adapted/`).
 No API key is used (the tests set a fake one, so a cloud call would fail, not cost money),
 `DRY_RUN=1`, nothing is clicked or typed. About 4 minutes. See `tests/README.md`.
+What these tests found and fixed, with the benchmark results: `bench/freefall_adapted/REPORT.md`.
 
 ## Logs
 
