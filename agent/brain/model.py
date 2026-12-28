@@ -29,6 +29,15 @@ DEFAULT_BASELINE_MODEL = "gemini-3.1-flash-lite"
 # than one notch: Windows apps move the page by a few pixels or not at all, the next screenshot
 # looks the same, and it asks for -100 again until the run times out. Smaller asks become this.
 MIN_MODEL_SCROLL = int(os.getenv("MIN_MODEL_SCROLL", "360"))  # 3 notches, about 300 pixels
+# The Live model sometimes takes a request and never answers: no reply, no error, and the task
+# used to sit there until it timed out. With no first reply after this long, the request goes
+# again on a fresh session (the warm standby). Of 1,994 answers in bench/logs 17 took over 3 s
+# and 6 over 4 s; 0 turns the re-send off.
+LIVE_FIRST_REPLY_S = float(os.getenv("LIVE_FIRST_REPLY_S", "4.0"))
+
+
+class NoReply(Exception):
+    """The Live model took the request and sent nothing back in time."""
 LIVE_COMPRESS = os.getenv("LIVE_COMPRESS", "0") == "1"
 LIVE_COMPRESS_TRIGGER = int(os.getenv("LIVE_COMPRESS_TRIGGER", "1100"))
 LIVE_COMPRESS_TARGET = int(os.getenv("LIVE_COMPRESS_TARGET", "800"))
@@ -896,8 +905,28 @@ class ModelClient:
                         turn_complete=True,
                     )
                     self._session_last_activity_ts = now()
+                    sent_ts = now()
 
-                    async for msg in session.receive():
+                    replies = session.receive().__aiter__()
+                    while True:
+                        try:
+                            if first_token_logged or LIVE_FIRST_REPLY_S <= 0:
+                                msg = await replies.__anext__()
+                            else:
+                                left = max(0.0, sent_ts + LIVE_FIRST_REPLY_S - now())
+                                msg = await asyncio.wait_for(replies.__anext__(), timeout=left)
+                        except StopAsyncIteration:
+                            break
+                        except asyncio.TimeoutError:
+                            self._log(
+                                "live_no_reply",
+                                model=self.live_model,
+                                frame_id=frame.id,
+                                intent_version=intent_version,
+                                attempt=attempt,
+                                waited_ms=round((now() - sent_ts) * 1000, 1),
+                            )
+                            raise NoReply(f"no reply in {LIVE_FIRST_REPLY_S:g} s")
                         if msg.go_away is not None:
                             self._should_reconnect = True
                         if getattr(msg, "usage_metadata", None) is not None:
