@@ -68,7 +68,7 @@ One commit per bug. "Before → after" is the test that found it.
 | 520ab0e | "Press 7" waited for the model | 5 → 3 failing in that file |
 | 55ddb69 | "Click the page it links to" was taken as a sentence cut off after "to"; nothing happened | 7/11 → 11/11 |
 | 9761ce8 | "Log in with the username tester" was blocked from typing the user name | 6/10 → 10/10 |
-| 10533ab | The model's scroll of -100 (less than one wheel notch) barely moved the page; the scroll task timed out | 2/5 → 5/5 offline; real model see 4.1 |
+| 10533ab | The model's scroll of -100 (less than one wheel notch) barely moved the page; the scroll task timed out | 2/5 → 5/5 offline; real clicks 0/5 → 5/5 (4.1) |
 | 5191df2 | When the live model never answered a request, Jerry waited about 22 s and did nothing | 2/4 → 4/4 offline; real model see 4.5 |
 
 The two commits that changed what Jerry writes to its logs or how approvals are heard
@@ -95,7 +95,21 @@ asked for scrolls of -100, less than one wheel notch, and the page did not move.
 answered (2/2). In that re-check the model did not answer at all in 6 of 10 runs (both agents),
 which led to 4.5. The model answered more slowly for both agents that day than on 2026-12-23.
 
-Full tables: `bench/results.md`. Re-check: `bench/results_scrollfix.json`.
+Final run of `scroll_bottom` with both fixes (real clicks, N=5, 2026-12-28): the model answered
+every request, so the re-send was not needed.
+
+| | Jerry | Comparison agent |
+|---|---|---|
+| Tasks done | **5/5** (0/5 before the fix) | 0/5 |
+| First action | 702 / 1,047 | 2,296 / 2,777 |
+| Task time | 5,182 / 5,408 | - |
+| Model calls per run | 5.0 | 1.0 |
+
+Jerry scrolled -700 three times and clicked "Back to top" in every run. The comparison agent
+scrolled once and stopped, as on 2026-12-23 (it answers once per screenshot).
+
+Full tables: `bench/results.md`. Re-checks: `bench/results_scrollfix.json`,
+`bench/results_scrollfix2.json`.
 
 ### 4.2 Element pick: Freefall's planner cases on Windows (real model, no clicks, N=5)
 
@@ -170,7 +184,6 @@ asked a third time and acted at 9.1 s. Before, a silent run did nothing until it
   10 minutes. It passed in every later run (about 22 s each); the cause is not known.
 
 **Before merging into `main`:**
-- `scroll_bottom` should be run once more with real clicks, now that the re-send is in.
 - The comparison agent did not get the re-send, so a silent model still fails it. Keep this in
   mind when comparing the two agents.
 - `main` is unchanged: merging needs the owner's approval.
