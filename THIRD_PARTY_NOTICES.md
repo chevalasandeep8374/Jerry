@@ -10,11 +10,11 @@ What was taken from Freefall:
 
 | In Jerry | From Freefall | How |
 |---|---|---|
-| `tests/freefall_adapted/data/voice/*.wav`, `data/voice_bench/*.wav` | `tests/fixtures/voice/`, the voice benchmark clips | copied unchanged (synthetic voices, 16 kHz mono) |
-| `tests/freefall_adapted/freefall_data.py` | word and button lists from Freefall's safety tests (purchases, money, sign-in, secret fields, Hinglish requests, everyday clicks and typing) | copied lists, some items left out (noted in the file) |
-| `bench/freefall_adapted/data/element_cases.json` | `benchmarks/latency/planner-cases.json` | converted: macOS roles and apps mapped to Windows |
-| `bench/freefall_adapted/INVENTORY.md` | the list of Freefall's test files, with the first line of each file's description | a table made from Freefall's files |
-| the other files in `tests/freefall_adapted/` and `bench/freefall_adapted/` | test ideas (approval type-ahead, repeated sends, stale elements, change detection, everyday requests, replay of runs) | rewritten from scratch for Jerry's own code |
+| `tests/test_sets/data/voice/*.wav`, `data/voice_bench/*.wav` | `tests/fixtures/voice/`, the voice benchmark clips | copied unchanged (synthetic voices, 16 kHz mono) |
+| `tests/test_sets/freefall_data.py` | word and button lists from Freefall's safety tests (purchases, money, sign-in, secret fields, Hinglish requests, everyday clicks and typing) | copied lists, some items left out (noted in the file) |
+| `bench/test_sets/data/element_cases.json` | `benchmarks/latency/planner-cases.json` | converted: macOS roles and apps mapped to Windows |
+| `bench/test_sets/INVENTORY.md` | the list of Freefall's test files, with the first line of each file's description | a table made from Freefall's files |
+| the other files in `tests/test_sets/` and `bench/test_sets/` | test ideas (approval type-ahead, repeated sends, stale elements, change detection, everyday requests, replay of runs) | rewritten from scratch for Jerry's own code |
 
 The licence, as it appears in Freefall:
 

@@ -485,10 +485,10 @@ in the same file.
 ### Offline tests: `python -m pytest`
 
 One command runs every offline test: Jerry's own test scripts (`bench/test_*.py`, the ones that need
-no cloud and no real key presses) and the tests adapted from Freefall (`tests/freefall_adapted/`).
+no cloud and no real key presses) and the tests adapted from Freefall (`tests/test_sets/`).
 No API key is used (the tests set a fake one, so a cloud call would fail, not cost money),
 `DRY_RUN=1`, nothing is clicked or typed. About 4 minutes. See `tests/README.md`.
-What these tests found and fixed, with the benchmark results: `bench/freefall_adapted/REPORT.md`.
+What these tests found and fixed, with the benchmark results: `bench/test_sets/REPORT.md`.
 
 ## Logs
 
@@ -821,9 +821,9 @@ baseline/               sequential agent (+ temp_mock.py, only used if agent/bra
 bench/                  tasks, test page, runners (run_bench, voice_bench, webrtc_latency),
                         test_retarget.py, test_direct.py, test_talk.py, test_buttons.py, test_video.py,
                         test_brain_text.py, test_prefill.py, test_esc.py, safety_test.py, results
-bench/freefall_adapted/ benchmarks from Freefall's ideas: replay.py (latency per stage from any log),
+bench/test_sets/        benchmarks from Freefall's ideas: replay.py (latency per stage from any log),
                         element_pick.py and voice_clips.py (real model / speech-to-text, cost money)
-tests/                  python -m pytest: test_jerry_suites.py + freefall_adapted/ (see tests/README.md)
+tests/                  python -m pytest: test_jerry_suites.py + test_sets/ (see tests/README.md)
 ```
 
 ## Credits

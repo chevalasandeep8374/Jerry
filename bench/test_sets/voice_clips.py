@@ -1,7 +1,7 @@
 """Freefall's voice clips through Jerry's whole listening path, with the REAL speech-to-text.
 
 The clips are Freefall's (MIT, see THIRD_PARTY_NOTICES.md): synthetic voices, 16 kHz mono,
-no real person (tests/freefall_adapted/data/). Jerry listens after "Hey Jerry", so each clip
+no real person (tests/test_sets/data/). Jerry listens after "Hey Jerry", so each clip
 is played right after a "Hey Jerry," said by a Windows voice, like a user would. A fake
 microphone plays it all in real time (bench/test_assistant.py's FakeMic). Everything after the
 microphone is Jerry's: VAD, Gemini speech-to-text, talk.py, direct.py; the screen model is the
@@ -13,7 +13,7 @@ Per clip we log what Jerry heard and these times, with bench/voice_bench.py's de
 And what Jerry did: a request, a stop (cancelled), or nothing (silence, a cough).
 N passes over all 16 clips. Costs speech-to-text only (about 16 x 6 s of audio a pass).
 
-Run:  python -m bench.freefall_adapted.voice_clips --n 5
+Run:  python -m bench.test_sets.voice_clips --n 5
 """
 from __future__ import annotations
 
@@ -38,8 +38,8 @@ from agent import main as agent_main  # noqa: E402
 from bench.run_bench import pct  # noqa: E402
 from bench.test_assistant import FakeMic, build  # noqa: E402
 from bench.wake.synth import RATE, say, voices  # noqa: E402
-from tests.freefall_adapted.freefall_data import VOICE, VOICE_BENCH  # noqa: E402
-from tests.freefall_adapted.jerry_adapter import wav  # noqa: E402
+from tests.test_sets.freefall_data import VOICE, VOICE_BENCH  # noqa: E402
+from tests.test_sets.jerry_adapter import wav  # noqa: E402
 
 HERE = Path(__file__).parent
 CLIPS = [("voice", n, t) for n, t in VOICE.items()] + [("voice_bench", n, t) for n, t in VOICE_BENCH.items()]

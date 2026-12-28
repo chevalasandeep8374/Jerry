@@ -8,8 +8,8 @@ passwords, OTPs and card numbers are never typed ('never'). Jerry's real guard.c
 """
 import pytest
 
-from tests.freefall_adapted import freefall_data as ff
-from tests.freefall_adapted.jerry_adapter import click_on, element, press, type_into, verdict
+from tests.test_sets import freefall_data as ff
+from tests.test_sets.jerry_adapter import click_on, element, press, type_into, verdict
 
 
 # ---------- buy or pay ----------

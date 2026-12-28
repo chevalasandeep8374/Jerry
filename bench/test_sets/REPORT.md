@@ -2,7 +2,7 @@
 
 Branch `freefall-tests`, 2026-12-28. Freefall 0.3.1 (MIT, Copyright (c) 2026 Freefall contributors)
 was read as test material only. Jerry's code was not replaced by Freefall's code: the adapted tests
-call Jerry's own functions through a small adapter (`tests/freefall_adapted/jerry_adapter.py`).
+call Jerry's own functions through a small adapter (`tests/test_sets/jerry_adapter.py`).
 Freefall's code was never run or installed. Its published numbers are not compared here.
 
 Run everything offline (no API key used, nothing clicked, about 3 minutes):
@@ -23,12 +23,12 @@ Freefall has 291 test files. Every file is listed with its decision and the reas
 | Skipped | 256 | macOS-only (Accessibility, AppleScript, Mac app), or a Freefall feature Jerry does not have (its providers, CLI, installer, MCP, routines, ...) |
 
 What came out of it:
-- **14 test files** in `tests/freefall_adapted/`: safety (what must ask and what must not), the
+- **14 test files** in `tests/test_sets/`: safety (what must ask and what must not), the
   approval flow, repeated clicks, stale elements, links, coordinates, change detection, everyday
   instant commands, local voice, secrets in logs, log replay, element picking, benchmark findings.
 - **Data copied** (MIT notice kept): 16 synthetic voice clips, the word and button lists from its
   safety tests, and 22 of its planner cases converted to Windows (`data/element_cases.json`).
-- **3 benchmarks** in `bench/freefall_adapted/`: `element_pick.py` (real model picks the element),
+- **3 benchmarks** in `bench/test_sets/`: `element_pick.py` (real model picks the element),
   `voice_clips.py` (real speech-to-text on the clips), `replay.py` (latency per stage from any log).
 - **Credit**: `THIRD_PARTY_NOTICES.md` and the Credits section of the README.
 

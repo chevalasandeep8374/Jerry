@@ -14,8 +14,8 @@ One request = the events from one speech_end to the next. Requests that Jerry di
 model (direct.py: "open YouTube", "scroll down") have no model stages. Nothing is run again:
 this only reads logs. No cloud, no clicks.
 
-Run:  python -m bench.freefall_adapted.replay bench/logs/run_20261227_210913.jsonl [more logs ...]
-      python -m bench.freefall_adapted.replay --last 10        (the 10 newest logs)
+Run:  python -m bench.test_sets.replay bench/logs/run_20261227_210913.jsonl [more logs ...]
+      python -m bench.test_sets.replay --last 10        (the 10 newest logs)
 """
 from __future__ import annotations
 

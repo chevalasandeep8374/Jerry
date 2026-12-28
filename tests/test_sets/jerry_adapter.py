@@ -75,7 +75,7 @@ def press(keys: str, instruction: str = "", **where) -> str:
 
 # ---------- logs ----------
 
-def new_metrics(name: str = "freefall_adapted") -> Metrics:
+def new_metrics(name: str = "test_sets") -> Metrics:
     """A Metrics that writes to a fresh temporary file (never bench/logs)."""
     folder = tempfile.mkdtemp(prefix="jerry_ff_")
     return Metrics(name, log_dir=folder)
