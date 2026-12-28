@@ -429,7 +429,7 @@ command, wake word, push-to-talk key, or obey everything), `RETARGET=0/1`, `VERI
 Direct commands: "open <app or website>", "close this / this tab / this window / <name>",
 "search <words> [on YouTube]", "scroll up / down", "minimize this / <name>",
 "pause / play the video", "increase / decrease the volume", "set the volume to 60", "mute",
-"press enter", "reload the page", "go back / forward", "new / next / previous tab",
+"press enter", "press 7" (one digit), "reload the page", "go back / forward", "new / next / previous tab", "zoom in / out" (browser),
 "make it full screen" (F in a YouTube tab, otherwise F11), "escape from / exit full screen" (Esc in a YouTube tab, otherwise F11).
 A word said twice counts once ("Pause. Pause." = "pause"). A search with a second step ("search a picture
 and set it as my status") goes to the model. Offline test: `python -m bench.test_direct`.
@@ -481,6 +481,14 @@ in the same file.
   `--recordable`), the click is refused (`command_blocked`, reason `overlay`).
 - "Close" never picks the agent's own terminal, closes one tab or window at a time, and
   closes windows politely: the app can still ask to save. (Un)installers are never opened.
+
+### Offline tests: `python -m pytest`
+
+One command runs every offline test: Jerry's own test scripts (`bench/test_*.py`, the ones that need
+no cloud and no real key presses) and the tests adapted from Freefall (`tests/freefall_adapted/`).
+No API key is used (the tests set a fake one, so a cloud call would fail, not cost money),
+`DRY_RUN=1`, nothing is clicked or typed. About 4 minutes. See `tests/README.md`.
+What these tests found and fixed, with the benchmark results: `bench/freefall_adapted/REPORT.md`.
 
 ## Logs
 
@@ -541,62 +549,62 @@ end-of-speech detection notices.
 ## Results
 
 <!-- RESULTS:START -->
-Mode: **real model**, N=5 runs per task per agent, run on 2026-12-23 02:18. Both agents use the same model (gemini-3.1-flash-live-preview) with the same Live settings (thinking_budget=0, medium media resolution, temperature 0).
+Mode: **real model**, N=5 runs per task per agent, run on 2026-12-27 23:11. Both agents use the same model (gemini-3.1-flash-live-preview) with the same Live settings (thinking_budget=0, medium media resolution, temperature 0).
 
 Every timing is **p50 / p95 (min–max)** in ms.
 
 | Task | Agent | Success | First action (ms) | Model's first command (ms) | Task time (ms) | Model calls / run | Stale drops | Wrong actions |
 |---|---|---|---|---|---|---|---|---|
-| click_save | baseline | 5/5 | 1,357 / 1,840 (1,180–1,905) | 901 / 1,244 (754–1,326) | 1,352 / 1,835 (1,175–1,900) | 1.0 | 0 | 0 |
-| click_save | concurrent | 5/5 | 566 / 711 (541–722) | 511 / 644 (485–655) | 554 / 705 (531–717) | 2.0 | 0 | 0 |
-| multi_step_form | baseline | 5/5 | 1,413 / 1,540 (1,317–1,546) | 910 / 969 (886–972) | 1,523 / 1,646 (1,418–1,651) | 1.0 | 0 | 0 |
-| multi_step_form | concurrent | 5/5 | 758 / 769 (720–769) | 681 / 709 (648–710) | 960 / 969 (918–971) | 2.0 | 0 | 0 |
-| moving_button | baseline | 0/5 | 1,260 / 1,390 (1,164–1,410) | 750 / 969 (707–994) | - | 1.0 | 0 | 5 |
-| moving_button | concurrent | 5/5 | 764 / 803 (619–805) | 647 / 683 (486–689) | 756 / 796 (610–799) | 2.0 | 0 | 0 |
-| moving_lookalike | baseline | 0/5 | 1,244 / 1,609 (1,197–1,629) | 784 / 931 (729–936) | - | 1.0 | 0 | 5 |
-| moving_lookalike | concurrent | 5/5 | 654 / 765 (624–790) | 528 / 638 (498–655) | 641 / 756 (614–780) | 2.0 | 0 | 0 |
-| change_mind | baseline | 0/5 | 817 / 1,440 (597–1,579) | 301 / 993 (150–1,154) | - | 1.0 | 0 | 5 |
-| change_mind | concurrent | 5/5 | 676 / 708 (588–714) | 591 / 643 (530–647) | 1,064 / 1,100 (970–1,104) | 3.0 | 0 | 0 |
-| open_report | baseline | 5/5 | 1,225 / 1,495 (1,127–1,534) | 743 / 898 (694–908) | 1,219 / 1,489 (1,121–1,528) | 1.0 | 0 | 0 |
-| open_report | concurrent | 5/5 | 680 / 1,256 (581–1,363) | 626 / 1,201 (518–1,309) | 670 / 1,255 (573–1,365) | 2.0 | 0 | 0 |
-| scroll_bottom | baseline | 0/5 | 1,217 / 1,402 (1,149–1,409) | 754 / 765 (722–768) | - | 1.6 | 0 | 0 |
-| scroll_bottom | concurrent | 5/5 | 553 / 635 (505–648) | 538 / 622 (492–635) | 5,716 / 6,804 (4,796–6,978) | 5.6 | 1 | 0 |
-| **all tasks** | baseline | 15/35 | 1,307 / 1,595 (597–1,905) | 784 / 1,042 (150–1,326) | 1,418 / 1,725 (1,121–1,900) | 1.1 | 0 | 15 |
-| **all tasks** | concurrent | 35/35 | 667 / 812 (505–1,363) | 600 / 728 (485–1,309) | 799 / 5,834 (531–6,978) | 2.7 | 1 | 0 |
+| click_save | baseline | 5/5 | 1,654 / 1,799 (1,505–1,808) | 1,009 / 1,285 (876–1,310) | 1,647 / 1,792 (1,499–1,801) | 1.0 | 0 | 0 |
+| click_save | concurrent | 5/5 | 782 / 871 (622–890) | 705 / 792 (565–812) | 761 / 855 (613–874) | 2.0 | 1 | 0 |
+| multi_step_form | baseline | 5/5 | 1,700 / 2,101 (1,478–2,148) | 1,243 / 1,413 (993–1,432) | 1,868 / 2,265 (1,644–2,313) | 1.0 | 0 | 0 |
+| multi_step_form | concurrent | 5/5 | 813 / 1,364 (775–1,465) | 726 / 1,295 (699–1,397) | 1,405 / 1,966 (1,303–2,065) | 2.0 | 0 | 0 |
+| moving_button | baseline | 0/5 | 1,696 / 2,194 (1,592–2,204) | 1,230 / 1,470 (1,000–1,473) | - | 1.0 | 0 | 5 |
+| moving_button | concurrent | 5/5 | 874 / 1,043 (696–1,050) | 722 / 883 (519–883) | 858 / 1,037 (694–1,043) | 2.0 | 0 | 0 |
+| moving_lookalike | baseline | 0/5 | 1,658 / 1,944 (1,393–1,999) | 985 / 1,439 (958–1,550) | - | 1.0 | 0 | 5 |
+| moving_lookalike | concurrent | 5/5 | 749 / 898 (662–935) | 577 / 738 (533–776) | 730 / 886 (656–924) | 2.0 | 0 | 0 |
+| change_mind | baseline | 0/5 | 1,626 / 2,222 (1,438–2,348) | 836 / 964 (642–964) | - | 1.0 | 0 | 5 |
+| change_mind | concurrent | 5/5 | 888 / 1,050 (684–1,079) | 819 / 985 (600–1,016) | 1,279 / 1,431 (1,051–1,458) | 3.0 | 0 | 0 |
+| open_report | baseline | 5/5 | 2,029 / 2,321 (1,673–2,324) | 1,263 / 1,535 (911–1,553) | 2,022 / 2,314 (1,666–2,317) | 1.0 | 0 | 0 |
+| open_report | concurrent | 5/5 | 983 / 1,034 (804–1,035) | 921 / 953 (713–957) | 966 / 1,019 (787–1,020) | 2.0 | 0 | 0 |
+| scroll_bottom | baseline | 1/5 | 2,303 / 3,093 (2,016–3,101) | 1,531 / 2,253 (1,078–2,284) | 9,059 / 9,059 (9,059–9,059) | 1.6 | 0 | 0 |
+| scroll_bottom | concurrent | 0/5 | 798 / 940 (618–973) | 784 / 923 (602–955) | - | 8.0 | 0 | 0 |
+| **all tasks** | baseline | 16/35 | 1,725 / 2,562 (1,393–3,101) | 1,087 / 1,726 (642–2,284) | 1,798 / 4,002 (1,499–9,059) | 1.1 | 0 | 15 |
+| **all tasks** | concurrent | 30/35 | 813 / 1,059 (618–1,465) | 770 / 975 (519–1,397) | 964 / 1,519 (613–2,065) | 3.0 | 1 | 0 |
 
-Time to first action (p50, all tasks): **667 ms** concurrent vs **1,307 ms** baseline (2.0x faster).
+Time to first action (p50, all tasks): **813 ms** concurrent vs **1,725 ms** baseline (2.1x faster).
 
 **Where the time to first action goes** (all tasks, p50 / p95 (min–max), ms)
 
 | Agent | Instruction → request sent | Model: request sent → first command | Command parsed → executed |
 |---|---|---|---|
-| baseline | 135 / 153 (114–157) | 685 / 832 (565–1,194) | 482 / 670 (407–693) |
-| concurrent | 31 / 55 (17–58) | 561 / 690 (451–1,262) | 66 / 134 (13–145) |
+| baseline | 185 / 208 (175–353) | 1,057 / 1,684 (687–2,084) | 681 / 935 (417–1,385) |
+| concurrent | 40 / 57 (22–60) | 723 / 937 (485–1,357) | 78 / 169 (14–177) |
 
 **Cost and back pressure** (mean per run; *per successful task* = total spent, failed runs included, divided by successes)
 
 | Task | Agent | Model calls | Tokens in | Tokens out | Cached tokens | Frames sent / captured |
 |---|---|---|---|---|---|---|
-| click_save | baseline | 1.0 | 1,107 | 4 | 0 | 1 / 1 |
-| click_save | concurrent | 2.0 | 2,645 | 8 | 0 | 2 / 128 |
-| multi_step_form | baseline | 1.0 | 1,128 | 4 | 0 | 1 / 1 |
-| multi_step_form | concurrent | 2.0 | 2,841 | 8 | 0 | 6 / 130 |
-| moving_button | baseline | 1.0 | 1,107 | 4 | 0 | 1 / 1 |
-| moving_button | concurrent | 2.0 | 4,218 | 24 | 0 | 3 / 141 |
-| moving_lookalike | baseline | 1.0 | 1,107 | 4 | 0 | 1 / 1 |
-| moving_lookalike | concurrent | 2.0 | 4,218 | 24 | 0 | 3 / 140 |
-| change_mind | baseline | 1.0 | 1,107 | 4 | 0 | 1 / 1 |
-| change_mind | concurrent | 3.0 | 2,656 | 8 | 0 | 2 / 142 |
-| open_report | baseline | 1.0 | 1,113 | 4 | 0 | 1 / 1 |
-| open_report | concurrent | 2.0 | 2,669 | 8 | 0 | 2 / 142 |
-| scroll_bottom | baseline | 1.6 | 1,984 | 11 | 0 | 2 / 2 |
-| scroll_bottom | concurrent | 5.6 | 3,075 | 11 | 0 | 9 / 249 |
-| **all tasks** | baseline | 1.1 | 1,236 | 5 | 0 | 1 / 1 |
-| **all tasks** | concurrent | 2.7 | 3,189 | 13 | 0 | 4 / 153 |
-| **per successful task** | baseline (15/35) | 2.5 | 2,884 | 12 | 0 | 3 / 3 |
-| **per successful task** | concurrent (35/35) | 2.7 | 3,189 | 13 | 0 | 4 / 153 |
+| click_save | baseline | 1.0 | 1,184 | 4 | 0 | 1 / 1 |
+| click_save | concurrent | 2.0 | 2,799 | 8 | 0 | 2 / 164 |
+| multi_step_form | baseline | 1.0 | 1,205 | 4 | 0 | 1 / 1 |
+| multi_step_form | concurrent | 2.0 | 2,995 | 8 | 0 | 7 / 99 |
+| moving_button | baseline | 1.0 | 1,184 | 4 | 0 | 1 / 1 |
+| moving_button | concurrent | 2.0 | 4,449 | 24 | 0 | 4 / 119 |
+| moving_lookalike | baseline | 1.0 | 1,184 | 4 | 0 | 1 / 1 |
+| moving_lookalike | concurrent | 2.0 | 4,449 | 24 | 0 | 3 / 117 |
+| change_mind | baseline | 1.0 | 1,184 | 4 | 0 | 1 / 1 |
+| change_mind | concurrent | 3.0 | 2,810 | 8 | 0 | 2 / 135 |
+| open_report | baseline | 1.0 | 1,190 | 4 | 0 | 1 / 1 |
+| open_report | concurrent | 2.0 | 2,823 | 8 | 0 | 2 / 126 |
+| scroll_bottom | baseline | 1.6 | 2,107 | 11 | 0 | 2 / 2 |
+| scroll_bottom | concurrent | 8.0 | - | - | - | 10 / 415 |
+| **all tasks** | baseline | 1.1 | 1,320 | 5 | 0 | 1 / 1 |
+| **all tasks** | concurrent | 3.0 | 3,388 | 13 | 0 | 4 / 168 |
+| **per successful task** | baseline (16/35) | 2.4 | 2,887 | 11 | 0 | 2 / 2 |
+| **per successful task** | concurrent (30/35) | 3.5 | 3,952 | 16 | 0 | 5 / 196 |
 
-Concurrent agent over 1 s to first action (p95): `open_report` (first action p50 680 ms, p95 1,256 ms).
+Concurrent agent over 1 s to first action (p95): `multi_step_form` (first action p50 813 ms, p95 1,364 ms), `moving_button` (first action p50 874 ms, p95 1,043 ms), `change_mind` (first action p50 888 ms, p95 1,050 ms), `open_report` (first action p50 983 ms, p95 1,034 ms).
 
 **Frame prefill** (`--compare prefill`: real model, tasks click_save, open_report, N=5 each, on and off alternated, run 2026-12-20 13:50)
 
@@ -813,4 +821,14 @@ baseline/               sequential agent (+ temp_mock.py, only used if agent/bra
 bench/                  tasks, test page, runners (run_bench, voice_bench, webrtc_latency),
                         test_retarget.py, test_direct.py, test_talk.py, test_buttons.py, test_video.py,
                         test_brain_text.py, test_prefill.py, test_esc.py, safety_test.py, results
+bench/freefall_adapted/ benchmarks from Freefall's ideas: replay.py (latency per stage from any log),
+                        element_pick.py and voice_clips.py (real model / speech-to-text, cost money)
+tests/                  python -m pytest: test_jerry_suites.py + freefall_adapted/ (see tests/README.md)
 ```
+
+## Credits
+
+Some test data and test ideas come from [Freefall](https://github.com/walidboulanouar/freefall)
+(MIT License, Copyright (c) 2026 Freefall contributors): recorded voice clips, word and button
+lists from its safety tests, and its planner cases. Jerry's code is our own; no Freefall code runs
+in Jerry. Details and the licence text: `THIRD_PARTY_NOTICES.md`.

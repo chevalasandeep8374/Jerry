@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -128,6 +129,41 @@ class LatestSlot(Generic[T]):
         return self._value  # type: ignore[return-value]
 
 
+# ---------- what is written to disk: no secrets in the log files ----------
+
+_CARD = re.compile(r"(?<![\d-])(?:\d[ -]?){12,18}\d(?![\d-])")
+
+
+def _luhn(digits: str) -> bool:
+    total = 0
+    for i, d in enumerate(reversed(digits)):
+        n = int(d) * (2 if i % 2 else 1)
+        total += n - 9 if n > 9 else n
+    return total % 10 == 0
+
+
+def _mask_cards(value):
+    """Every card number in a logged string becomes "[card number]" (also in what the user said)."""
+    if isinstance(value, str):
+        return _CARD.sub(lambda m: "[card number]" if _luhn(re.sub(r"[ -]", "", m[0])) else m[0], value)
+    if isinstance(value, dict):
+        return {k: _mask_cards(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_mask_cards(v) for v in value]
+    return value
+
+
+def _for_disk(event: str, fields: dict) -> dict:
+    """The fields as they go into the file. Text the model wants to TYPE is written only once the
+    guard let it be typed (command_executed): before that (command_parsed, command_blocked ...) it
+    may be a password typed into a password field, so only its length is kept."""
+    args = fields.get("args")
+    if event != "command_executed" and isinstance(args, dict) and isinstance(args.get("text"), str) \
+            and fields.get("kind", "type") == "type":
+        fields = {**fields, "args": {**args, "text": f"[{len(args['text'])} characters]"}}
+    return _mask_cards(fields)
+
+
 class Metrics:
     """Appends one JSON object per line to bench/logs/<run>.jsonl.
 
@@ -155,7 +191,7 @@ class Metrics:
 
     def log_at(self, t: float, event: str, **fields) -> None:
         """Log an event that happened earlier, at perf_counter time t (e.g. audio_end)."""
-        line = {"t": t, "event": event, **fields}
+        line = {"t": t, "event": event, **_for_disk(event, fields)}
         text = json.dumps(line, default=str)
         with self._lock:
             self._file.write(text + "\n")

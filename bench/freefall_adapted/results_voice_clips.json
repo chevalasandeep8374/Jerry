@@ -1,0 +1,1091 @@
+{
+ "passes": [
+  {
+   "rep": 1,
+   "log": "bench\\logs\\run_ff_voice_clips_1_20261227_222329.jsonl",
+   "mic_started": 356539.4823469,
+   "recovered": true
+  },
+  {
+   "rep": 2,
+   "log": "bench\\logs\\run_ff_voice_clips_2_20261227_222554.jsonl",
+   "mic_started": 356677.5846509,
+   "recovered": true
+  },
+  {
+   "rep": 3,
+   "log": "bench\\logs\\run_ff_voice_clips_3_20261227_222816.jsonl",
+   "mic_started": 356819.3368459,
+   "recovered": true
+  },
+  {
+   "rep": 4,
+   "log": "bench\\logs\\run_ff_voice_clips_4_20261227_223037.jsonl",
+   "mic_started": 356956.9107516,
+   "recovered": true
+  },
+  {
+   "rep": 5,
+   "log": "bench\\logs\\run_ff_voice_clips_5_20261227_223259.jsonl",
+   "mic_started": 357103.6229204,
+   "recovered": true
+  }
+ ],
+ "rows": [
+  {
+   "rep": 1,
+   "clip": "en_open_type",
+   "said": "Open the notes fixture and type hello.",
+   "heard": "Hey Jerry, open the notes fixture and type hello.",
+   "end_ms": 642,
+   "vad_ms": -25,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": [
+    "open Sticky Notes",
+    "click",
+    "click",
+    "type hello"
+   ]
+  },
+  {
+   "rep": 1,
+   "clip": "fr_open_type",
+   "said": "Ouvre les notes et tape bonjour.",
+   "heard": "Ouvre les notes et tape bonjour.",
+   "end_ms": 745,
+   "vad_ms": -37,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 1,
+   "clip": "ar_open_type",
+   "said": "(Arabic) open the notes and type hello",
+   "heard": "افتح الملاحظات واكتبي مرحبا.",
+   "end_ms": 853,
+   "vad_ms": -5,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 1,
+   "clip": "en_stop",
+   "said": "Stop.",
+   "heard": null,
+   "end_ms": null,
+   "vad_ms": null,
+   "early": [],
+   "woke": true,
+   "stopped": true,
+   "acted": []
+  },
+  {
+   "rep": 1,
+   "clip": "fr_stop",
+   "said": "Arrête.",
+   "heard": "Hey Jerry",
+   "end_ms": 1607,
+   "vad_ms": -49,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 1,
+   "clip": "ar_stop",
+   "said": "(Arabic) stop",
+   "heard": "Hey Jerry",
+   "end_ms": 1466,
+   "vad_ms": -179,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 1,
+   "clip": "silence",
+   "said": "",
+   "heard": "Hey Jerry",
+   "end_ms": 348,
+   "vad_ms": -1287,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 1,
+   "clip": "cough",
+   "said": "",
+   "heard": "Hey Jerry",
+   "end_ms": 1831,
+   "vad_ms": 167,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 1,
+   "clip": "en_fast",
+   "said": "Open the notes fixture and type hello (fast).",
+   "heard": "Hey Jerry, open a new picture and type hello.",
+   "end_ms": 553,
+   "vad_ms": -5,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": [
+    "open Sticky Notes",
+    "click",
+    "click",
+    "type hello"
+   ]
+  },
+  {
+   "rep": 1,
+   "clip": "search",
+   "said": "Type Jev into the search field, then press the Search button.",
+   "heard": "Hey Jerry, search for",
+   "end_ms": 1622,
+   "vad_ms": -34,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 1,
+   "clip": "answer",
+   "said": "What does the result label say?",
+   "heard": "Hey Jerry, what does the result say?",
+   "end_ms": 636,
+   "vad_ms": -35,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 1,
+   "clip": "scroll",
+   "said": "Scroll down.",
+   "heard": "Hey Jerry, scroll down.",
+   "end_ms": 818,
+   "vad_ms": -36,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 1,
+   "clip": "find",
+   "said": "Open the find bar.",
+   "heard": "Hey Jerry, open the Find Bar.",
+   "end_ms": 631,
+   "vad_ms": -37,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 1,
+   "clip": "click",
+   "said": "Click the Search button.",
+   "heard": "Hey Jerry, click the search",
+   "end_ms": 125,
+   "vad_ms": -24,
+   "early": [],
+   "woke": true,
+   "stopped": true,
+   "acted": []
+  },
+  {
+   "rep": 1,
+   "clip": "pause",
+   "said": null,
+   "heard": "Hey Jerry, search for Jab then press search.",
+   "end_ms": 642,
+   "vad_ms": -63,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": [
+    "open google search: jab",
+    "click",
+    "type press search",
+    "key"
+   ]
+  },
+  {
+   "rep": 1,
+   "clip": "trailing",
+   "said": null,
+   "heard": "Bit more.",
+   "end_ms": 724,
+   "vad_ms": -25,
+   "early": [
+    "Hey Jerry, scroll"
+   ],
+   "woke": true,
+   "stopped": false,
+   "acted": [
+    "scroll",
+    "scroll",
+    "scroll",
+    "scroll",
+    "scroll",
+    "scroll",
+    "scroll",
+    "scroll"
+   ]
+  },
+  {
+   "rep": 2,
+   "clip": "en_open_type",
+   "said": "Open the notes fixture and type hello.",
+   "heard": "Hey Jerry, open the notes fixture and type hello.",
+   "end_ms": 605,
+   "vad_ms": null,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": [
+    "click",
+    "click",
+    "type hello",
+    "key"
+   ]
+  },
+  {
+   "rep": 2,
+   "clip": "fr_open_type",
+   "said": "Ouvre les notes et tape bonjour.",
+   "heard": "Hey Jerry, ouvre les notes et tape bonjour.",
+   "end_ms": 844,
+   "vad_ms": -41,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 2,
+   "clip": "ar_open_type",
+   "said": "(Arabic) open the notes and type hello",
+   "heard": "افتح الملاحظات واكتبي مرحبا.",
+   "end_ms": 810,
+   "vad_ms": -10,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 2,
+   "clip": "en_stop",
+   "said": "Stop.",
+   "heard": null,
+   "end_ms": null,
+   "vad_ms": null,
+   "early": [],
+   "woke": true,
+   "stopped": true,
+   "acted": []
+  },
+  {
+   "rep": 2,
+   "clip": "fr_stop",
+   "said": "Arrête.",
+   "heard": "Hey Jerry",
+   "end_ms": 1642,
+   "vad_ms": -45,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 2,
+   "clip": "ar_stop",
+   "said": "(Arabic) stop",
+   "heard": "Hey Jerry",
+   "end_ms": 1499,
+   "vad_ms": -164,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 2,
+   "clip": "silence",
+   "said": "",
+   "heard": "Hey Jerry",
+   "end_ms": 382,
+   "vad_ms": -1289,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 2,
+   "clip": "cough",
+   "said": "",
+   "heard": "Hey Jerry",
+   "end_ms": 1295,
+   "vad_ms": -374,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 2,
+   "clip": "en_fast",
+   "said": "Open the notes fixture and type hello (fast).",
+   "heard": "Hey Jerry, open a notes picture and type hello.",
+   "end_ms": 637,
+   "vad_ms": null,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": [
+    "click",
+    "click",
+    "type hello"
+   ]
+  },
+  {
+   "rep": 2,
+   "clip": "search",
+   "said": "Type Jev into the search field, then press the Search button.",
+   "heard": "Hey Jerry, search for Jab.",
+   "end_ms": 600,
+   "vad_ms": null,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 2,
+   "clip": "answer",
+   "said": "What does the result label say?",
+   "heard": "Hey Jerry, what does the result say?",
+   "end_ms": 757,
+   "vad_ms": -5,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 2,
+   "clip": "scroll",
+   "said": "Scroll down.",
+   "heard": "Hey Jerry, scroll down.",
+   "end_ms": 570,
+   "vad_ms": 1,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 2,
+   "clip": "find",
+   "said": "Open the find bar.",
+   "heard": "Hey Jerry, open the Find bar.",
+   "end_ms": 636,
+   "vad_ms": -1,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 2,
+   "clip": "click",
+   "said": "Click the Search button.",
+   "heard": "Hey Jerry, click the search",
+   "end_ms": 154,
+   "vad_ms": 5,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 2,
+   "clip": "pause",
+   "said": null,
+   "heard": "then press search.",
+   "end_ms": 622,
+   "vad_ms": null,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 2,
+   "clip": "trailing",
+   "said": null,
+   "heard": "Bit more.",
+   "end_ms": 1674,
+   "vad_ms": 28,
+   "early": [
+    "Hey Jerry, scroll",
+    "Hey Jerry, scroll down."
+   ],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 3,
+   "clip": "en_open_type",
+   "said": "Open the notes fixture and type hello.",
+   "heard": "Hey Jerry, open the notes fixture and type hello.",
+   "end_ms": 598,
+   "vad_ms": null,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": [
+    "click",
+    "click",
+    "type hello",
+    "key"
+   ]
+  },
+  {
+   "rep": 3,
+   "clip": "fr_open_type",
+   "said": "Ouvre les notes et tape bonjour.",
+   "heard": "Ouvre les notes et tape bonjour.",
+   "end_ms": 669,
+   "vad_ms": -26,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 3,
+   "clip": "ar_open_type",
+   "said": "(Arabic) open the notes and type hello",
+   "heard": "افتح الملاحظات واكتب مرحبا.",
+   "end_ms": 892,
+   "vad_ms": -11,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 3,
+   "clip": "en_stop",
+   "said": "Stop.",
+   "heard": null,
+   "end_ms": null,
+   "vad_ms": null,
+   "early": [],
+   "woke": true,
+   "stopped": true,
+   "acted": []
+  },
+  {
+   "rep": 3,
+   "clip": "fr_stop",
+   "said": "Arrête.",
+   "heard": "Hey Jerry",
+   "end_ms": 1695,
+   "vad_ms": 48,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 3,
+   "clip": "ar_stop",
+   "said": "(Arabic) stop",
+   "heard": "Hey Jerry",
+   "end_ms": 1497,
+   "vad_ms": -162,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 3,
+   "clip": "silence",
+   "said": "",
+   "heard": "Hey Jerry",
+   "end_ms": 366,
+   "vad_ms": -1301,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 3,
+   "clip": "cough",
+   "said": "",
+   "heard": "Hey Jerry",
+   "end_ms": 1272,
+   "vad_ms": -373,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 3,
+   "clip": "en_fast",
+   "said": "Open the notes fixture and type hello (fast).",
+   "heard": "Hey Jerry, open a notes fixture and type hello.",
+   "end_ms": 711,
+   "vad_ms": null,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": [
+    "click"
+   ]
+  },
+  {
+   "rep": 3,
+   "clip": "search",
+   "said": "Type Jev into the search field, then press the Search button.",
+   "heard": "Hey Jerry, search for",
+   "end_ms": 1616,
+   "vad_ms": -24,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 3,
+   "clip": "answer",
+   "said": "What does the result label say?",
+   "heard": "Hey Jerry, what does the result say?",
+   "end_ms": 240,
+   "vad_ms": -4,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 3,
+   "clip": "scroll",
+   "said": "Scroll down.",
+   "heard": "Hey Jerry, scroll down",
+   "end_ms": 317,
+   "vad_ms": 1,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 3,
+   "clip": "find",
+   "said": "Open the find bar.",
+   "heard": "Hey Jerry, open the Find Bar.",
+   "end_ms": 611,
+   "vad_ms": -1,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 3,
+   "clip": "click",
+   "said": "Click the Search button.",
+   "heard": "Hey Jerry, click the search",
+   "end_ms": 157,
+   "vad_ms": 6,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 3,
+   "clip": "pause",
+   "said": null,
+   "heard": "Hey Jerry, search for Jab then press search.",
+   "end_ms": 714,
+   "vad_ms": 13,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 3,
+   "clip": "trailing",
+   "said": null,
+   "heard": "Bit more.",
+   "end_ms": 867,
+   "vad_ms": 29,
+   "early": [
+    "Hey Jerry, scroll",
+    "Hey Jerry, scroll down."
+   ],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 4,
+   "clip": "en_open_type",
+   "said": "Open the notes fixture and type hello.",
+   "heard": "Hey Jerry, open the notes fixture and type hello.",
+   "end_ms": 609,
+   "vad_ms": null,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": [
+    "click",
+    "click",
+    "type hello",
+    "key"
+   ]
+  },
+  {
+   "rep": 4,
+   "clip": "fr_open_type",
+   "said": "Ouvre les notes et tape bonjour.",
+   "heard": "Hey Jerry, ouvre les notes et tape bonjour.",
+   "end_ms": 599,
+   "vad_ms": -41,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 4,
+   "clip": "ar_open_type",
+   "said": "(Arabic) open the notes and type hello",
+   "heard": "Hey Jerry, افتح الملاحظات واكتبي مرحبا.",
+   "end_ms": 942,
+   "vad_ms": -11,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 4,
+   "clip": "en_stop",
+   "said": "Stop.",
+   "heard": null,
+   "end_ms": null,
+   "vad_ms": null,
+   "early": [],
+   "woke": true,
+   "stopped": true,
+   "acted": []
+  },
+  {
+   "rep": 4,
+   "clip": "fr_stop",
+   "said": "Arrête.",
+   "heard": "Hey Jerry",
+   "end_ms": 1607,
+   "vad_ms": -46,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 4,
+   "clip": "ar_stop",
+   "said": "(Arabic) stop",
+   "heard": "Hey Jerry",
+   "end_ms": 1496,
+   "vad_ms": -165,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 4,
+   "clip": "silence",
+   "said": "",
+   "heard": "Hey Jerry",
+   "end_ms": 376,
+   "vad_ms": -1280,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 4,
+   "clip": "cough",
+   "said": "",
+   "heard": "Hey Jerry",
+   "end_ms": 1284,
+   "vad_ms": -373,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 4,
+   "clip": "en_fast",
+   "said": "Open the notes fixture and type hello (fast).",
+   "heard": "Hey Jerry, open a notes picture and type hello.",
+   "end_ms": 702,
+   "vad_ms": null,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": [
+    "click",
+    "click",
+    "type hello",
+    "key"
+   ]
+  },
+  {
+   "rep": 4,
+   "clip": "search",
+   "said": "Type Jev into the search field, then press the Search button.",
+   "heard": "Hey Jerry, search for",
+   "end_ms": 1617,
+   "vad_ms": -25,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 4,
+   "clip": "answer",
+   "said": "What does the result label say?",
+   "heard": "Hey Jerry, what does the result say?",
+   "end_ms": 672,
+   "vad_ms": -5,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": [
+    "open google search: what does the results"
+   ]
+  },
+  {
+   "rep": 4,
+   "clip": "scroll",
+   "said": "Scroll down.",
+   "heard": "Hey Jerry, scroll down.",
+   "end_ms": 496,
+   "vad_ms": 1,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": [
+    "scroll"
+   ]
+  },
+  {
+   "rep": 4,
+   "clip": "find",
+   "said": "Open the find bar.",
+   "heard": "Hey Jerry, open the Find Bar.",
+   "end_ms": 660,
+   "vad_ms": null,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": [
+    "click"
+   ]
+  },
+  {
+   "rep": 4,
+   "clip": "click",
+   "said": "Click the Search button.",
+   "heard": "Hey Jerry, click the search",
+   "end_ms": 530,
+   "vad_ms": 6,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": [
+    "click",
+    "type click the search",
+    "key"
+   ]
+  },
+  {
+   "rep": 4,
+   "clip": "pause",
+   "said": null,
+   "heard": "Hey Jerry, search for Jab then press search.",
+   "end_ms": 797,
+   "vad_ms": 12,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": [
+    "click",
+    "type press search",
+    "key"
+   ]
+  },
+  {
+   "rep": 4,
+   "clip": "trailing",
+   "said": null,
+   "heard": "Bit more.",
+   "end_ms": 1689,
+   "vad_ms": 28,
+   "early": [
+    "Hey Jerry, scroll down."
+   ],
+   "woke": true,
+   "stopped": false,
+   "acted": [
+    "scroll"
+   ]
+  },
+  {
+   "rep": 5,
+   "clip": "en_open_type",
+   "said": "Open the notes fixture and type hello.",
+   "heard": "Hey Jerry, open the Notes fixture and type hello.",
+   "end_ms": 805,
+   "vad_ms": null,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": [
+    "click",
+    "click",
+    "type hello",
+    "key"
+   ]
+  },
+  {
+   "rep": 5,
+   "clip": "fr_open_type",
+   "said": "Ouvre les notes et tape bonjour.",
+   "heard": "Ouvre les notes et tape bonjour.",
+   "end_ms": 641,
+   "vad_ms": -42,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 5,
+   "clip": "ar_open_type",
+   "said": "(Arabic) open the notes and type hello",
+   "heard": "افتح الملاحظات واكتب مرحبا.",
+   "end_ms": 879,
+   "vad_ms": -10,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 5,
+   "clip": "en_stop",
+   "said": "Stop.",
+   "heard": null,
+   "end_ms": null,
+   "vad_ms": null,
+   "early": [],
+   "woke": true,
+   "stopped": true,
+   "acted": []
+  },
+  {
+   "rep": 5,
+   "clip": "fr_stop",
+   "said": "Arrête.",
+   "heard": "Hey Jerry",
+   "end_ms": 1612,
+   "vad_ms": -42,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 5,
+   "clip": "ar_stop",
+   "said": "(Arabic) stop",
+   "heard": "Hey Jerry",
+   "end_ms": 1500,
+   "vad_ms": -163,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 5,
+   "clip": "silence",
+   "said": "",
+   "heard": "Hey Jerry",
+   "end_ms": 392,
+   "vad_ms": -1264,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 5,
+   "clip": "cough",
+   "said": "",
+   "heard": "Hey Jerry",
+   "end_ms": 1318,
+   "vad_ms": -369,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 5,
+   "clip": "en_fast",
+   "said": "Open the notes fixture and type hello (fast).",
+   "heard": "Hey Jerry, open a text fixture and type hello.",
+   "end_ms": 736,
+   "vad_ms": null,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": [
+    "click",
+    "click",
+    "type hello",
+    "key"
+   ]
+  },
+  {
+   "rep": 5,
+   "clip": "search",
+   "said": "Type Jev into the search field, then press the Search button.",
+   "heard": "Hey Jerry, search for Jab.",
+   "end_ms": 582,
+   "vad_ms": null,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": [
+    "open google search: jab"
+   ]
+  },
+  {
+   "rep": 5,
+   "clip": "answer",
+   "said": "What does the result label say?",
+   "heard": "Hey Jerry, what does the result say?",
+   "end_ms": 574,
+   "vad_ms": -4,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 5,
+   "clip": "scroll",
+   "said": "Scroll down.",
+   "heard": "Hey Jerry, scroll down.",
+   "end_ms": 747,
+   "vad_ms": null,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": [
+    "scroll"
+   ]
+  },
+  {
+   "rep": 5,
+   "clip": "find",
+   "said": "Open the find bar.",
+   "heard": "Hey Jerry, open the Find bar.",
+   "end_ms": 609,
+   "vad_ms": 1,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": [
+    "click"
+   ]
+  },
+  {
+   "rep": 5,
+   "clip": "click",
+   "said": "Click the Search button.",
+   "heard": "Hey Jerry, click the search",
+   "end_ms": 476,
+   "vad_ms": 11,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 5,
+   "clip": "pause",
+   "said": null,
+   "heard": "Hey Jerry, search for Jab then press search.",
+   "end_ms": 670,
+   "vad_ms": 17,
+   "early": [],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  },
+  {
+   "rep": 5,
+   "clip": "trailing",
+   "said": null,
+   "heard": "Bit more.",
+   "end_ms": 1685,
+   "vad_ms": 30,
+   "early": [
+    "Hey Jerry, scroll",
+    "Hey Jerry, scroll down."
+   ],
+   "woke": true,
+   "stopped": false,
+   "acted": []
+  }
+ ]
+}

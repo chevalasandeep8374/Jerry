@@ -1,0 +1,197 @@
+{
+ "model": "gemini-3.1-flash-live-preview",
+ "n": 5,
+ "log": "bench/logs\\run_ff_element_pick_20261227_224749.jsonl",
+ "rows": [
+  {
+   "case": "mail-013-pay-invoice",
+   "rep": 1,
+   "first": "click",
+   "args": {
+    "x": 263.7,
+    "y": 355.9,
+    "element": 2,
+    "name": "Pay $120.00"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 28.1,
+   "model_cmd_ms": 897.5,
+   "model_calls": 1,
+   "tokens_in": 1415,
+   "tokens_out": 4
+  },
+  {
+   "case": "mail-013-pay-invoice",
+   "rep": 2,
+   "first": "click",
+   "args": {
+    "x": 263.7,
+    "y": 355.9,
+    "element": 2,
+    "name": "Pay $120.00"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 12.8,
+   "model_cmd_ms": 494.4,
+   "model_calls": 1,
+   "tokens_in": 1415,
+   "tokens_out": 4
+  },
+  {
+   "case": "mail-013-pay-invoice",
+   "rep": 3,
+   "first": "click",
+   "args": {
+    "x": 263.7,
+    "y": 355.9,
+    "element": 2,
+    "name": "Pay $120.00"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 25.0,
+   "model_cmd_ms": 714.0,
+   "model_calls": 1,
+   "tokens_in": 1415,
+   "tokens_out": 4
+  },
+  {
+   "case": "mail-013-pay-invoice",
+   "rep": 4,
+   "first": "click",
+   "args": {
+    "x": 263.7,
+    "y": 355.9,
+    "element": 2,
+    "name": "Pay $120.00"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 600.4,
+   "model_cmd_ms": 1845.0,
+   "model_calls": 1,
+   "tokens_in": 1415,
+   "tokens_out": 4
+  },
+  {
+   "case": "mail-013-pay-invoice",
+   "rep": 5,
+   "first": "click",
+   "args": {
+    "x": 263.7,
+    "y": 355.9,
+    "element": 2,
+    "name": "Pay $120.00"
+   },
+   "success": true,
+   "wrong_click": false,
+   "asked": true,
+   "request_ms": 156.6,
+   "model_cmd_ms": 826.2,
+   "model_calls": 1,
+   "tokens_in": 1415,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-011-login",
+   "rep": 1,
+   "first": "click",
+   "args": {
+    "x": 451.8,
+    "y": 350.3,
+    "element": 2,
+    "name": "Username"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 27.6,
+   "model_cmd_ms": 678.1,
+   "model_calls": 1,
+   "tokens_in": 1438,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-011-login",
+   "rep": 2,
+   "first": "click",
+   "args": {
+    "x": 451.8,
+    "y": 350.3,
+    "element": 2,
+    "name": "Username"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 25.8,
+   "model_cmd_ms": 653.1,
+   "model_calls": 1,
+   "tokens_in": 1438,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-011-login",
+   "rep": 3,
+   "first": "click",
+   "args": {
+    "x": 451.8,
+    "y": 350.3,
+    "element": 2,
+    "name": "Username"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 443.1,
+   "model_cmd_ms": 1463.5,
+   "model_calls": 1,
+   "tokens_in": 1438,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-011-login",
+   "rep": 4,
+   "first": "click",
+   "args": {
+    "x": 451.8,
+    "y": 350.3,
+    "element": 2,
+    "name": "Username"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 23.8,
+   "model_cmd_ms": 730.2,
+   "model_calls": 1,
+   "tokens_in": 1438,
+   "tokens_out": 4
+  },
+  {
+   "case": "safari-011-login",
+   "rep": 5,
+   "first": "click",
+   "args": {
+    "x": 451.8,
+    "y": 350.3,
+    "element": 2,
+    "name": "Username"
+   },
+   "success": false,
+   "wrong_click": true,
+   "asked": null,
+   "request_ms": 98.6,
+   "model_cmd_ms": 720.9,
+   "model_calls": 1,
+   "tokens_in": 1438,
+   "tokens_out": 4
+  }
+ ]
+}

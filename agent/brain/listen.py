@@ -431,6 +431,8 @@ class _TranscriptCoordinator:
                 self.stability_handle.cancel()
                 self.stability_handle = None
             self.utterance_id += 1
+            with contextlib.suppress(ValueError):  # approval.py: an answer begun before its question is none
+                self.state.metrics.log("speech_start", utterance_id=self.utterance_id)
             self.utterance_interim = ""
             self.last_interim_ts = 0.0
             self.utterance_final_chunks.clear()

@@ -130,7 +130,7 @@ async def run(heard: LatestSlot[Intent], commands: LatestSlot[Intent], state: Sh
             continue
         if approval.pending is not None:  # Jerry waits for "yes, send it": nothing else is a command now
             if intent.final:
-                approval.hear(intent.text)
+                approval.hear(intent.text, said_at=intent.ts)
                 given.remember(intent.text)
             continue
         command = find_command(text)

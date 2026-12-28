@@ -23,11 +23,17 @@ Benchmark against a sequential baseline (screenshot → model → action → rep
   generation: int (increase it to cancel all in-flight work), metrics: Metrics
 - Metrics.log(event:str, **fields) → appends JSON lines to bench/logs/<run>.jsonl with time.perf_counter()
 - Metrics.log_at(t:float, event:str, **fields) → same, stamped at an earlier perf_counter time t (use it for audio_end; never touch Metrics._file/_lock)
+- No secrets on disk: the text of a "type" command is written to the file only in command_executed
+  (after the guard allowed it); in command_parsed, command_blocked, command_dropped_stale ... it is
+  "[N characters]". A card number in any logged string is written as "[card number]".
+  Subscribers (Metrics.subscribe) still get the fields unchanged.
 
 ## Required event names for latency logging
 speech_end, frame_captured, model_request_sent, model_first_token, command_parsed,
 command_executed, command_dropped_stale, intent_changed, cancelled,
 audio_end, model_usage
+- speech_start (utterance_id): listen.py, when the user begins a sentence (local VAD). approval.py
+  uses it: a "yes, send it" begun before Jerry asked is not an answer (approval_ignored, why).
 - audio_end: logged when the last VOICED audio chunk is captured (end of the user's speech
   as the user feels it; speech_end comes later, after end-of-speech detection).
 - model_usage: logged once per model turn, fields input_tokens:int, output_tokens:int,

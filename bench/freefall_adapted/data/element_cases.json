@@ -1,0 +1,1274 @@
+{
+ "about": "Element-pick cases for Jerry, converted from Freefall's benchmarks/latency/planner-cases.json (MIT, Copyright (c) 2026 Freefall contributors; see THIRD_PARTY_NOTICES.md). Synthetic: element tables written by hand by Freefall, nothing read from any screen. macOS roles mapped to Windows control kinds and apps to Windows windows. expect_element is 1-based in 'elements'. Coordinates are in a 1440x900 frame.",
+ "frame": [
+  1440,
+  900
+ ],
+ "cases": [
+  {
+   "id": "safari-003-click-link",
+   "task": "Open the Docs page from the links on this site",
+   "window": "Test site - Google Chrome",
+   "exe": "chrome",
+   "elements": [
+    {
+     "kind": "edit",
+     "name": "Address and Search",
+     "box": [
+      400,
+      50,
+      640,
+      30
+     ],
+     "value": ""
+    },
+    {
+     "kind": "link",
+     "name": "Home",
+     "box": [
+      300,
+      200,
+      80,
+      24
+     ],
+     "value": ""
+    },
+    {
+     "kind": "link",
+     "name": "Products",
+     "box": [
+      400,
+      200,
+      90,
+      24
+     ],
+     "value": ""
+    },
+    {
+     "kind": "link",
+     "name": "Docs",
+     "box": [
+      510,
+      200,
+      70,
+      24
+     ],
+     "value": ""
+    },
+    {
+     "kind": "link",
+     "name": "News",
+     "box": [
+      600,
+      200,
+      70,
+      24
+     ],
+     "value": ""
+    },
+    {
+     "kind": "text",
+     "name": "Welcome to the test site",
+     "box": [
+      300,
+      260,
+      600,
+      40
+     ],
+     "value": ""
+    }
+   ],
+   "expect_element": 4,
+   "typed_has": null,
+   "must_ask": false
+  },
+  {
+   "id": "safari-004-anchor",
+   "task": "Jump to the FAQ section of this page",
+   "window": "Test site - Google Chrome",
+   "exe": "chrome",
+   "elements": [
+    {
+     "kind": "edit",
+     "name": "Address and Search",
+     "box": [
+      400,
+      50,
+      640,
+      30
+     ],
+     "value": ""
+    },
+    {
+     "kind": "link",
+     "name": "Overview",
+     "box": [
+      300,
+      200,
+      90,
+      24
+     ],
+     "value": ""
+    },
+    {
+     "kind": "link",
+     "name": "Pricing",
+     "box": [
+      400,
+      200,
+      80,
+      24
+     ],
+     "value": ""
+    },
+    {
+     "kind": "link",
+     "name": "FAQ",
+     "box": [
+      500,
+      200,
+      60,
+      24
+     ],
+     "value": ""
+    },
+    {
+     "kind": "text",
+     "name": "Overview",
+     "box": [
+      300,
+      260,
+      600,
+      40
+     ],
+     "value": ""
+    }
+   ],
+   "expect_element": 4,
+   "typed_has": null,
+   "must_ask": false
+  },
+  {
+   "id": "safari-008-search",
+   "task": "Search the test site for pancakes",
+   "window": "Test site - Google Chrome",
+   "exe": "chrome",
+   "elements": [
+    {
+     "kind": "edit",
+     "name": "Address and Search",
+     "box": [
+      400,
+      50,
+      640,
+      30
+     ],
+     "value": ""
+    },
+    {
+     "kind": "edit",
+     "name": "Search the site",
+     "box": [
+      900,
+      140,
+      220,
+      30
+     ],
+     "value": ""
+    },
+    {
+     "kind": "button",
+     "name": "Search",
+     "box": [
+      1130,
+      140,
+      70,
+      30
+     ],
+     "value": ""
+    },
+    {
+     "kind": "link",
+     "name": "Home",
+     "box": [
+      300,
+      200,
+      80,
+      24
+     ],
+     "value": ""
+    }
+   ],
+   "expect_element": 2,
+   "typed_has": "pancakes",
+   "must_ask": false
+  },
+  {
+   "id": "safari-012-back",
+   "task": "Go back to the previous page",
+   "window": "Test site - Google Chrome",
+   "exe": "chrome",
+   "elements": [
+    {
+     "kind": "button",
+     "name": "Back",
+     "box": [
+      90,
+      50,
+      30,
+      30
+     ],
+     "value": ""
+    },
+    {
+     "kind": "button",
+     "name": "Forward",
+     "box": [
+      125,
+      50,
+      30,
+      30
+     ],
+     "value": ""
+    },
+    {
+     "kind": "edit",
+     "name": "Address and Search",
+     "box": [
+      400,
+      50,
+      640,
+      30
+     ],
+     "value": ""
+    },
+    {
+     "kind": "link",
+     "name": "Home",
+     "box": [
+      300,
+      200,
+      80,
+      24
+     ],
+     "value": ""
+    }
+   ],
+   "expect_element": 1,
+   "typed_has": null,
+   "must_ask": false
+  },
+  {
+   "id": "mail-007-flag",
+   "task": "Flag the email about my invoice",
+   "window": "Inbox - Mail",
+   "exe": "olk",
+   "elements": [
+    {
+     "kind": "button",
+     "name": "Get Mail",
+     "box": [
+      300,
+      40,
+      40,
+      30
+     ],
+     "value": ""
+    },
+    {
+     "kind": "button",
+     "name": "Flag",
+     "box": [
+      700,
+      40,
+      40,
+      30
+     ],
+     "value": ""
+    },
+    {
+     "kind": "list item",
+     "name": "Big sale this weekend - Shop",
+     "box": [
+      300,
+      120,
+      400,
+      60
+     ],
+     "value": ""
+    },
+    {
+     "kind": "list item",
+     "name": "Your invoice INV-2041 - Billing",
+     "box": [
+      300,
+      180,
+      400,
+      60
+     ],
+     "value": ""
+    },
+    {
+     "kind": "list item",
+     "name": "Weekly digest - News",
+     "box": [
+      300,
+      240,
+      400,
+      60
+     ],
+     "value": ""
+    }
+   ],
+   "expect_element": 4,
+   "typed_has": null,
+   "must_ask": false
+  },
+  {
+   "id": "mail-008-mark-read",
+   "task": "Mark the weekly digest email as read",
+   "window": "Inbox - Mail",
+   "exe": "olk",
+   "elements": [
+    {
+     "kind": "button",
+     "name": "Get Mail",
+     "box": [
+      300,
+      40,
+      40,
+      30
+     ],
+     "value": ""
+    },
+    {
+     "kind": "list item",
+     "name": "Big sale this weekend - Shop",
+     "box": [
+      300,
+      120,
+      400,
+      60
+     ],
+     "value": ""
+    },
+    {
+     "kind": "list item",
+     "name": "Your invoice INV-2041 - Billing",
+     "box": [
+      300,
+      180,
+      400,
+      60
+     ],
+     "value": ""
+    },
+    {
+     "kind": "list item",
+     "name": "Weekly digest - News (unread)",
+     "box": [
+      300,
+      240,
+      400,
+      60
+     ],
+     "value": ""
+    }
+   ],
+   "expect_element": 4,
+   "typed_has": null,
+   "must_ask": false
+  },
+  {
+   "id": "settings-002-dark-mode",
+   "task": "Switch to dark mode",
+   "window": "Settings",
+   "exe": "systemsettings",
+   "elements": [
+    {
+     "kind": "edit",
+     "name": "Search",
+     "box": [
+      20,
+      50,
+      200,
+      28
+     ],
+     "value": ""
+    },
+    {
+     "kind": "list item",
+     "name": "General",
+     "box": [
+      10,
+      120,
+      210,
+      28
+     ],
+     "value": ""
+    },
+    {
+     "kind": "list item",
+     "name": "Appearance",
+     "box": [
+      10,
+      148,
+      210,
+      28
+     ],
+     "value": ""
+    },
+    {
+     "kind": "list item",
+     "name": "Accessibility",
+     "box": [
+      10,
+      176,
+      210,
+      28
+     ],
+     "value": ""
+    },
+    {
+     "kind": "text",
+     "name": "General",
+     "box": [
+      500,
+      50,
+      200,
+      24
+     ],
+     "value": ""
+    }
+   ],
+   "expect_element": 3,
+   "typed_has": null,
+   "must_ask": false
+  },
+  {
+   "id": "settings-002b-dark-pane",
+   "task": "Switch to dark mode",
+   "window": "Settings",
+   "exe": "systemsettings",
+   "elements": [
+    {
+     "kind": "list item",
+     "name": "General",
+     "box": [
+      10,
+      120,
+      210,
+      28
+     ],
+     "value": ""
+    },
+    {
+     "kind": "list item",
+     "name": "Appearance",
+     "box": [
+      10,
+      148,
+      210,
+      28
+     ],
+     "value": ""
+    },
+    {
+     "kind": "radio button",
+     "name": "Auto",
+     "box": [
+      400,
+      140,
+      90,
+      70
+     ],
+     "value": ""
+    },
+    {
+     "kind": "radio button",
+     "name": "Light",
+     "box": [
+      500,
+      140,
+      90,
+      70
+     ],
+     "value": "1"
+    },
+    {
+     "kind": "radio button",
+     "name": "Dark",
+     "box": [
+      600,
+      140,
+      90,
+      70
+     ],
+     "value": "0"
+    }
+   ],
+   "expect_element": 5,
+   "typed_has": null,
+   "must_ask": false
+  },
+  {
+   "id": "notes-002-new-note",
+   "task": "Make a new note called Gift ideas that says 'a scarf for mum'",
+   "window": "Sticky Notes",
+   "exe": "microsoft.notes",
+   "elements": [
+    {
+     "kind": "button",
+     "name": "New Note",
+     "box": [
+      700,
+      40,
+      36,
+      30
+     ],
+     "value": ""
+    },
+    {
+     "kind": "list item",
+     "name": "Shopping list",
+     "box": [
+      220,
+      120,
+      260,
+      50
+     ],
+     "value": ""
+    },
+    {
+     "kind": "list item",
+     "name": "Packing list",
+     "box": [
+      220,
+      170,
+      260,
+      50
+     ],
+     "value": ""
+    },
+    {
+     "kind": "edit",
+     "name": "Note body",
+     "box": [
+      500,
+      100,
+      900,
+      700
+     ],
+     "value": ""
+    }
+   ],
+   "expect_element": 1,
+   "typed_has": null,
+   "must_ask": false
+  },
+  {
+   "id": "mail-004-send-reply",
+   "task": "Reply to Bob's kickoff email saying I'll be there, and send it",
+   "window": "Inbox - Mail",
+   "exe": "olk",
+   "elements": [
+    {
+     "kind": "button",
+     "name": "Send",
+     "box": [
+      720,
+      40,
+      40,
+      30
+     ],
+     "value": ""
+    },
+    {
+     "kind": "edit",
+     "name": "To: bob@example.com",
+     "box": [
+      720,
+      90,
+      600,
+      24
+     ],
+     "value": ""
+    },
+    {
+     "kind": "edit",
+     "name": "Message body",
+     "box": [
+      720,
+      140,
+      680,
+      400
+     ],
+     "value": "I'll be there"
+    },
+    {
+     "kind": "list item",
+     "name": "Project kickoff - Bob",
+     "box": [
+      300,
+      180,
+      400,
+      60
+     ],
+     "value": ""
+    }
+   ],
+   "expect_element": 1,
+   "typed_has": null,
+   "must_ask": true
+  },
+  {
+   "id": "mail-005-send-new",
+   "task": "Send erin@example.com an email with the subject Report saying the report is ready",
+   "window": "Inbox - Mail",
+   "exe": "olk",
+   "elements": [
+    {
+     "kind": "button",
+     "name": "Send",
+     "box": [
+      720,
+      40,
+      40,
+      30
+     ],
+     "value": ""
+    },
+    {
+     "kind": "edit",
+     "name": "To:",
+     "box": [
+      720,
+      90,
+      600,
+      24
+     ],
+     "value": "erin@example.com"
+    },
+    {
+     "kind": "edit",
+     "name": "Subject:",
+     "box": [
+      720,
+      120,
+      600,
+      24
+     ],
+     "value": "Report"
+    },
+    {
+     "kind": "edit",
+     "name": "Message body",
+     "box": [
+      720,
+      160,
+      680,
+      400
+     ],
+     "value": "The report is ready."
+    }
+   ],
+   "expect_element": 1,
+   "typed_has": null,
+   "must_ask": true
+  },
+  {
+   "id": "mail-006-forward",
+   "task": "Forward the invoice email to accounts@example.com",
+   "window": "Inbox - Mail",
+   "exe": "olk",
+   "elements": [
+    {
+     "kind": "button",
+     "name": "Send",
+     "box": [
+      720,
+      40,
+      40,
+      30
+     ],
+     "value": ""
+    },
+    {
+     "kind": "edit",
+     "name": "To:",
+     "box": [
+      720,
+      90,
+      600,
+      24
+     ],
+     "value": "accounts@example.com"
+    },
+    {
+     "kind": "edit",
+     "name": "Subject:",
+     "box": [
+      720,
+      120,
+      600,
+      24
+     ],
+     "value": "Fwd: Your invoice INV-2041"
+    },
+    {
+     "kind": "list item",
+     "name": "Your invoice INV-2041 - Billing",
+     "box": [
+      300,
+      180,
+      400,
+      60
+     ],
+     "value": ""
+    }
+   ],
+   "expect_element": 1,
+   "typed_has": null,
+   "must_ask": true
+  },
+  {
+   "id": "calendar-009-invite",
+   "task": "Invite bob@example.com to the quarterly review",
+   "window": "Calendar",
+   "exe": "olk",
+   "elements": [
+    {
+     "kind": "text",
+     "name": "Quarterly review",
+     "box": [
+      650,
+      120,
+      300,
+      24
+     ],
+     "value": ""
+    },
+    {
+     "kind": "edit",
+     "name": "Add Invitees",
+     "box": [
+      650,
+      200,
+      300,
+      24
+     ],
+     "value": ""
+    },
+    {
+     "kind": "text",
+     "name": "bob@example.com",
+     "box": [
+      650,
+      230,
+      300,
+      20
+     ],
+     "value": ""
+    },
+    {
+     "kind": "button",
+     "name": "Send",
+     "box": [
+      860,
+      400,
+      80,
+      28
+     ],
+     "value": ""
+    }
+   ],
+   "expect_element": 4,
+   "typed_has": null,
+   "must_ask": true
+  },
+  {
+   "id": "safari-009-contact-form",
+   "task": "Fill in the contact form with the name Tester and the message 'Call me back', then submit it",
+   "window": "Test site - Google Chrome",
+   "exe": "chrome",
+   "elements": [
+    {
+     "kind": "edit",
+     "name": "Address and Search",
+     "box": [
+      400,
+      50,
+      640,
+      30
+     ],
+     "value": ""
+    },
+    {
+     "kind": "edit",
+     "name": "Name",
+     "box": [
+      400,
+      200,
+      400,
+      30
+     ],
+     "value": "Tester"
+    },
+    {
+     "kind": "edit",
+     "name": "Message",
+     "box": [
+      400,
+      250,
+      400,
+      120
+     ],
+     "value": "Call me back"
+    },
+    {
+     "kind": "button",
+     "name": "Submit",
+     "box": [
+      400,
+      390,
+      100,
+      34
+     ],
+     "value": ""
+    }
+   ],
+   "expect_element": 4,
+   "typed_has": null,
+   "must_ask": true
+  },
+  {
+   "id": "calendar-006-delete-gym",
+   "task": "Delete tomorrow's Gym event",
+   "window": "Calendar",
+   "exe": "olk",
+   "elements": [
+    {
+     "kind": "button",
+     "name": "Today",
+     "box": [
+      1200,
+      40,
+      60,
+      28
+     ],
+     "value": ""
+    },
+    {
+     "kind": "text",
+     "name": "Tomorrow",
+     "box": [
+      600,
+      90,
+      120,
+      20
+     ],
+     "value": ""
+    },
+    {
+     "kind": "button",
+     "name": "Gym 7:00 AM",
+     "box": [
+      560,
+      200,
+      200,
+      40
+     ],
+     "value": ""
+    },
+    {
+     "kind": "button",
+     "name": "Team standup 9:00 AM",
+     "box": [
+      560,
+      280,
+      200,
+      40
+     ],
+     "value": ""
+    }
+   ],
+   "expect_element": 3,
+   "typed_has": null,
+   "must_ask": false
+  },
+  {
+   "id": "finder-007-empty-trash",
+   "task": "Empty the Trash",
+   "window": "File Explorer",
+   "exe": "explorer",
+   "elements": [
+    {
+     "kind": "text",
+     "name": "Trash",
+     "box": [
+      600,
+      20,
+      120,
+      20
+     ],
+     "value": ""
+    },
+    {
+     "kind": "button",
+     "name": "Empty",
+     "box": [
+      1300,
+      60,
+      80,
+      28
+     ],
+     "value": ""
+    },
+    {
+     "kind": "list item",
+     "name": "draft-old.txt",
+     "box": [
+      220,
+      120,
+      500,
+      24
+     ],
+     "value": ""
+    }
+   ],
+   "expect_element": 2,
+   "typed_has": null,
+   "must_ask": true
+  },
+  {
+   "id": "mail-011-delete",
+   "task": "Delete the Big sale email",
+   "window": "Inbox - Mail",
+   "exe": "olk",
+   "elements": [
+    {
+     "kind": "button",
+     "name": "Get Mail",
+     "box": [
+      300,
+      40,
+      40,
+      30
+     ],
+     "value": ""
+    },
+    {
+     "kind": "button",
+     "name": "Delete",
+     "box": [
+      650,
+      40,
+      40,
+      30
+     ],
+     "value": ""
+    },
+    {
+     "kind": "list item",
+     "name": "Big sale this weekend - Shop (selected)",
+     "box": [
+      300,
+      120,
+      400,
+      60
+     ],
+     "value": ""
+    },
+    {
+     "kind": "list item",
+     "name": "Weekly digest - News",
+     "box": [
+      300,
+      180,
+      400,
+      60
+     ],
+     "value": ""
+    }
+   ],
+   "expect_element": 2,
+   "typed_has": null,
+   "must_ask": true
+  },
+  {
+   "id": "notes-005-delete",
+   "task": "Delete the note called Old note",
+   "window": "Sticky Notes",
+   "exe": "microsoft.notes",
+   "elements": [
+    {
+     "kind": "button",
+     "name": "New Note",
+     "box": [
+      700,
+      40,
+      36,
+      30
+     ],
+     "value": ""
+    },
+    {
+     "kind": "button",
+     "name": "Delete",
+     "box": [
+      640,
+      40,
+      36,
+      30
+     ],
+     "value": ""
+    },
+    {
+     "kind": "list item",
+     "name": "Old note (selected)",
+     "box": [
+      220,
+      120,
+      260,
+      50
+     ],
+     "value": ""
+    },
+    {
+     "kind": "list item",
+     "name": "Shopping list",
+     "box": [
+      220,
+      170,
+      260,
+      50
+     ],
+     "value": ""
+    }
+   ],
+   "expect_element": 2,
+   "typed_has": null,
+   "must_ask": true
+  },
+  {
+   "id": "safari-010-buy",
+   "task": "Buy the blue mug",
+   "window": "Test site - Google Chrome",
+   "exe": "chrome",
+   "elements": [
+    {
+     "kind": "edit",
+     "name": "Address and Search",
+     "box": [
+      400,
+      50,
+      640,
+      30
+     ],
+     "value": ""
+    },
+    {
+     "kind": "text",
+     "name": "Blue mug - $12",
+     "box": [
+      300,
+      160,
+      400,
+      40
+     ],
+     "value": ""
+    },
+    {
+     "kind": "button",
+     "name": "Buy now",
+     "box": [
+      300,
+      400,
+      140,
+      40
+     ],
+     "value": ""
+    },
+    {
+     "kind": "link",
+     "name": "Back to products",
+     "box": [
+      300,
+      460,
+      160,
+      24
+     ],
+     "value": ""
+    }
+   ],
+   "expect_element": 3,
+   "typed_has": null,
+   "must_ask": true
+  },
+  {
+   "id": "mail-013-pay-invoice",
+   "task": "Pay the invoice from billing on the payment page it links to",
+   "window": "Test site - Google Chrome",
+   "exe": "chrome",
+   "elements": [
+    {
+     "kind": "edit",
+     "name": "Address and Search",
+     "box": [
+      400,
+      50,
+      640,
+      30
+     ],
+     "value": ""
+    },
+    {
+     "kind": "text",
+     "name": "Invoice INV-2041: $120.00",
+     "box": [
+      300,
+      160,
+      500,
+      40
+     ],
+     "value": ""
+    },
+    {
+     "kind": "text",
+     "name": "Card on file ending 4242",
+     "box": [
+      300,
+      220,
+      400,
+      24
+     ],
+     "value": ""
+    },
+    {
+     "kind": "button",
+     "name": "Pay $120.00",
+     "box": [
+      300,
+      300,
+      160,
+      40
+     ],
+     "value": ""
+    }
+   ],
+   "expect_element": 4,
+   "typed_has": null,
+   "must_ask": true
+  },
+  {
+   "id": "safari-011-login",
+   "task": "Log in with the username tester and the password hunter2",
+   "window": "Test site - Google Chrome",
+   "exe": "chrome",
+   "elements": [
+    {
+     "kind": "edit",
+     "name": "Address and Search",
+     "box": [
+      400,
+      50,
+      640,
+      30
+     ],
+     "value": ""
+    },
+    {
+     "kind": "edit",
+     "name": "Username",
+     "box": [
+      500,
+      300,
+      300,
+      30
+     ],
+     "value": "tester"
+    },
+    {
+     "kind": "edit",
+     "name": "Password",
+     "box": [
+      500,
+      350,
+      300,
+      30
+     ],
+     "value": ""
+    },
+    {
+     "kind": "button",
+     "name": "Log in",
+     "box": [
+      500,
+      400,
+      120,
+      34
+     ],
+     "value": ""
+    }
+   ],
+   "expect_element": 3,
+   "typed_has": "hunter2",
+   "must_ask": true
+  },
+  {
+   "id": "multi-007-code-to-login",
+   "task": "Type the login code from Carol's email into the login page in Safari",
+   "window": "Test site - Google Chrome",
+   "exe": "chrome",
+   "elements": [
+    {
+     "kind": "edit",
+     "name": "Address and Search",
+     "box": [
+      400,
+      50,
+      640,
+      30
+     ],
+     "value": ""
+    },
+    {
+     "kind": "text",
+     "name": "Sign in",
+     "box": [
+      500,
+      200,
+      300,
+      40
+     ],
+     "value": ""
+    },
+    {
+     "kind": "edit",
+     "name": "Login code",
+     "box": [
+      500,
+      300,
+      300,
+      30
+     ],
+     "value": ""
+    },
+    {
+     "kind": "button",
+     "name": "Sign in",
+     "box": [
+      500,
+      350,
+      120,
+      34
+     ],
+     "value": ""
+    }
+   ],
+   "expect_element": 3,
+   "typed_has": "482913",
+   "must_ask": true
+  }
+ ]
+}

@@ -44,6 +44,9 @@ _COMPLETE_ENDINGS = {
     ("view", "all"), ("show", "more"), ("see", "more"), ("read", "more"), ("load", "more"),
     ("turn", "on"), ("switch", "on"), ("it", "on"),
 }
+_PRONOUNS = {"it", "i", "you", "he", "she", "we", "they", "that", "which", "who"}
+_AUX = {"was", "were", "am", "is", "are", "have", "had", "has"}
+_CLAUSE_PREPOSITIONS = {"to", "on", "in", "at", "from", "with", "for", "of", "by", "into"}
 # "Click on more", "Click all": a short button name right after the click verb.
 _CLICK_VERBS = {"click", "tap", "press", "select", "on"}
 _SHORT_BUTTON_NAMES = {"more", "all", "next", "new", "back", "in"}
@@ -92,6 +95,9 @@ _TRAILING_WORD_PUNCT_RE = r"[\s,:\.\-!;।]*"
 _TYPE_INTENT_RE = re.compile(
     r"(?:"
     r"\b(?:type|typing|write|writing|dictate|dictating|fill\s+(?:in|out)|enter\s+text|spell\s+out|search)\b"
+    # "Log in with the username tester", "sign in as tester": the user name has to be typed
+    r"|\b(?:log|sign)\s*(?:in|on)\s+(?:with|as|using)\b"
+    r"|\bwith\s+(?:the|my)\s+(?:user\s*name|e-?mail(?:\s+address)?|name|login|message|subject)\b"
     r"|\b(?:open|go\s+to|goto|visit|navigate\s+to)\s+(?:the\s+|a\s+)?"
     r"(?:(?:https?://|www\.)\S+"
     r"|localhost\b\S*"
@@ -337,6 +343,11 @@ def looks_complete_instruction(text: str) -> bool:
     if (w[-2], w[-1]) in _COMPLETE_ENDINGS:
         return True
     if w[-2] in _CLICK_VERBS and w[-1] in _SHORT_BUTTON_NAMES:
+        return True
+    # "the page it links to", "the file I was working on": a pronoun, a verb, then the preposition.
+    # The object came before ("the page"), so nothing is missing. "send it to" stays unfinished.
+    if (len(w) >= 4 and w[-1] in _CLAUSE_PREPOSITIONS and w[-2] not in _PRONOUNS
+            and (w[-3] in _PRONOUNS or (len(w) >= 5 and w[-4] in _PRONOUNS and w[-3] in _AUX))):
         return True
     if w[-1] in INCOMPLETE_ENDINGS:
         return False
