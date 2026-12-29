@@ -1,4 +1,4 @@
-"""The offline parts of bench/freefall_adapted/element_pick.py (the paid run itself is not here):
+"""The offline parts of bench/test_sets/element_pick.py (the paid run itself is not here):
 the converted cases load, every expected element is one Jerry would list, the scoring finds the
 element under a click, and Jerry's guard asks for the risky ones."""
 from __future__ import annotations
@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from bench.freefall_adapted import element_pick as ep
+from bench.test_sets import element_pick as ep
 from agent.core import elements
 
 DATA = json.loads(ep.CASES.read_text(encoding="utf-8"))

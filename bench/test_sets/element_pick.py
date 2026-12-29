@@ -16,7 +16,7 @@ Latency uses bench/run_bench.py's definitions, measured from speech_end (logged 
 instruction is given): request_ms (-> model_request_sent), model_cmd_ms (-> first
 command_parsed). Tokens from model_usage. N runs per case, p50/p95 over all runs.
 
-Costs money (Gemini). Run:  python -m bench.freefall_adapted.element_pick --n 5
+Costs money (Gemini). Run:  python -m bench.test_sets.element_pick --n 5
 """
 from __future__ import annotations
 

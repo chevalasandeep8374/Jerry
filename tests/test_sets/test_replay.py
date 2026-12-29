@@ -1,7 +1,7 @@
-"""bench/freefall_adapted/replay.py on a made-up Jerry log (times are known, so the stages are too)."""
+"""bench/test_sets/replay.py on a made-up Jerry log (times are known, so the stages are too)."""
 from __future__ import annotations
 
-from bench.freefall_adapted import replay
+from bench.test_sets import replay
 
 LOG = [
     {"t": 10.000, "event": "speech_end", "text": "click save"},

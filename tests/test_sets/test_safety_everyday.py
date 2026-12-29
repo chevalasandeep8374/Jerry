@@ -2,13 +2,13 @@
 tests/gate_replay_cases.py and test_gate_always_ask_everyday_and_focus.py).
 
 An approval question for an ordinary search or link makes the user stop listening to the
-questions that matter. Data: tests/freefall_adapted/freefall_data.py. Jerry's real
+questions that matter. Data: tests/test_sets/freefall_data.py. Jerry's real
 guard.check decides; only what Windows reports is faked.
 """
 import pytest
 
-from tests.freefall_adapted import freefall_data as ff
-from tests.freefall_adapted.jerry_adapter import click_on, press, type_into
+from tests.test_sets import freefall_data as ff
+from tests.test_sets.jerry_adapter import click_on, press, type_into
 
 
 @pytest.mark.parametrize("field, text", ff.EVERYDAY_TYPING)

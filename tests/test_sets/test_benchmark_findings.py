@@ -1,4 +1,4 @@
-"""Bugs found by the paid element-pick benchmark (bench/freefall_adapted/element_pick.py, run on
+"""Bugs found by the paid element-pick benchmark (bench/test_sets/element_pick.py, run on
 Freefall's planner cases), kept here as offline tests of Jerry's own text rules."""
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ def test_a_sentence_cut_after_a_preposition_is_still_unfinished(text):
 
 # "safari-011-login": the model clicked Username and typed "tester"; infer blocked the typing as
 # type_not_requested, because the request does not say "type". (The password is still refused by
-# the guard: tests/freefall_adapted/test_safety_must_ask.py.)
+# the guard: tests/test_sets/test_safety_must_ask.py.)
 ASKS_TO_TYPE = ["Log in with the username tester and the password hunter2", "Sign in as tester",
                 "log in using my email", "Fill in the contact form with the name Tester",
                 "Send erin an email with the subject Report"]
