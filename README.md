@@ -5,11 +5,56 @@ your sentence to the first action**. To check the target, the repo includes a
 traditional sequential agent that uses **the same model**, and a benchmark that
 compares the two on the same tasks with real clicks.
 
+| Document | What it covers |
+|---|---|
+| [ARCHITECTURE.md](ARCHITECTURE.md) | how Jerry is built and why: the four loops, the model side, voice, safety, trade-offs |
+| [BENCHMARKS.md](BENCHMARKS.md) | measured performance against a traditional agent on the same model, and the findings |
+| [Setup](#setup) below | install and first run |
+
+## Setup
+
+**You need:** Windows 10 or 11, Python 3.12 (3.11 or newer), a
+[Gemini API key](https://aistudio.google.com/apikey), and a microphone for voice.
+
+```bash
+git clone https://github.com/chevalasandeep8374/Jerry.git
+cd Jerry
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+Create a file named `.env` in the project folder (it is in `.gitignore`; never commit it):
+
+```
+GEMINI_API_KEY=your_key_here
+LIVE_MODEL=gemini-3.1-flash-live-preview
+DRY_RUN=1
+```
+
+`DRY_RUN=1` means Jerry only logs what it would do and never touches the mouse or keyboard.
+Set `DRY_RUN=0` when you want real clicks. **Esc** stops everything at any time.
+
+```bash
+python -m pytest                                          # offline tests: no API key used, nothing clicked
+python -m agent.main --mock --text "click the Save button"   # fake model, checks the pipeline
+python -m agent.main --text "click the Save button"          # real model, typed instruction
+python -m agent.main                                      # real model, voice: just say "Open YouTube"
+python -m jerry                                           # the desktop app with the overlay
+```
+
+The desktop app listens for **"Hey Jerry"** on your PC. For that, download
+`vosk-model-small-en-in-0.4` and `vosk-model-small-en-us-0.15` from
+[alphacephei.com/vosk/models](https://alphacephei.com/vosk/models) and unzip both into a folder
+`models/` in the project. Without them, start it in talk mode (no wake word: sentences that
+start like a command are obeyed): in PowerShell `$env:ACTIVATION="talk"; python -m jerry`. More commands and options: [How to run](#how-to-run).
+
 ## Requirements checklist
 
 Every requirement and suggestion from the challenge post, with numbers from the
 final benchmark (2026-12-23, real model, real clicks, current code; voice benchmark
 and the on/off comparisons: 2026-12-20; WebRTC rows: 2026-12-19). Timings are p50 / p95 in ms. **Not met** marks what is still missing.
+The later runs (2026-12-27 and 2026-12-28) and all findings are in [BENCHMARKS.md](BENCHMARKS.md).
 
 | Requirement / suggestion | How we solve it | Where | Measured evidence |
 |---|---|---|---|
@@ -789,7 +834,7 @@ parts separately and cut the start-up.
 | 20–32 s | Change of mind: Cancel is clicked, never Delete | "Click the red Delete button... no wait, click the gray Cancel button." |
 | 32–38 s | Hover: the last 3 actions. Then Pause and Resume | "It shows everything it did, and I can stop it at any time." |
 | 38–50 s | The self-test table and the timeline chart | `bench/selftest/report.md`, `timeline.png`. "Four loops at the same time: it still hears and sees while the model answers and the click happens. The overlay adds no measurable delay." |
-| 50–60 s | The benchmark: 667 vs 1,307 ms, 35/35 vs 15/35, 0 vs 15 wrong clicks | [bench/results.md](bench/results.md) |
+| 50–60 s | The benchmark: first action 813 vs 1,725 ms, 30/35 vs 16/35 tasks, 0 vs 15 wrong clicks (scroll task since fixed: 5/5) | [BENCHMARKS.md](BENCHMARKS.md) |
 
 Say the honest number: the pill shows the ms of *this* take. If it is under a second, add "the
 median with voice is just under one second, the slowest takes are a bit over, and the model is most of it."
