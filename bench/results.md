@@ -1,61 +1,61 @@
 # Benchmark results
 
-Mode: **real model**, N=5 runs per task per agent, run on 2026-12-27 23:11. Both agents use the same model (gemini-3.1-flash-live-preview) with the same Live settings (thinking_budget=0, medium media resolution, temperature 0).
+Mode: **real model**, N=5 runs per task per agent, run on 2026-12-31 16:14. Both agents use the same model (gemini-3.1-flash-live-preview) with the same Live settings (thinking_budget=0, medium media resolution, temperature 0).
 
 Every timing is **p50 / p95 (min–max)** in ms.
 
 | Task | Agent | Success | First action (ms) | Model's first command (ms) | Task time (ms) | Model calls / run | Stale drops | Wrong actions |
 |---|---|---|---|---|---|---|---|---|
-| click_save | baseline | 5/5 | 1,654 / 1,799 (1,505–1,808) | 1,009 / 1,285 (876–1,310) | 1,647 / 1,792 (1,499–1,801) | 1.0 | 0 | 0 |
-| click_save | concurrent | 5/5 | 782 / 871 (622–890) | 705 / 792 (565–812) | 761 / 855 (613–874) | 2.0 | 1 | 0 |
-| multi_step_form | baseline | 5/5 | 1,700 / 2,101 (1,478–2,148) | 1,243 / 1,413 (993–1,432) | 1,868 / 2,265 (1,644–2,313) | 1.0 | 0 | 0 |
-| multi_step_form | concurrent | 5/5 | 813 / 1,364 (775–1,465) | 726 / 1,295 (699–1,397) | 1,405 / 1,966 (1,303–2,065) | 2.0 | 0 | 0 |
-| moving_button | baseline | 0/5 | 1,696 / 2,194 (1,592–2,204) | 1,230 / 1,470 (1,000–1,473) | - | 1.0 | 0 | 5 |
-| moving_button | concurrent | 5/5 | 874 / 1,043 (696–1,050) | 722 / 883 (519–883) | 858 / 1,037 (694–1,043) | 2.0 | 0 | 0 |
-| moving_lookalike | baseline | 0/5 | 1,658 / 1,944 (1,393–1,999) | 985 / 1,439 (958–1,550) | - | 1.0 | 0 | 5 |
-| moving_lookalike | concurrent | 5/5 | 749 / 898 (662–935) | 577 / 738 (533–776) | 730 / 886 (656–924) | 2.0 | 0 | 0 |
-| change_mind | baseline | 0/5 | 1,626 / 2,222 (1,438–2,348) | 836 / 964 (642–964) | - | 1.0 | 0 | 5 |
-| change_mind | concurrent | 5/5 | 888 / 1,050 (684–1,079) | 819 / 985 (600–1,016) | 1,279 / 1,431 (1,051–1,458) | 3.0 | 0 | 0 |
-| open_report | baseline | 5/5 | 2,029 / 2,321 (1,673–2,324) | 1,263 / 1,535 (911–1,553) | 2,022 / 2,314 (1,666–2,317) | 1.0 | 0 | 0 |
-| open_report | concurrent | 5/5 | 983 / 1,034 (804–1,035) | 921 / 953 (713–957) | 966 / 1,019 (787–1,020) | 2.0 | 0 | 0 |
-| scroll_bottom | baseline | 1/5 | 2,303 / 3,093 (2,016–3,101) | 1,531 / 2,253 (1,078–2,284) | 9,059 / 9,059 (9,059–9,059) | 1.6 | 0 | 0 |
-| scroll_bottom | concurrent | 0/5 | 798 / 940 (618–973) | 784 / 923 (602–955) | - | 8.0 | 0 | 0 |
-| **all tasks** | baseline | 16/35 | 1,725 / 2,562 (1,393–3,101) | 1,087 / 1,726 (642–2,284) | 1,798 / 4,002 (1,499–9,059) | 1.1 | 0 | 15 |
-| **all tasks** | concurrent | 30/35 | 813 / 1,059 (618–1,465) | 770 / 975 (519–1,397) | 964 / 1,519 (613–2,065) | 3.0 | 1 | 0 |
+| click_save | baseline | 5/5 | 2,025 / 2,556 (1,814–2,658) | 1,140 / 1,898 (960–2,057) | 2,034 / 2,550 (1,814–2,653) | 1.0 | 0 | 0 |
+| click_save | concurrent | 5/5 | 926 / 1,055 (801–1,063) | 863 / 959 (724–963) | 927 / 1,056 (766–1,066) | 2.0 | 0 | 0 |
+| multi_step_form | baseline | 5/5 | 2,385 / 3,388 (2,167–3,590) | 1,718 / 2,338 (1,366–2,432) | 2,480 / 4,178 (2,249–4,519) | 1.0 | 0 | 0 |
+| multi_step_form | concurrent | 5/5 | 938 / 1,085 (714–1,086) | 876 / 995 (659–1,012) | 1,221 / 1,949 (981–2,090) | 2.0 | 0 | 0 |
+| moving_button | baseline | 0/5 | 2,089 / 2,396 (1,605–2,459) | 1,216 / 1,561 (935–1,617) | - | 1.0 | 0 | 5 |
+| moving_button | concurrent | 5/5 | 987 / 1,391 (798–1,475) | 910 / 1,258 (698–1,343) | 987 / 1,382 (792–1,466) | 2.0 | 0 | 0 |
+| moving_lookalike | baseline | 0/5 | 1,949 / 2,324 (1,606–2,371) | 1,120 / 1,504 (950–1,523) | - | 1.0 | 0 | 5 |
+| moving_lookalike | concurrent | 5/5 | 804 / 906 (643–915) | 707 / 771 (552–782) | 798 / 893 (636–903) | 2.0 | 0 | 0 |
+| change_mind | baseline | 0/5 | 1,382 / 1,652 (1,240–1,705) | 699 / 804 (472–815) | - | 1.0 | 0 | 5 |
+| change_mind | concurrent | 5/5 | 804 / 838 (753–842) | 735 / 754 (704–755) | 1,215 / 1,256 (1,142–1,260) | 3.0 | 0 | 0 |
+| open_report | baseline | 5/5 | 2,194 / 2,488 (1,685–2,544) | 1,081 / 1,675 (1,048–1,710) | 2,194 / 2,482 (1,676–2,534) | 1.0 | 0 | 0 |
+| open_report | concurrent | 5/5 | 896 / 1,073 (603–1,105) | 817 / 998 (528–1,030) | 885 / 1,061 (592–1,092) | 2.0 | 0 | 0 |
+| scroll_bottom | baseline | 0/5 | 1,993 / 2,289 (1,930–2,322) | 1,311 / 1,506 (1,093–1,528) | - | 1.0 | 0 | 0 |
+| scroll_bottom | concurrent | 4/5 | 757 / 4,406 (604–5,039) | 741 / 4,385 (590–5,018) | 4,889 / 8,114 (3,758–8,598) | 4.6 | 0 | 0 |
+| **all tasks** | baseline | 15/35 | 2,089 / 2,613 (1,240–3,590) | 1,140 / 2,002 (472–2,432) | 2,249 / 3,326 (1,676–4,519) | 1.0 | 0 | 15 |
+| **all tasks** | concurrent | 34/35 | 856 / 1,234 (603–5,039) | 752 / 1,139 (528–5,018) | 1,032 / 4,743 (592–8,598) | 2.5 | 0 | 0 |
 
-Time to first action (p50, all tasks): **813 ms** concurrent vs **1,725 ms** baseline (2.1x faster).
+Time to first action (p50, all tasks): **856 ms** concurrent vs **2,089 ms** baseline (2.4x faster).
 
 **Where the time to first action goes** (all tasks, p50 / p95 (min–max), ms)
 
 | Agent | Instruction → request sent | Model: request sent → first command | Command parsed → executed |
 |---|---|---|---|
-| baseline | 185 / 208 (175–353) | 1,057 / 1,684 (687–2,084) | 681 / 935 (417–1,385) |
-| concurrent | 40 / 57 (22–60) | 723 / 937 (485–1,357) | 78 / 169 (14–177) |
+| baseline | 113 / 359 (95–915) | 1,158 / 1,768 (828–1,871) | 763 / 1,135 (473–1,230) |
+| concurrent | 31 / 50 (14–120) | 731 / 1,102 (492–4,989) | 76 / 143 (14–160) |
 
 **Cost and back pressure** (mean per run; *per successful task* = total spent, failed runs included, divided by successes)
 
 | Task | Agent | Model calls | Tokens in | Tokens out | Cached tokens | Frames sent / captured |
 |---|---|---|---|---|---|---|
-| click_save | baseline | 1.0 | 1,184 | 4 | 0 | 1 / 1 |
-| click_save | concurrent | 2.0 | 2,799 | 8 | 0 | 2 / 164 |
-| multi_step_form | baseline | 1.0 | 1,205 | 4 | 0 | 1 / 1 |
-| multi_step_form | concurrent | 2.0 | 2,995 | 8 | 0 | 7 / 99 |
-| moving_button | baseline | 1.0 | 1,184 | 4 | 0 | 1 / 1 |
-| moving_button | concurrent | 2.0 | 4,449 | 24 | 0 | 4 / 119 |
-| moving_lookalike | baseline | 1.0 | 1,184 | 4 | 0 | 1 / 1 |
-| moving_lookalike | concurrent | 2.0 | 4,449 | 24 | 0 | 3 / 117 |
-| change_mind | baseline | 1.0 | 1,184 | 4 | 0 | 1 / 1 |
-| change_mind | concurrent | 3.0 | 2,810 | 8 | 0 | 2 / 135 |
-| open_report | baseline | 1.0 | 1,190 | 4 | 0 | 1 / 1 |
-| open_report | concurrent | 2.0 | 2,823 | 8 | 0 | 2 / 126 |
-| scroll_bottom | baseline | 1.6 | 2,107 | 11 | 0 | 2 / 2 |
-| scroll_bottom | concurrent | 8.0 | - | - | - | 10 / 415 |
-| **all tasks** | baseline | 1.1 | 1,320 | 5 | 0 | 1 / 1 |
-| **all tasks** | concurrent | 3.0 | 3,388 | 13 | 0 | 4 / 168 |
-| **per successful task** | baseline (16/35) | 2.4 | 2,887 | 11 | 0 | 2 / 2 |
-| **per successful task** | concurrent (30/35) | 3.5 | 3,952 | 16 | 0 | 5 / 196 |
+| click_save | baseline | 1.0 | 1,214 | 4 | 0 | 1 / 1 |
+| click_save | concurrent | 2.0 | 2,859 | 8 | 0 | 2 / 165 |
+| multi_step_form | baseline | 1.0 | 1,235 | 4 | 0 | 1 / 1 |
+| multi_step_form | concurrent | 2.0 | 3,055 | 8 | 0 | 6 / 160 |
+| moving_button | baseline | 1.0 | 1,214 | 4 | 0 | 1 / 1 |
+| moving_button | concurrent | 2.0 | 4,539 | 24 | 0 | 3 / 178 |
+| moving_lookalike | baseline | 1.0 | 1,214 | 4 | 0 | 1 / 1 |
+| moving_lookalike | concurrent | 2.0 | 4,539 | 24 | 0 | 3 / 172 |
+| change_mind | baseline | 1.0 | 1,214 | 4 | 0 | 1 / 1 |
+| change_mind | concurrent | 3.0 | 2,870 | 8 | 0 | 2 / 167 |
+| open_report | baseline | 1.0 | 1,220 | 4 | 0 | 1 / 1 |
+| open_report | concurrent | 2.0 | 2,883 | 8 | 0 | 2 / 161 |
+| scroll_bottom | baseline | 1.0 | 1,226 | 4 | 0 | 1 / 1 |
+| scroll_bottom | concurrent | 4.6 | 2,963 | 8 | 0 | 7 / 336 |
+| **all tasks** | baseline | 1.0 | 1,219 | 4 | 0 | 1 / 1 |
+| **all tasks** | concurrent | 2.5 | 3,399 | 13 | 0 | 4 / 191 |
+| **per successful task** | baseline (15/35) | 2.3 | 2,845 | 9 | 0 | 2 / 2 |
+| **per successful task** | concurrent (34/35) | 2.6 | 3,499 | 13 | 0 | 4 / 197 |
 
-Concurrent agent over 1 s to first action (p95): `multi_step_form` (first action p50 813 ms, p95 1,364 ms), `moving_button` (first action p50 874 ms, p95 1,043 ms), `change_mind` (first action p50 888 ms, p95 1,050 ms), `open_report` (first action p50 983 ms, p95 1,034 ms).
+Concurrent agent over 1 s to first action (p95): `click_save` (first action p50 926 ms, p95 1,055 ms), `multi_step_form` (first action p50 938 ms, p95 1,085 ms), `moving_button` (first action p50 987 ms, p95 1,391 ms), `open_report` (first action p50 896 ms, p95 1,073 ms), `scroll_bottom` (first action p50 757 ms, p95 4,406 ms).
 
 **Frame prefill** (`--compare prefill`: real model, tasks click_save, open_report, N=5 each, on and off alternated, run 2026-12-20 13:50)
 
