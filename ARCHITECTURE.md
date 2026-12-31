@@ -106,7 +106,7 @@ Every `Intent` has a version. When the user changes their mind:
    defence for a command that was already parsed.
 
 A persistent **standby session** is kept warm, so after a cancel the corrected request leaves
-within ~10-15 ms instead of paying ~0.5 s to reconnect.
+within ~10-20 ms instead of paying ~0.5 s to reconnect.
 
 ### 3.4 Cost control
 
@@ -132,7 +132,9 @@ within ~10-15 ms instead of paying ~0.5 s to reconnect.
   the model is asked early; its commands are held back until the final transcript confirms them.
 - **Re-send on silence**: if the model has not started answering 4 s after a request
   (`LIVE_FIRST_REPLY_S`), the request goes again on a fresh session. Found in benchmarking: the
-  Live model sometimes accepts a request and never answers.
+  Live model sometimes accepts a request and never answers (so far only with one benchmark task).
+  Known gap: if the second try is silent too, Jerry asks again only when the screen changes
+  ([BENCHMARKS.md](BENCHMARKS.md), 2.1).
 - **Scroll units**: the model is told that 120 is one wheel notch; a scroll smaller than 360 is
   raised to 360, because sub-notch scrolls barely moved the page.
 - **Prompt caching**: not available for this model (Google lists context caching as not
@@ -206,7 +208,7 @@ arrives and executes only after the model finishes the whole turn.
 |---|---|---|
 | asyncio loops in one process | shared memory, no serialization, cancellation is cheap | one slow synchronous call would block everything, so captures and Windows calls run in threads |
 | size-1 slots instead of queues | always act on the newest screen and words | intermediate frames are never seen (by design) |
-| Gemini Live (streaming) over request/response | the first command arrives before the answer ends; the session stays open | the Live model sometimes stays silent (handled by the re-send) and has no prompt caching |
+| Gemini Live (streaming) over request/response | the first command arrives before the answer ends; the session stays open | the Live model sometimes stays silent (the re-send helps, but not always) and has no prompt caching |
 | direct commands without the model | exact and fast for common requests | a fixed list of phrases; anything else still goes to the model |
 | talk mode by default, wake word in the app | no wake word to mishear in daily use; strict mode available | casual speech that starts like a command can still get through |
 | safety in the executor, not the prompt | the model cannot talk its way past it | some harmless actions ask for approval |

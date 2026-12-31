@@ -108,8 +108,19 @@ every request, so the re-send was not needed.
 Jerry scrolled -700 three times and clicked "Back to top" in every run. The comparison agent
 scrolled once and stopped, as on 2026-12-23 (it answers once per screenshot).
 
-Full tables: `bench/results.md`. Re-checks: `bench/results_scrollfix.json`,
-`bench/results_scrollfix2.json`.
+Re-checks: `bench/results_scrollfix.json`, `bench/results_scrollfix2.json`.
+
+**Full benchmark again on the final code (real clicks, N=5, 2026-12-31):**
+
+| | Jerry | Comparison agent |
+|---|---|---|
+| Tasks done | **34/35** | 15/35 |
+| Wrong clicks | **0** | 15 |
+| First action | **856 / 1,234** | 2,089 / 2,613 |
+| Model calls per run | 2.5 | 1.0 |
+
+`scroll_bottom` was 4/5. In the one failed run the model did not answer two requests in a row (4.5).
+Full tables of this run: `bench/results.md`.
 
 ### 4.2 Element pick: Freefall's planner cases on Windows (real model, no clicks, N=5)
 
@@ -163,6 +174,13 @@ The new scroll description did not cause the silences: the old one had as many. 
 re-send, Jerry asks again after 4 s. In the one silent run both tries got no answer; Jerry then
 asked a third time and acted at 9.1 s. Before, a silent run did nothing until it timed out.
 
+The full benchmark of 2026-12-31 showed two more things:
+- **The third try is not certain.** After two silent requests Jerry asks again only when the screen
+  changes. In the check above it happened to change; in the benchmark the page was still, and
+  that run failed. In another run the second request was answered and the task was done.
+- **The silence is not random.** In all saved logs it happened only with the `scroll_bottom`
+  request: in 18 of 126 of its runs, and in 0 of 473 runs of other tasks. The reason is not known.
+
 ## 5. What still fails or is still open
 
 **Failing tests (7):**
@@ -178,12 +196,11 @@ asked a third time and acted at 9.1 s. Before, a silent run did nothing until it
 - The element list has no field values or selected state (safari-009, safari-011, mail-011).
 - Jerry can act on a partial sentence and can drop the words after a pause (4.3).
 - Some languages are heard but not supported, including their "stop".
-- The live model sometimes does not answer; the re-send makes this cost seconds instead of the
-  whole task, but two silent tries in a row still cost about 8 s.
+- The live model sometimes does not answer the `scroll_bottom` request. The re-send makes one
+  silent try cost about 4 s. After two silent tries Jerry waits for a change on the screen before it
+  asks again, so on a still screen the task fails (4.5).
 - Once, Jerry's own `direct` test suite hung inside the full test run and was stopped after
   10 minutes. It passed in every later run (about 22 s each); the cause is not known.
 
-**Before merging into `main`:**
-- The comparison agent did not get the re-send, so a silent model still fails it. Keep this in
-  mind when comparing the two agents.
-- `main` is unchanged: merging needs the owner's approval.
+**When comparing the two agents:** both use the same model client, so the comparison agent also gets
+the re-send (one more try after 4 s). An earlier version of this report said it did not.
